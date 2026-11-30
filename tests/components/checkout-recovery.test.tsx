@@ -77,6 +77,26 @@ beforeEach(() => {
   api.getOperation.mockResolvedValue({ checkoutOperationId: "operation-1", state: "PREPARED" });
 });
 
+it("keeps the selected address and lets the user retry a failed quote", async () => {
+  api.createQuote.mockRejectedValueOnce(new CheckoutApiError(503, "QUOTE_UNAVAILABLE"));
+  render(<CheckoutFlow />);
+  await screen.findByText(/Se encontraron 2 productos/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
+
+  expect((await screen.findByRole("alert")).textContent).toBe("No se pudo calcular el envío.");
+  expect(screen.getByRole("heading", { name: "¿Dónde entregamos tu pedido?" })).toBeDefined();
+  expect((screen.getByRole("radio", { name: /Casa/ }) as HTMLInputElement).checked).toBe(true);
+  expect(screen.queryByRole("heading", { name: "Resumen de envío" })).toBe(null);
+  expect(api.createQuote).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
+
+  await screen.findByRole("heading", { name: "Resumen de envío" });
+  await waitFor(() => expect(api.createQuote).toHaveBeenCalledTimes(2));
+  expect(api.createQuote.mock.calls).toEqual([["ADR-1", 7], ["ADR-1", 7]]);
+});
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe("CheckoutFlow recovery in Backend MOCK mode", () => {
