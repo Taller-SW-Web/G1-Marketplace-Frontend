@@ -17,7 +17,10 @@ export function Header() {
       <header className="site-header">
         <div className="header-content">
           <Link href="/" className="brand" aria-label="Inka Athletics, inicio">
-            <img src="/figma/logo.png" alt="Inka Athletics" width="150" height="61" />
+            <picture>
+              <source srcSet="/figma/logo-header.webp" type="image/webp" />
+              <img src="/figma/logo.png" alt="Inka Athletics" width="150" height="61" fetchPriority="high" />
+            </picture>
           </Link>
           <Suspense fallback={<div className="search-placeholder" />}>
             <SearchBox />

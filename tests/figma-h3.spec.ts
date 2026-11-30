@@ -8,6 +8,7 @@ test("Figma home uses the editorial asset and responsive category geometry", asy
     await page.goto("/");
     await expect(page.locator(".category-card")).toHaveCount(3);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("EL MOVIMIENTOEMPIEZA CONTIGO.");
+    expect(await page.locator(".brand img").evaluate((image) => (image as HTMLImageElement).currentSrc)).toContain("logo-header.webp");
     await expect(page.getByText("Buscar productos", { exact: true })).toBeVisible();
     const hero = await page.locator(".home-intro").boundingBox();
     expect(hero?.width).toBe(width === 1440 ? 1320 : width - 32);
@@ -74,6 +75,7 @@ test("home loading and error follow Figma and retry preserves a usable search", 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Preparando tu inicio" })).toBeVisible();
+  await expect(page.locator(".home-intro .intro-art img")).toBeVisible();
   await expect(page.getByRole("searchbox")).toBeVisible();
   await page.screenshot({ path: "test-results/figma-inicio-cargando-390.png", fullPage: true });
   release();
