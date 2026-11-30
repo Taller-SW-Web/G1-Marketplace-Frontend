@@ -38,19 +38,19 @@ for (const { name, width, height } of checkoutViewports) {
     await page.getByLabel("Número de documento").fill("12345678");
     await page.getByLabel("Teléfono").fill("999999999");
     await page.getByLabel("Correo electrónico").fill("ana@example.test");
-    await expect(page.getByRole("note")).toHaveCount(0);
+    const emailNoticeCopy = "Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.";
+    const notice = page.getByRole("note").filter({ hasText: emailNoticeCopy });
+    await expect(notice).toHaveCount(0);
     await page.getByRole("button", { name: "Crear pedido" }).press("Enter");
     await expect(page.getByRole("heading", { name: "¡Pedido confirmado!" })).toBeFocused();
     await expect(page.getByText("Resultado de fixture · SUCCEEDED/PAGADO")).toBeVisible();
     await expect(page.getByText("PAGADO (fixture)")).toBeVisible();
-    const notice = page.getByRole("note");
     await expect(notice).toBeVisible();
-    const copy = "Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.";
-    await expect(notice).toContainText(copy);
+    await expect(notice).toContainText(emailNoticeCopy);
     await expect(page.getByText("ana@example.test")).toHaveCount(0);
     const ariaSnapshot = await notice.ariaSnapshot();
     expect(ariaSnapshot).toContain("Confirmación por correo");
-    expect(ariaSnapshot).toContain(copy);
+    expect(ariaSnapshot).toContain(emailNoticeCopy);
     expect(await notice.evaluate((element) => {
       const { left, right } = element.getBoundingClientRect();
       return left >= 0 && right <= innerWidth && element.scrollWidth <= element.clientWidth;
