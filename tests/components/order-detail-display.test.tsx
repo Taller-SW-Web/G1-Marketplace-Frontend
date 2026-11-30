@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { OrderDetailContainer } from "../../src/features/orders/OrderDetailContainer";
 import { ShipmentTimeline } from "../../src/features/orders/ShipmentTimeline";
 import { ShipmentTrackingContainer } from "../../src/features/orders/ShipmentTrackingContainer";
@@ -36,6 +36,29 @@ describe("order detail and shipment presentation", () => {
     await screen.findByRole("heading", { name: "Pedido no disponible" });
     expect(screen.queryByText(orderId)).toBeNull();
     expect(screen.queryByRole("link", { name: "Detalle" })).toBeNull();
+  });
+
+  it("offers retry after tracking 503 and reloads the same order", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ error: { code: "TRACKING_UNAVAILABLE" } }, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ data: {
+        state: "EN_TRANSITO",
+        milestones: [{ state: "DESPACHADO", at: "2026-11-29T10:00:00Z" }],
+      } }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ShipmentTrackingContainer orderId={orderId} />);
+
+    await screen.findByRole("heading", { name: "No pudimos consultar el seguimiento" });
+    expect(screen.getByText("No pudimos cargar el seguimiento. Inténtalo nuevamente.")).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/orders/${orderId}/tracking`);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+
+    await screen.findByRole("heading", { name: "EN TRÁNSITO" });
+    expect(screen.getByText("Historial del envío")).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(`/api/orders/${orderId}/tracking`);
   });
 
   it("shows the shipment timeline and public estimated date", () => {
