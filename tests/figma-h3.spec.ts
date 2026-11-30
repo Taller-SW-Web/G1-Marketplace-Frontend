@@ -86,3 +86,24 @@ test("home loading and error follow Figma and retry preserves a usable search", 
   await page.getByRole("button", { name: "Reintentar" }).click();
   await expect(page.locator(".category-card")).toHaveCount(3);
 });
+
+test("home keeps the hero mounted while catalog data resolves", async ({ page }) => {
+  let release: () => void = () => { };
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/catalog/home", async (route) => {
+    await pending;
+    await route.fulfill({
+      json: { categories: [{ categoryId: "running", name: "Running" }], featuredProducts: [] },
+      headers: { "X-Catalog-Source": "MOCK" },
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Preparando tu inicio" })).toBeVisible();
+  const hero = await page.locator(".home-intro").elementHandle();
+  expect(hero).not.toBeNull();
+  release();
+  await expect(page.locator(".category-card")).toHaveCount(1);
+  expect(await hero!.evaluate((element) => element.isConnected)).toBe(true);
+  expect(await hero!.evaluate((element) => element === document.querySelector(".home-intro"))).toBe(true);
+});

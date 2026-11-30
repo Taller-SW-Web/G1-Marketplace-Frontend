@@ -34,26 +34,13 @@ function HomeIntro() {
 
 export function Home() {
   const { state, retry } = useCatalog("home", isHome);
-  if(state.status === "loading") return (
-    <div className="container home-content home-state">
-      <HomeIntro />
-      <h2>Preparando tu inicio</h2>
-      <p>Estamos cargando categorías y productos. Puedes seguir usando la búsqueda.</p>
-      <LoadingState label="Cargando categorías" className="category-grid">
-        {[0, 1, 2, 3].map((i) => <Skeleton className="category-skeleton" key={i} />)}
-      </LoadingState>
-      <ProductSkeletons />
-    </div>
-  );
-  if(state.status === "error") return (
-    <div className="container home-content home-error">
-      <h1 className="sr-only">Inicio</h1>
-      <ErrorState message={state.message} onRetry={retry} home />
-    </div>
-  );
-  const empty = state.data.categories.length === 0 && state.data.featuredProducts.length === 0;
+  const loading = state.status === "loading";
+  const empty = state.status === "ready" &&
+    state.data.categories.length === 0 && state.data.featuredProducts.length === 0;
+  const showIntro = loading || (state.status === "ready" && !empty);
+  const failed = state.status === "error";
   return (
-    <div className={`container home-content${empty ? " home-state" : ""}`}>
+    <div className={`container home-content${loading || empty ? " home-state" : ""}${failed ? " home-error" : ""}`}>
       {empty ? (
         <>
           <h1 className="sr-only">Inicio</h1>
@@ -61,39 +48,46 @@ export function Home() {
             description="Por ahora no hay categorías ni productos destacados para mostrar. Puedes seguir explorando el catálogo."
             actions={<Link className="button" href="/catalogo">Explorar catálogo</Link>} />
         </>
-      ) : (
+      ) : showIntro ? <HomeIntro /> : <h1 className="sr-only">Inicio</h1>}
+      {loading && (
         <>
-          <HomeIntro />
-          {state.data.categories.length > 0 && (
-            <section className="categories-section" aria-labelledby="categorias-title">
-              <h2 id="categorias-title">Encuentra lo tuyo</h2>
-              <div className="category-grid">
-                {state.data.categories.map((category) => (
-                  <Link className="category-card" key={category.categoryId}
-                    href={`/catalogo?categoryIds=${encodeURIComponent(category.categoryId)}`}>
-                    <CategoryArtwork category={category} />
-                    <h3>{category.name}</h3>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
-          {state.data.featuredProducts.length > 0 && (
-            <section className="featured-section" aria-labelledby="destacados-title">
-              <div className="section-heading">
-                <h2 id="destacados-title">Destacados para ti</h2>
-                <Link className="text-link" href="/catalogo">Ver todo el catálogo</Link>
-              </div>
-              <div className="product-grid">
-                {state.data.featuredProducts.map((product) => (
-                  <ProductCard key={product.productId} product={product} returnPath="/" />
-                ))}
-              </div>
-            </section>
-          )}
+          <h2>Preparando tu inicio</h2>
+          <p>Estamos cargando categorías y productos. Puedes seguir usando la búsqueda.</p>
+          <LoadingState label="Cargando categorías" className="category-grid">
+            {[0, 1, 2, 3].map((i) => <Skeleton className="category-skeleton" key={i} />)}
+          </LoadingState>
+          <ProductSkeletons />
         </>
       )}
-      {state.source === "MOCK" && <MockNotice />}
+      {state.status === "error" && <ErrorState message={state.message} onRetry={retry} home />}
+      {state.status === "ready" && state.data.categories.length > 0 && (
+        <section className="categories-section" aria-labelledby="categorias-title">
+          <h2 id="categorias-title">Encuentra lo tuyo</h2>
+          <div className="category-grid">
+            {state.data.categories.map((category) => (
+              <Link className="category-card" key={category.categoryId}
+                href={`/catalogo?categoryIds=${encodeURIComponent(category.categoryId)}`}>
+                <CategoryArtwork category={category} />
+                <h3>{category.name}</h3>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      {state.status === "ready" && state.data.featuredProducts.length > 0 && (
+        <section className="featured-section" aria-labelledby="destacados-title">
+          <div className="section-heading">
+            <h2 id="destacados-title">Destacados para ti</h2>
+            <Link className="text-link" href="/catalogo">Ver todo el catálogo</Link>
+          </div>
+          <div className="product-grid">
+            {state.data.featuredProducts.map((product) => (
+              <ProductCard key={product.productId} product={product} returnPath="/" />
+            ))}
+          </div>
+        </section>
+      )}
+      {state.status === "ready" && state.source === "MOCK" && <MockNotice />}
     </div>
   );
 }
