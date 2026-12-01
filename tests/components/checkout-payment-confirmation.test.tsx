@@ -39,7 +39,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 async function reachPreparation() {
   render(<CheckoutFlow />);
-  await screen.findByText(/Se encontraron 1 productos/);
+  const products = await screen.findByRole("list", { name: "Productos del pedido" });
+  expect(products.textContent).toContain("SKU-1×1");
   fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
   await screen.findByRole("heading", { name: "Resumen de envío" });
   fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
@@ -50,7 +51,7 @@ async function reachPreparation() {
 async function reachOrderForm() {
   await reachPreparation();
   fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
-  await screen.findByRole("heading", { name: "Confirma y crea tu pedido" });
+  await screen.findByRole("heading", { name: "Datos de contacto" });
 }
 
 function fillContact() {
@@ -83,7 +84,7 @@ describe("Checkout payment and confirmation acceptance", () => {
     fireEvent.click(button);
     expect(api.prepare).toHaveBeenCalledTimes(1);
     resolvePreparation({ checkoutOperationId: "op-1", state: "PREPARED" });
-    await screen.findByRole("heading", { name: "Confirma y crea tu pedido" });
+    await screen.findByRole("heading", { name: "Datos de contacto" });
     expect(screen.queryByRole("heading", { name: "¡Pedido confirmado!" })).toBeNull();
   });
 
