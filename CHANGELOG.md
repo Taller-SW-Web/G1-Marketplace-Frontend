@@ -1,3 +1,53 @@
+## [1.8.0](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/compare/v1.7.0...v1.8.0) (2026-11-26)
+
+### Features
+
+* **orders:** forward session and show shipment tracking ([f3e26a5](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/f3e26a5368e31a1c9a74dcab45136e0f87cb20a4))
+
+## [1.7.0](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/compare/v1.6.0...v1.7.0) (2026-11-26)
+
+### Features
+
+* **h5:** gateway APIM con prefijo configurable y trazo W3C ([#140](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/140)) ([0612c2d](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/0612c2d40c206c1aefdf0be44c8f3357e9595b1f))
+
+## [1.6.0](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/compare/v1.5.0...v1.6.0) (2026-11-26)
+
+### Features
+
+* **h5:** V-007 galeria con zoom, panel de compra fijo y tokens de contraste ([#146](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/146)) ([6d01056](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/6d0105615e1317483dd556f3482f27d2c48557fb))
+
+## [1.5.0](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/compare/v1.4.1...v1.5.0) (2026-11-24)
+
+### Features
+
+* **csat:** presentar evaluacion postentrega para revision local ([224ec35](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/224ec35c5b605150e50b5e47227b15283c3bec91))
+* **favoritos:** agregar al carrito conservando el favorito ([0ba4518](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/0ba451825b583b17056327394a75afe3e82cd780))
+* **h4:** integrar favoritos y experiencia de CSAT ([cd7525e](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/cd7525e566600e4c12cc673abe85f2cb89f06e46))
+
+### Bug Fixes
+
+* **favoritos:** conectar sesión web y verificar QA de Diego ([1647c1a](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/1647c1ab24b9ae2f4377f83b7b2c61f3ee9a76c7))
+* **favoritos:** conservar disponibilidad indeterminada ([f7c95a0](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/f7c95a07d45da5bbee658cbbe6998934301a6ca7))
+
+## [1.4.1](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/compare/v1.4.0...v1.4.1) (2026-11-23)
+
+### Bug Fixes
+
+* **seguridad:** agregar Content-Security-Policy con nonce al frontend ([edc470b](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/edc470b579ab031dbee32b71c4d82e92ac078f5e))
+
+## [1.4.0](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/compare/v1.3.2...v1.4.0) (2026-11-23)
+
+### Features
+
+* **auth:** unificar V-001 a V-004 con DS-001 para H5 ([ab2d110](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/ab2d11023ecaa0c957cdee0e38a02e6356a6ac55)), closes [#150](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/150)
+* **f022:** vista V-010 de dirección de envío con validación en línea ([31980af](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/31980af1c8be79fa0431803fb470300ddb50ad3f)), closes [#148](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/148) [#59](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/59) [#60](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/60)
+
+### Bug Fixes
+
+* **auth:** mensajes rojos por requisito de contraseña en el registro ([2c265c8](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/2c265c81372f8aad4da06793108822f806e48c0f)), closes [#150](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/150)
+* **auth:** separar los mensajes de requisitos de contraseña del campo ([8f35cec](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/8f35cec2295f5b2fe87667aea3fbf3376b2b78a0)), closes [#150](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/150)
+* **f022:** aceptar direcciones sin teléfono y etiqueta opcional ([878591d](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/878591dbe43bc6b827eae74fc3662cd0f0fd1fa0)), closes [#331](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/331) [#19](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/19) [#148](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/148) [#59](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/59) [#60](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/60)
+
 ## [1.3.2](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/compare/v1.3.1...v1.3.2) (2026-11-07)
 
 ### Bug Fixes

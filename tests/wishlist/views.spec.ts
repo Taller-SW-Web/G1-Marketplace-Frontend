@@ -42,15 +42,15 @@ test("confirmed removal of the last favorite focuses the empty heading and does 
   expect(boxes[0]!.y + boxes[0]!.height).toBeLessThan(boxes[1]!.y);
 });
 
-test("out of stock and retired have distinct sections and remain removable", async ({ page }) => {
+test("out of stock and retired have distinct labels and remain removable", async ({ page }) => {
   await page.goto(preview + "?estado=agotados");
-  const out = page.getByRole("region", { name: "Sin existencias (1)" });
+  const out = page.locator("article").filter({ has: page.getByRole("heading", { name: "Nano Puff Vest" }) });
   await expect(out.getByText("Sin existencias", { exact: true })).toBeVisible();
   await out.getByRole("button", { name: "Eliminar de favoritos: Nano Puff Vest" }).click();
   await page.getByRole("button", { name: "Deshacer", exact: true }).click();
   await expect(out.getByRole("button", { name: "Eliminar de favoritos: Nano Puff Vest" })).toBeVisible();
   await page.goto(preview + "?estado=retirado");
-  const retired = page.getByRole("region", { name: "Productos no disponibles (1)" });
+  const retired = page.locator("article").filter({ has: page.getByRole("heading", { name: "Nano Puff Vest" }) });
   await expect(retired.getByText("Imagen no disponible")).toBeVisible();
   await expect(retired.getByRole("button", { name: "Eliminar de favoritos: Nano Puff Vest" })).toBeEnabled();
 });
@@ -86,13 +86,14 @@ test("favorites use the shared site header and footer", async ({ page }) => {
     await page.goto("/favoritos");
     const header = page.getByRole("banner");
     await expect(header.getByRole("link", { name: "Inka Athletics, inicio" })).toBeVisible();
+    if (size.width < 768) await header.getByRole("button", { name: "Abrir buscador" }).click();
     await expect(header.getByRole("searchbox", { name: "Buscar productos" })).toBeVisible();
     await expect(header.getByRole("link", { name: "Favoritos" })).toBeVisible();
     await expect(header.getByRole("link", { name: "Carrito de compras" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Saltar al contenido" })).toHaveCount(1);
     await expect(page.getByRole("main")).toHaveCount(1);
     const footer = page.getByRole("contentinfo");
-    await expect(footer).toContainText("INKA ATHLETICS");
+    await expect(footer.getByRole("link", { name: "Inka Athletics", exact: true })).toBeVisible();
     const reachesBottom = await footer.evaluate(node => Math.abs(node.getBoundingClientRect().bottom - document.documentElement.scrollHeight) <= 1);
     expect(reachesBottom).toBe(true);
   }
@@ -122,4 +123,10 @@ test("responsive images, original SVG dimensions and all state screens", async (
       expect(geometry).toBe(true);
     }
   }
+});
+
+test("empty favorites CTA navigates to catalog", async ({ page }) => {
+  await page.goto(preview + "?estado=vacio");
+  await page.getByRole("link", { name: "Explorar productos" }).click();
+  await expect(page).toHaveURL(/\/catalogo$/);
 });

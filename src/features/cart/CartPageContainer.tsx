@@ -6,6 +6,7 @@ import { CartLine } from './CartLine';
 import { CartSubtotal } from './CartSubtotal';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Button } from '@/shared/ui/Button';
+import { CartIllustration } from '@/shared/ui/Illustrations';
 
 export interface CartPageContainerProps {
   cart: CartSnapshot | null;
@@ -38,7 +39,12 @@ export function CartPageContainer({
       <main className="cart-page-container container" aria-busy="true">
         <h1 className="cart-page-title">Carrito de compras</h1>
         <div className="cart-loading-state" role="status" aria-label="Cargando tu carrito">
-          <p>Cargando productos de tu carrito…</p>
+          <p className="cart-loading-banner">Cargando productos de tu carrito…</p>
+          <div className="cart-skeleton-column" aria-hidden="true">
+            <div className="cart-skeleton-card" />
+            <div className="cart-skeleton-card" />
+          </div>
+          <div className="cart-skeleton-summary" aria-hidden="true" />
         </div>
       </main>
     );
@@ -67,18 +73,20 @@ export function CartPageContainer({
     return (
       <main className="cart-page-container container">
         <h1 className="cart-page-title">Carrito de compras</h1>
-        <EmptyState
-          title="Tu carrito está vacío"
-          description="Aún no has agregado productos. Explora nuestra tienda y encuentra el mejor equipamiento deportivo."
-          icon="🛒"
-          actions={
-            <Link href="/catalogo">
-              <Button type="button" variant="primary">
-                Explorar catálogo
-              </Button>
-            </Link>
-          }
-        />
+        <div className="cart-empty-wrapper">
+          <EmptyState
+            title="Tu carrito está vacío"
+            description="Aún no has agregado productos. Explora nuestra tienda y encuentra el mejor equipamiento deportivo."
+            icon={<CartIllustration />}
+            actions={
+              <Link href="/catalogo">
+                <Button type="button" variant="primary">
+                  Explorar catálogo
+                </Button>
+              </Link>
+            }
+          />
+        </div>
       </main>
     );
   }
@@ -123,6 +131,7 @@ export function CartPageContainer({
           canCheckout={!hasIncompletePrices && items.length > 0}
           onCheckout={onCheckout}
           isBusy={isBusy}
+          itemCount={items.reduce((acc, it) => acc + it.quantity, 0)}
         />
       </div>
     </main>
