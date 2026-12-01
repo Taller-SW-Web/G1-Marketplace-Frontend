@@ -129,7 +129,7 @@ function SearchForm({ applied, onNavigate }: { applied: string; onNavigate?: () 
             className="search-submit"
             aria-label="Buscar"
           >
-            <img src="/figma/h5-shell/search.svg" alt="" width="22" height="22" />
+            <img src="/figma/search-20.svg" alt="" width="22" height="22" />
             <span className="sr-only">Buscar</span>
           </Button>
         }
@@ -140,7 +140,7 @@ function SearchForm({ applied, onNavigate }: { applied: string; onNavigate?: () 
           <ul className="h5-shell-link-list" ref={suggestionsList} aria-label="Sugerencias de búsqueda">
             {suggestions.map(suggestion => <li key={suggestion.key}>
               <Link href={suggestion.href} onClick={hideSuggestions}>
-                {suggestion.label}<img src="/figma/h5-shell/arrow.svg" alt="" width="22" height="22" />
+                {suggestion.label}<img src="/figma/favorite-chevron-12.svg" alt="" width="22" height="22" />
               </Link>
             </li>)}
           </ul>

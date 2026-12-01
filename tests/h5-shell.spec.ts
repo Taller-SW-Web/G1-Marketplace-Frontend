@@ -28,24 +28,28 @@ async function mockCatalog(page: Page, { suggestionsDown = false } = {}) {
   });
 }
 
-test("desktop categories support keyboard navigation and keep the selected category URL", async ({ page }) => {
+test("desktop header keeps only the essentials: no category row under the logo", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await mockCatalog(page);
   await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Navegación principal" });
-  const trigger = nav.getByRole("button", { name: "Categorías" });
-  await expect(nav.getByRole("link", { name: "Calzado" })).toBeVisible();
-  await trigger.focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(nav.getByRole("list").getByRole("link", { name: "Calzado" })).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(nav.getByRole("list").getByRole("link", { name: "Ropa" })).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(trigger).toBeFocused();
-  await expect(trigger).toHaveAttribute("aria-expanded", "false");
-  await trigger.click();
-  await nav.getByRole("list").getByRole("link", { name: "Ropa" }).click();
-  await expect(page).toHaveURL(/\/catalogo\?categoryIds=ropa$/);
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("link", { name: "Inka Athletics, inicio" })).toBeVisible();
+  await expect(header.getByRole("searchbox", { name: "Buscar productos" })).toBeVisible();
+  // Las categorías viven dentro de la cabecera del catálogo y en el menú móvil, no bajo el logo.
+  await expect(header.getByRole("navigation", { name: "Navegación principal" })).toHaveCount(0);
+});
+
+test("header hides while scrolling down through products and returns when scrolling up", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await mockCatalog(page);
+  await page.goto("/catalogo");
+  await page.evaluate(() => { document.body.style.minHeight = "4000px"; });
+  const header = page.getByRole("banner");
+  await expect(header).toHaveAttribute("data-hidden", "false");
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await expect(header).toHaveAttribute("data-hidden", "true");
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await expect(header).toHaveAttribute("data-hidden", "false");
 });
 
 test("suggestions use real catalog links and Escape leaves normal submit available", async ({ page }) => {
@@ -78,38 +82,35 @@ test("mobile drawer is modal and accessible while suggestions are down", async (
   const menu = page.getByRole("dialog", { name: "Menú" });
   const close = menu.getByRole("button", { name: "Cerrar menú" });
   await expect(close).toBeFocused();
-  await expect(menu.getByRole("link", { name: "Favoritos" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Registrarse" })).toBeVisible();
   await page.locator("main").evaluate(main => main.focus());
   await expect(close).toBeFocused();
-  const search = menu.getByRole("searchbox", { name: "Buscar productos" });
-  await search.fill("nike");
-  await expect(menu.getByText("Las sugerencias no están disponibles. Puedes buscar igualmente.")).toBeVisible();
-  await search.press("Escape");
-  await expect(menu).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).not.toBeVisible();
   await expect(trigger).toBeFocused();
-  await trigger.click();
-  await menu.getByRole("searchbox", { name: "Buscar productos" }).fill("nike");
-  await menu.getByRole("searchbox", { name: "Buscar productos" }).press("Enter");
+  await page.getByRole("button", { name: "Abrir buscador" }).click();
+  const search = page.getByRole("searchbox", { name: "Buscar productos" });
+  await expect(search).toBeFocused();
+  await search.fill("nike");
+  await expect(page.getByText("Las sugerencias no están disponibles. Puedes buscar igualmente.")).toBeVisible();
+  await search.press("Escape");
+  await expect(search).toBeFocused();
+  await search.press("Enter");
   await expect(page).toHaveURL(/\/catalogo\?q=nike$/);
-  await expect(menu).not.toBeVisible();
-  await page.setViewportSize({ width: 320, height: 740 });
+  await expect(search).not.toBeVisible();
+  await page.setViewportSize({ width: 360, height: 740 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test("promotion is dismissible, footer has approved routes, and checkout uses a reduced header", async ({ page }) => {
+test("footer has approved routes and checkout uses a reduced header", async ({ page }) => {
   await mockCatalog(page);
   await page.goto("/");
   const header = page.getByRole("banner");
-  await expect(header.getByText("Descubre las ofertas del catálogo")).toBeVisible();
-  await header.getByRole("button", { name: "Cerrar promociones" }).click();
   await expect(header.getByText("Descubre las ofertas del catálogo")).toHaveCount(0);
-  await expect(header.getByRole("link", { name: "Inka Athletics, inicio" })).toBeFocused();
   const footer = page.getByRole("contentinfo");
   await expect(footer.getByRole("link", { name: "Términos" })).toHaveAttribute("href", "/terminos");
   await expect(footer.getByRole("link", { name: "Privacidad" })).toHaveAttribute("href", "/privacidad");
   await page.goto("/checkout");
   await expect(header.getByRole("searchbox")).toHaveCount(0);
-  await expect(header.getByRole("link", { name: "Iniciar sesión" })).toBeVisible();
+  await expect(header.getByRole("link", { name: "Ingresar", exact: true })).toBeVisible();
 });
