@@ -27,12 +27,23 @@ export function HomeLanding() {
   const promos = useMemo(() => buildPromos(categories, products), [categories, products]);
   const featured = useMemo(() => buildFeatured(homeState.status === "ready" ? homeState.data.featuredProducts : [], products),
     [homeState, products]);
-  const loading = home.state.status === "loading" || catalog.state.status === "loading";
-  const failed = home.state.status === "error" && catalog.state.status === "error";
+  const loading = homeState.status === "loading" || catalogState.status === "loading";
+  const showSkeleton = loading && homeState.status !== "ready" && catalogState.status !== "ready";
+  const homeError = home.state.status === "error" ? home.state : null;
+  const catalogError = catalog.state.status === "error" ? catalog.state : null;
+  const failed = homeError !== null || catalogError !== null;
+  const errorMessage = [
+    homeError ? `Inicio: ${homeError.message}` : null,
+    catalogError ? `Productos del inicio: ${catalogError.message}` : null,
+  ].filter((message): message is string => message !== null).join(" ");
+  const retryFailed = () => {
+    if (homeError) home.retry();
+    if (catalogError) catalog.retry();
+  };
 
   return (
     <div className="home-landing">
-      {loading ? (
+      {showSkeleton ? (
         <div className="hero-carousel hero-carousel--loading" role="status" aria-label="Cargando destacados">
           <span className="hero-skeleton__title" /><span className="hero-skeleton__line" /><span className="hero-skeleton__cta" />
         </div>
@@ -55,8 +66,9 @@ export function HomeLanding() {
         </section>
       )}
       <div className="container home-landing__body">
-        {failed && <ErrorState message={home.state.status === "error" ? home.state.message : ""} onRetry={() => { home.retry(); catalog.retry(); }} home />}
-        {!loading && <>
+        {failed && <ErrorState message={errorMessage} onRetry={retryFailed} home />}
+        {loading && !showSkeleton && <p className="sr-only" role="status">Cargando el resto de Inicio…</p>}
+        {!showSkeleton && <>
           <CategoryStrip tiles={tiles} />
           <PromoBlocks blocks={promos} />
           <FeaturedRail products={featured} />
