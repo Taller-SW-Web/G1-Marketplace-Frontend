@@ -20,6 +20,8 @@ El [último despliegue exitoso de `pruebas` encontrado en GitHub](https://github
 | `/api/catalog/products?q=x` | 400 | `83f2a5ed-ebe4-421d-9dc5-70bff69239bd` |
 | BFF de Marketplace `/api/v1/catalog/products` | 503 | `624c4721-c85e-4e85-9eba-7db596067e36` |
 
+Los registros de Render del BFF confirman `CATALOG_UNAVAILABLE` y `http_access` con `503` para el identificador del listado desde Vercel a las 16:49:52 UTC y para la consulta directa al BFF a las 16:49:54 UTC. La correlación confirma que el BFF devolvió el error. Los registros de esos dos intentos no permiten atribuir la causa a un proveedor o configuración específicos.
+
 Capturas del estado que se vio en [escritorio](catalogo-desktop.png) y [móvil](catalogo-mobile.png).
 
 Mantener [Frontend #97](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/97) abierta. Falta correlacionar el fallo con el BFF, confirmar el SHA del entorno, repetir los casos pendientes cuando haya datos y ventana QA, y obtener revisión de Jim Segovia.
