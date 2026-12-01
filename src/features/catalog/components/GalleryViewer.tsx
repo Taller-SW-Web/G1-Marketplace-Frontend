@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProductMediaDTO } from "../types/product-detail.types";
 
 interface Props {
@@ -31,6 +31,17 @@ export function GalleryViewer({
   const closeRef = useRef<HTMLButtonElement>(null);
   // El fallo se registra por índice: cambiar de imagen no arrastra el anterior.
   const [failedAt, setFailedAt] = useState<number | null>(null);
+  const [zoomState, setZoomState] = useState({ key: "false:0", value: 100 });
+  const total = media.length;
+  const zoomKey = `${opened}:${index}`;
+  const zoom = zoomState.key === zoomKey ? zoomState.value : 100;
+  const changeZoom = useCallback((update: (value: number) => number) => {
+    setZoomState((current) => ({
+      key: zoomKey,
+      value: update(current.key === zoomKey ? current.value : 100),
+    }));
+  }, [zoomKey]);
+  const resetZoom = useCallback(() => setZoomState({ key: zoomKey, value: 100 }), [zoomKey]);
 
   // Al abrir: guardar el foco previo y enfocar Cerrar. Al cerrar: restaurarlo.
   useEffect(() => {
@@ -48,6 +59,31 @@ export function GalleryViewer({
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
+        return;
+      }
+      if (event.key === "ArrowRight" && index < total - 1) {
+        event.preventDefault();
+        onIndexChange(index + 1);
+        return;
+      }
+      if (event.key === "ArrowLeft" && index > 0) {
+        event.preventDefault();
+        onIndexChange(index - 1);
+        return;
+      }
+      if (event.key === "=" || event.key === "+") {
+        event.preventDefault();
+        changeZoom((value) => Math.min(300, value + 50));
+        return;
+      }
+      if (event.key === "-") {
+        event.preventDefault();
+        changeZoom((value) => Math.max(100, value - 50));
+        return;
+      }
+      if (event.key === "0") {
+        event.preventDefault();
+        resetZoom();
         return;
       }
       if (event.key !== "Tab") return;
@@ -74,12 +110,11 @@ export function GalleryViewer({
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [opened, onClose]);
+  }, [opened, onClose, onIndexChange, index, total, changeZoom, resetZoom]);
 
   if (!opened) return null;
 
   const imageFailed = failedAt === index;
-  const total = media.length;
   const current = media[Math.min(Math.max(index, 0), Math.max(total - 1, 0))];
 
   if (!current) return null;
@@ -128,6 +163,7 @@ export function GalleryViewer({
               alt={current.alt}
               width="960"
               height="640"
+              style={{ transform: `scale(${zoom / 100})` }}
               onError={() => setFailedAt(index)}
             />
           )}
@@ -150,7 +186,29 @@ export function GalleryViewer({
           >
             Siguiente
           </button>
+          <button
+            type="button"
+            aria-label="Alejar imagen"
+            disabled={zoom <= 100}
+            onClick={() => changeZoom((value) => Math.max(100, value - 50))}
+          >
+            −
+          </button>
+          <output className="viewer-zoom-level" aria-live="polite">
+            {zoom} % de zoom
+          </output>
+          <button
+            type="button"
+            aria-label="Acercar imagen"
+            disabled={zoom >= 300}
+            onClick={() => changeZoom((value) => Math.min(300, value + 50))}
+          >
+            +
+          </button>
         </div>
+        <p className="viewer-hint">
+          Usa +, − y 0 para el zoom, las flechas para cambiar de imagen y Escape para cerrar.
+        </p>
       </div>
     </div>
   );

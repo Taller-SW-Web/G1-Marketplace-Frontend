@@ -17,13 +17,52 @@ interface Props {
  * - slug fuera de contrato o producto inexistente → HTTP 404 (not-found).
  * - 503/504/502 o BFF inaccesible → renderiza el contenedor, que muestra el
  *   estado de error acordado con reintento.
+ *
+ * El nombre del producto también se publica en el HTML inicial (#155): el
+ * `<h1>` de la ficha y la portada del inicio son los elementos de texto que
+ * compiten por el LCP móvil, y sin este dato el `<h1>` sólo aparecía cuando el
+ * cliente terminaba de hidratar y consultaba el BFF.
  */
-async function resolveBffStatus(slug: string): Promise<number | null> {
+interface ProductName {
+  name: string | null;
+}
+
+interface InitialMedia {
+  /** URL de la primera imagen válida del producto, para preload y LCP. */
+  url: string | null;
+  alt: string | null;
+}
+
+function productName(payload: unknown): string | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const data = (payload as { data?: unknown }).data;
+  if (typeof data !== "object" || data === null) return null;
+  const name = (data as { name?: unknown }).name;
+  return typeof name === "string" && name.trim().length > 0 ? name.trim() : null;
+}
+
+function firstMedia(payload: unknown): InitialMedia {
+  if (typeof payload !== "object" || payload === null) return { url: null, alt: null };
+  const data = (payload as { data?: unknown }).data;
+  if (typeof data !== "object" || data === null) return { url: null, alt: null };
+  const media = (data as { media?: unknown }).media;
+  if (!Array.isArray(media) || media.length === 0) return { url: null, alt: null };
+  const first = media[0];
+  if (typeof first !== "object" || first === null) return { url: null, alt: null };
+  const url = (first as { url?: unknown }).url;
+  const alt = (first as { alt?: unknown }).alt;
+  return {
+    url: typeof url === "string" && /^https:\/\/\S+$/u.test(url) ? url : null,
+    alt: typeof alt === "string" && alt.trim().length > 0 ? alt.trim() : null,
+  };
+}
+
+async function resolveProduct(slug: string): Promise<{ status: number | null } & ProductName & InitialMedia> {
   let base: URL;
   try {
     base = marketplaceApiUrl();
   } catch {
-    return null;
+    return { status: null, name: null, url: null, alt: null };
   }
 
   try {
@@ -37,11 +76,20 @@ async function resolveBffStatus(slug: string): Promise<number | null> {
       },
     );
     const status = response.status;
-    await response.body?.cancel().catch(() => undefined);
-    return status;
+    if (status !== 200) {
+      await response.body?.cancel().catch(() => undefined);
+      return { status, name: null, url: null, alt: null };
+    }
+    let json: unknown;
+    try {
+      json = await response.json();
+    } catch {
+      return { status, name: null, url: null, alt: null };
+    }
+    return { status, name: productName(json), ...firstMedia(json) };
   } catch {
     // BFF inaccesible: el contenedor gestiona el estado de error.
-    return null;
+    return { status: null, name: null, url: null, alt: null };
   }
 }
 
@@ -54,15 +102,29 @@ export default async function ProductPage({ params, searchParams }: Props) {
     notFound();
   }
 
-  const status = await resolveBffStatus(slug);
-  if (status === 404) notFound();
+  const product = await resolveProduct(slug);
+  if (product.status === 404) notFound();
 
   return (
-    <ProductDetailContainer
-      slug={slug}
-      returnTo={typeof returnTo === "string" ? returnTo : undefined}
-      showAddToCart={true}
-    />
+    <>
+      {product.url && (
+        <link
+          rel="preload"
+          href={product.url}
+          as="image"
+          fetchPriority="high"
+          imageSizes="600"
+        />
+      )}
+      <ProductDetailContainer
+        slug={slug}
+        returnTo={typeof returnTo === "string" ? returnTo : undefined}
+        showAddToCart={true}
+        initialName={product.name}
+        initialImage={product.url}
+        initialImageAlt={product.alt}
+      />
+    </>
   );
 }
 

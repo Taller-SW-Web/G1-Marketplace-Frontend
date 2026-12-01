@@ -243,3 +243,117 @@ describe("checkout Backend MOCK adapter", () => {
     expect(isVerifiedPaidOperation({ checkoutOperationId: "op", state: "SUCCEEDED", orderState: "PAGADO", orderId: "order", orderTotal: 355, orderCreatedAt: "2026-09-27T18:30:00Z" })).toBe(true);
   });
 });
+
+// Escenario aislado G6 adidas: SKU ADI-ENT22-AZU-M, original 59.00 PEN.
+const adidasQuote = {
+  quoteId: "Q-ADIDAS-BASE",
+  expiresAt: Date.parse("2026-12-01T14:05:00.000Z"),
+  subtotal: 59,
+  discount: 0,
+  shipping: 0,
+  estimatedDays: 2,
+  total: 59,
+  addressId: "ADR-G6",
+  cartVersion: 1,
+  lines: [{ sku: "ADI-ENT22-AZU-M", quantity: 1 }],
+};
+
+describe("F-024 benefits (MOCK · G6 adidas)", () => {
+  it("applies ENTRENA5 and uses the BFF total mapped from G6 result_amount", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+      quoteId: "Q-ADIDAS-ENTRENA5",
+      selectedBenefit: { type: "COUPON", id: "ENTRENA5", discount: { amount: 2.95, currency: "PEN" } },
+      total: { amount: 56.05, currency: "PEN" },
+      expiresAt: "2026-12-01T14:05:00.000Z",
+    } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const quote = await checkoutApi.applyBenefit(adidasQuote, "ENTRENA5");
+
+    expect(quote).toMatchObject({
+      quoteId: "Q-ADIDAS-ENTRENA5",
+      subtotal: 59,
+      discount: 2.95,
+      shipping: 0,
+      total: 56.05,
+      selectedBenefit: { type: "COUPON", id: "ENTRENA5", discount: 2.95 },
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      quoteId: "Q-ADIDAS-BASE",
+      couponCode: "ENTRENA5",
+    });
+  });
+
+  it("takes the server total (G6 result_amount) verbatim instead of recalculating it", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+      quoteId: "Q-ADIDAS-COMBINED",
+      selectedBenefit: { type: "COUPON", id: "ENTRENA5", discount: { amount: 2.95, currency: "PEN" } },
+      // result_amount autoritativo: no se deriva de subtotal - descuento + envío.
+      total: { amount: 56.04, currency: "PEN" },
+      expiresAt: "2026-12-01T14:05:00.000Z",
+    } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const quote = await checkoutApi.applyBenefit(adidasQuote, "ENTRENA5");
+
+    expect(quote.total).toBe(56.04);
+    expect(quote.discount).toBe(2.95);
+  });
+
+  it("treats the G6 business rejection as a coupon error and re-evaluates the base quote without a coupon", async () => {
+    const fetchMock = vi.fn()
+      // El BFF traduce el HTTP 200 valid=false / MONTO_MINIMO_NO_ALCANZADO de G6
+      // al rechazo comercial COUPON_NOT_APPLICABLE, sin tocar la cotización.
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "COUPON_NOT_APPLICABLE" } }), { status: 422 }))
+      // Evaluación sin cupón: misma cesta, sin selectedBenefit, result_amount 59.00.
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: {
+        quoteId: "Q-ADIDAS-BASE-2",
+        total: { amount: 59, currency: "PEN" },
+        expiresAt: "2026-12-01T14:05:00.000Z",
+      } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(checkoutApi.applyBenefit(adidasQuote, "EQUIPATE5"))
+      .rejects.toMatchObject({ status: 422, code: "COUPON_NOT_APPLICABLE" });
+
+    const base = await checkoutApi.applyBenefit(adidasQuote, "");
+
+    expect(base).toMatchObject({
+      quoteId: "Q-ADIDAS-BASE-2",
+      subtotal: 59,
+      discount: 0,
+      total: 59,
+    });
+    expect(base.selectedBenefit).toBeUndefined();
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({
+      quoteId: "Q-ADIDAS-BASE",
+    });
+  });
+
+  it("keeps an automatic promotion separate from a rejected coupon", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "COUPON_NOT_APPLICABLE" } }), { status: 422 }))
+      // La evaluación sin cupón puede devolver una promoción automática de G6.
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: {
+        quoteId: "Q-ADIDAS-PROMO",
+        selectedBenefit: { type: "PROMOTION", id: "CROSS_SELL-ENTRENA", discount: { amount: 2.95, currency: "PEN" } },
+        total: { amount: 56.05, currency: "PEN" },
+        expiresAt: "2026-12-01T14:05:00.000Z",
+      } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(checkoutApi.applyBenefit(adidasQuote, "EQUIPATE5"))
+      .rejects.toMatchObject({ status: 422, code: "COUPON_NOT_APPLICABLE" });
+
+    const evaluated = await checkoutApi.applyBenefit(adidasQuote, "");
+
+    // El rechazo del cupón no se convierte en una promoción ni viceversa.
+    expect(evaluated.selectedBenefit).toEqual({
+      type: "PROMOTION",
+      id: "CROSS_SELL-ENTRENA",
+      discount: 2.95,
+    });
+    expect(evaluated.selectedBenefit?.type).not.toBe("COUPON");
+    expect(evaluated.total).toBe(56.05);
+  });
+});

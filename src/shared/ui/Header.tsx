@@ -17,7 +17,10 @@ export function Header() {
       <header className="site-header">
         <div className="header-content">
           <Link href="/" className="brand" aria-label="Inka Athletics, inicio">
-            <img src="/figma/logo.png" alt="Inka Athletics" width="150" height="61" />
+            {/* Variante reducida (#155): el header dibuja el logo a ~161 px de
+                ancho; enviar el master de 640 px obligaba a descargar 12 KiB
+                que se descartaban al pintar. Mismas proporciones y recorte. */}
+            <img src="/figma/logo-300.png" alt="Inka Athletics" width="150" height="61" />
           </Link>
           <Suspense fallback={<div className="search-placeholder" />}>
             <SearchBox />

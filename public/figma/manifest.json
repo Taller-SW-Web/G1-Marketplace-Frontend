@@ -24,6 +24,14 @@
       "height": 480
     },
     {
+      "file": "logo-300.png",
+      "node": "274:111",
+      "sha256": "ab9bf664e78de0acdff1af498f068f9fe0cd4d0212d43c596acaf9252b19a626",
+      "width": 300,
+      "height": 225,
+      "derivedFrom": "logo.png"
+    },
+    {
       "file": "category-shirt.svg",
       "node": "274:111",
       "sha256": "5538510c0930956c9e43a9d07f6dc856a3e867835b57e695b5440c40348cf681",

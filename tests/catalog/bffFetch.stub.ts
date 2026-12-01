@@ -326,7 +326,7 @@ function recommendationCard(
     slug: `producto-demostracion-${number}`,
     name,
     image: {
-      url: `https://placehold.co/600x400?text=${number}A`,
+      url: `https://slzglmtiyrzygpkiuthf.supabase.co/storage/v1/object/public/catalog-products/mock-${number}.jpg`,
       alt: `${name} [MOCK]`,
     },
     type,

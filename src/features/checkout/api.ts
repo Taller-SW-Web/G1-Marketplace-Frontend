@@ -108,6 +108,16 @@ function parseOperation(value: unknown, operationId?: string): CheckoutOperation
   return operation;
 }
 
+/**
+ * Mismo formato que valida el BFF (`checkout.service.ts`): evita enviar a la API
+ * códigos con espacios, signos de SQL/HTML o longitudes fuera del contrato.
+ */
+export const COUPON_CODE_PATTERN = /^[A-Za-z0-9_-]{3,30}$/;
+
+export function isValidCouponCode(value: string): boolean {
+  return COUPON_CODE_PATTERN.test(value);
+}
+
 export class CheckoutApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly fields?: string[]) {
     super(code);
@@ -267,23 +277,39 @@ function normalizeQuote(payload: unknown): CheckoutQuote {
   };
 }
 
-function normalizeBenefit(payload: unknown, currentQuote: CheckoutQuote): CheckoutQuote {
+function normalizeBenefit(
+  payload: unknown,
+  currentQuote: CheckoutQuote,
+  couponRequested: boolean,
+): CheckoutQuote {
   if (!isRecord(payload) || typeof payload.quoteId !== "string" || !payload.quoteId ||
-      !isRecord(payload.total) || typeof payload.total.amount !== "number" || !Number.isFinite(payload.total.amount) ||
-      !isRecord(payload.selectedBenefit) || typeof payload.selectedBenefit.type !== "string" ||
-      typeof payload.selectedBenefit.id !== "string" || !isRecord(payload.selectedBenefit.discount) ||
-      typeof payload.selectedBenefit.discount.amount !== "number" || !Number.isFinite(payload.selectedBenefit.discount.amount)) {
+      !isRecord(payload.total) || typeof payload.total.amount !== "number" || !Number.isFinite(payload.total.amount)) {
+    throw new CheckoutApiError(502, "INVALID_BACKEND_RESPONSE");
+  }
+  const rawBenefit = payload.selectedBenefit;
+  // La evaluación sin cupón devuelve la cotización base sin `selectedBenefit`;
+  // si se pidió un cupón, su ausencia es una respuesta incompleta y no un éxito.
+  if (couponRequested && !isRecord(rawBenefit)) {
+    throw new CheckoutApiError(502, "INVALID_BACKEND_RESPONSE");
+  }
+  if (rawBenefit !== undefined && rawBenefit !== null &&
+      (!isRecord(rawBenefit) || typeof rawBenefit.type !== "string" ||
+       typeof rawBenefit.id !== "string" || !isRecord(rawBenefit.discount) ||
+       typeof rawBenefit.discount.amount !== "number" || !Number.isFinite(rawBenefit.discount.amount))) {
     throw new CheckoutApiError(502, "INVALID_BACKEND_RESPONSE");
   }
   const expiresAt = parseExpiry(payload.expiresAt);
 
   // F-024 returns a partial quote. Preserve the already-authoritative base quote
-  // fields, while replacing all benefit-owned fields from this response.
-  const selectedBenefit = {
-    type: payload.selectedBenefit.type as string,
-    id: payload.selectedBenefit.id as string,
-    discount: (payload.selectedBenefit.discount as { amount: number }).amount,
-  };
+  // fields, while replacing all benefit-owned fields from this response. El
+  // `total` es el `result_amount` autoritativo de G6/BFF y nunca se recalcula.
+  const selectedBenefit = isRecord(rawBenefit)
+    ? {
+        type: rawBenefit.type as string,
+        id: rawBenefit.id as string,
+        discount: (rawBenefit.discount as { amount: number }).amount,
+      }
+    : undefined;
   return {
     ...currentQuote,
     quoteId: payload.quoteId,
@@ -308,8 +334,17 @@ export const checkoutApi = {
     return normalizeQuote(await request("quotes", "POST", { addressId, cartVersion }));
   },
   async applyBenefit(currentQuote: CheckoutQuote, couponCode: string) {
-    const payload = await request("benefits", "POST", { quoteId: currentQuote.quoteId, couponCode });
-    return normalizeBenefit(payload, currentQuote);
+    // Un código con formato inválido no llega al BFF: se rechaza con el mismo
+    // código público que usa el backend y la cotización actual se conserva.
+    if (couponCode && !isValidCouponCode(couponCode)) {
+      throw new CheckoutApiError(400, "INVALID_COUPON_FORMAT");
+    }
+    // Omitir el código pide la evaluación base sin cupón; así un rechazo previo
+    // no se confunde con una promoción automática devuelta por el BFF/G6.
+    const payload = await request("benefits", "POST", couponCode
+      ? { quoteId: currentQuote.quoteId, couponCode }
+      : { quoteId: currentQuote.quoteId });
+    return normalizeBenefit(payload, currentQuote, Boolean(couponCode));
   },
   async removeBenefit(currentQuote: CheckoutQuote) {
     return normalizeQuote(await request("quotes", "POST", {

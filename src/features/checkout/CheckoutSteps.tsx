@@ -280,8 +280,9 @@ type SelectedBenefitProps = {
 
 export function SelectedBenefit({ benefit, busy, disabled, message, onRemove }: SelectedBenefitProps) {
   const kind = benefit.type === "COUPON" ? "Cupón" : benefit.type === "PROMOTION" ? "Promoción" : "Beneficio";
+  const applied = benefit.type === "PROMOTION" ? "aplicada" : "aplicado";
   return <div className="checkout-coupon">
-    <p>{kind} aplicado: {benefit.id}</p>
+    <p>{kind} {applied}: {benefit.id}</p>
     <Button type="button" variant="tertiary" onClick={onRemove} loading={busy} disabled={busy || disabled}>Quitar beneficio</Button>
     {message && <p role="status">{message}</p>}
   </div>;

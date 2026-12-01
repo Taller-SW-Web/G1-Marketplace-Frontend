@@ -78,6 +78,10 @@ export default defineConfig({
       env: {
         MARKETPLACE_API_URL: "http://127.0.0.1:10100",
         MARKETPLACE_API_BASE_PATH: "/api/v1",
+        // Las capturas sustituyen las imágenes remotas por un SVG local, pero
+        // la CSP por defecto de producción bloquearía placehold.co antes del
+        // stub: el entorno declara el host MOCK, igual que el E2E de carrito.
+        CSP_IMG_HOSTS: "slzglmtiyrzygpkiuthf.supabase.co,placehold.co",
         NEXT_TELEMETRY_DISABLED: "1",
       },
       reuseExistingServer: true,

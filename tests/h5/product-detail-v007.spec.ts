@@ -23,6 +23,18 @@ test.beforeAll(() => {
   mkdirSync(EVIDENCE_DIR, { recursive: true });
 });
 
+test.beforeEach(async ({ page }) => {
+  // Las imágenes de fixture usan placehold.co. Responderlas localmente evita
+  // que las capturas dependan del acceso externo durante la corrida MOCK.
+  await page.route("https://placehold.co/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="100%" height="100%" fill="#edeae2"/></svg>',
+    }),
+  );
+});
+
 test.describe("V-007 · ficha y panel de compra", () => {
   test("renderiza galería, panel comercial, especificaciones y relacionados", async ({
     page,
@@ -51,14 +63,14 @@ test.describe("V-007 · ficha y panel de compra", () => {
   }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "Sólo aplica a escritorio.");
     await page.goto(FICHA);
-    const summary = page.locator(".detail-summary");
-    await expect(summary).toBeVisible();
+    const purchasePanel = page.locator(".product-commerce");
+    await expect(purchasePanel).toBeVisible();
     await expect
-      .poll(() => summary.evaluate((el) => getComputedStyle(el).position))
+      .poll(() => purchasePanel.evaluate((el) => getComputedStyle(el).position))
       .toBe("sticky");
 
-    await page.mouse.wheel(0, 700);
-    await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
+    await page.mouse.wheel(0, 500);
+    await expect(page.locator(".price-current")).toBeInViewport();
     await page.screenshot({
       path: join(EVIDENCE_DIR, "desktop-panel-fijo.png"),
       animations: "disabled",
@@ -70,10 +82,10 @@ test.describe("V-007 · ficha y panel de compra", () => {
   }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "Sólo aplica a móvil.");
     await page.goto(FICHA);
-    const summary = page.locator(".detail-summary");
-    await expect(summary).toBeVisible();
+    const purchasePanel = page.locator(".product-commerce");
+    await expect(purchasePanel).toBeVisible();
     await expect
-      .poll(() => summary.evaluate((el) => getComputedStyle(el).position))
+      .poll(() => purchasePanel.evaluate((el) => getComputedStyle(el).position))
       .not.toBe("sticky");
 
     const cta = page.getByRole("button", { name: "Agregar al carrito" });

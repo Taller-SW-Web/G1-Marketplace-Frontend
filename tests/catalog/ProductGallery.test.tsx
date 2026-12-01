@@ -67,6 +67,8 @@ describe("ProductGallery (F-011)", () => {
     fireEvent.error(thumb.querySelector("img") as HTMLImageElement);
 
     expect(thumb.textContent).toMatch(/imagen no disponible/i);
-    expect(thumb.getAttribute("aria-label")).toMatch(/no disponible/i);
+    expect(thumb.getAttribute("aria-label")).toBe(
+      "Imagen no disponible. Imagen 2 de 2",
+    );
   });
 });

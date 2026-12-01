@@ -22,6 +22,13 @@ interface Props {
    * como InternalPath antes de usarse (ELEMENTOS-COMPARTIDOS §4). */
   returnTo?: string;
   showAddToCart?: boolean;
+  /** Nombre publicado en el HTML inicial por la página servidor (#155). */
+  initialName?: string | null;
+  /** Primera imagen válida del producto, publicada en el HTML inicial para
+   * preload y LCP (#155). El cliente la muestra hasta que los datos reales
+   * llegan y la sustituyen sin parpadeo. */
+  initialImage?: string | null;
+  initialImageAlt?: string | null;
 }
 
 /** Identidad estable mientras la ficha no está lista (no reinicia la galería). */
@@ -30,7 +37,7 @@ const EMPTY_MEDIA: ProductMediaDTO[] = [];
 /**
  * Ficha de producto con acción interactiva de carrito (habilitada en runtime/E2E).
  */
-export function ProductDetailContainer({ slug, returnTo, showAddToCart }: Props) {
+export function ProductDetailContainer({ slug, returnTo, showAddToCart, initialName, initialImage, initialImageAlt }: Props) {
   // Retorno validado: ruta interna o /catalogo por defecto (F-011 UI §97).
   const backHref = sanitizeReturnTo(returnTo);
   // Migra "Catálogo": criterios previos si existen, si no general (V-007).
@@ -73,10 +80,33 @@ export function ProductDetailContainer({ slug, returnTo, showAddToCart }: Props)
   );
 
   if (state.kind === "loading") {
+    const title = initialName?.trim();
     return (
-      <div className="container product-page detail-skeleton" aria-busy="true">
+      <div className="container product-page detail-skeleton">
+        {title ? (
+          // El nombre se publica en el HTML inicial (#155): el `<h1>` de la
+          // ficha sólo existía tras la hidratación y el cliente ya esperaba la
+          // respuesta del BFF. Aquí es el texto real pero oculto a la vista, de
+          // modo que la portada de la galería siga siendo el único elemento de
+          // LCP mientras carga.
+          <h1 className="sr-only">{title}</h1>
+        ) : null}
         <LoadingState label="Cargando la ficha del producto" className="detail-skeleton-grid">
-          <Skeleton className="skeleton-image" />
+          {initialImage ? (
+            // Primera imagen ya conocida por el servidor: se pinta en la
+            // posición final del layout y el contenedor se sustituye cuando
+            // llegan los datos, sin mover el LCP ni alterar el CLS.
+            <img
+              src={initialImage}
+              alt={initialImageAlt ?? "Imagen del producto"}
+              width="600"
+              height="400"
+              fetchPriority="high"
+              className="skeleton-image"
+            />
+          ) : (
+            <Skeleton className="skeleton-image" />
+          )}
           <div className="detail-skeleton-copy">
             <Skeleton variant="line" className="skeleton-line short" />
             <Skeleton variant="line" className="skeleton-line" />

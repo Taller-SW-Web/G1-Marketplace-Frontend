@@ -112,4 +112,21 @@ describe("GalleryViewer · O-002 (F-011)", () => {
     ).toBe(true);
     expect(screen.getByText(/imagen 2 de 2/i)).toBeTruthy();
   });
+
+  it("controls zoom with buttons and keyboard, clamps its range, and resets on image change", () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Ampliar imagen" }));
+
+    expect(screen.getByText("100 % de zoom")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "=" });
+    expect(screen.getByText("150 % de zoom")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "0" });
+    expect(screen.getByText("100 % de zoom")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Acercar imagen" }));
+    expect(screen.getByText("150 % de zoom")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    expect(screen.getByText("100 % de zoom")).toBeTruthy();
+    expect(screen.getByText(/imagen 2 de 2/i)).toBeTruthy();
+  });
 });

@@ -350,12 +350,17 @@ export function CheckoutFlow() {
     apply.then((next) => {
       if (requestId !== benefitRequest.current || quoteRef.current !== sourceQuote) return;
       if (next) {
-        replaceQuote(next as CheckoutQuote);
+        const applied = next as CheckoutQuote;
+        replaceQuote(applied);
         setQuoteInvalid(false);
         setStockUnavailable(false);
         preparationKey.current = null;
         setHasPreparationAttempt(false);
-        setCouponMessage("Cupón aplicado.");
+        setCouponMessage(applied.selectedBenefit
+          ? applied.selectedBenefit.type === "COUPON"
+            ? "Cupón aplicado."
+            : "Promoción aplicada."
+          : "Se evaluó la compra sin cupón.");
       } else setCouponMessage("Ese cupón no se puede aplicar a esta compra.");
     }).catch((error: unknown) => {
       if (requestId === benefitRequest.current && quoteRef.current === sourceQuote) {

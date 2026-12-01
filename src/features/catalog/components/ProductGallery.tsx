@@ -60,11 +60,14 @@ export function ProductGallery({ media, onOpenViewer }: Props) {
             <span>Imagen no disponible</span>
           </div>
         ) : (
+          // `loading="eager"` mantiene el candidato a LCP de la galería (#155).
           <img
             src={item.url}
             alt={item.alt}
             width="600"
             height="400"
+            loading="eager"
+            fetchPriority="high"
             onError={() => markFailed(item.mediaId)}
           />
         )}
@@ -111,11 +114,9 @@ export function ProductGallery({ media, onOpenViewer }: Props) {
                 type="button"
                 className="gallery-thumb"
                 aria-pressed={index === selectedIndex}
-                aria-label={
-                  thumbFailed
-                    ? `Imagen ${index + 1} de ${total}, no disponible`
-                    : `Imagen ${index + 1} de ${total}`
-                }
+                aria-label={thumbFailed
+                  ? `Imagen no disponible. Imagen ${index + 1} de ${total}`
+                  : `Imagen ${index + 1} de ${total}`}
                 onClick={() => selectIndex(index)}
               >
                 {thumbFailed ? (
