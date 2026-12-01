@@ -217,7 +217,12 @@ describe("Checkout address and benefit acceptance", () => {
       selectedBenefit: { type: "COUPON", id: "SAVE20", discount: 20 },
     };
     api.applyBenefit.mockResolvedValueOnce(discountedQuote);
-    api.removeBenefit.mockResolvedValueOnce(quote);
+    api.removeBenefit.mockResolvedValueOnce({
+      ...quote,
+      selectedBenefit: { type: "PROMOTION", id: "AUTO-1", discount: 5 },
+      discount: 5,
+      total: 350,
+    });
     render(<CheckoutFlow />);
     await screen.findByText(/Se encontraron 2 productos/);
     fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
@@ -227,9 +232,10 @@ describe("Checkout address and benefit acceptance", () => {
     await screen.findByText("Cupón aplicado: SAVE20");
     fireEvent.click(screen.getByRole("button", { name: "Quitar cupón" }));
 
-    await screen.findByText("Se actualizó el resumen sin cupón.");
+    await screen.findByText("Cupón quitado; se conservó la promoción automática disponible.");
     expect(api.removeBenefit).toHaveBeenCalledWith(discountedQuote);
-    expect(screen.getByText(/Total estimado/).parentElement?.textContent).toContain("355");
+    expect(screen.getByText("Promoción aplicada: AUTO-1")).toBeDefined();
+    expect(screen.getByText(/Total estimado/).parentElement?.textContent).toContain("350");
     expect(screen.getByLabelText("Código promocional")).toBeDefined();
   });
 

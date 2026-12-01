@@ -205,6 +205,25 @@ describe("checkout Backend MOCK adapter", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ quoteId: "quote-with-coupon" });
   });
 
+  it("clears stale benefit and coupon validation when reevaluation omits them", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+      quoteId: "quote-without-benefit", expiresAt: "2026-10-15T10:05:00.000Z",
+      discount: { amount: 0, currency: "PEN" }, total: { amount: 355, currency: "PEN" },
+    } }), { status: 200 })));
+    const currentQuote = {
+      quoteId: "quote-with-coupon", expiresAt: Date.now() + 60_000, subtotal: 340, discount: 20,
+      shipping: 15, estimatedDays: 2, total: 335, addressId: "address-1", cartVersion: 3,
+      lines: [{ sku: "SKU-1", quantity: 2 }],
+      selectedBenefit: { type: "COUPON", id: "SAVE20", discount: 20 },
+      couponValidation: { valid: true },
+    };
+
+    const quote = await checkoutApi.removeBenefit(currentQuote);
+
+    expect(quote.selectedBenefit).toBeUndefined();
+    expect(quote.couponValidation).toBeUndefined();
+  });
+
   it("maps public failures to user-safe messages without exposing internal codes", () => {
     expect(checkoutErrorMessage(new CheckoutApiError(409, "CART_NOT_FOUND"), "fallback")).toContain("carrito activo");
     expect(checkoutErrorMessage(new CheckoutApiError(503, "INTERNAL_STACK_TRACE"), "No se pudo continuar.")).toBe("No se pudo continuar.");

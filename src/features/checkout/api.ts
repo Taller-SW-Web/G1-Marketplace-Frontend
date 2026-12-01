@@ -340,8 +340,10 @@ function normalizeBenefit(payload: unknown, currentQuote: CheckoutQuote): Checko
     expiresAt,
     total: payload.total.amount,
     discount: (payload.discount as { amount: number }).amount,
-    ...(selectedBenefit ? { selectedBenefit } : {}),
-    ...(isRecord(payload.couponValidation) ? { couponValidation: payload.couponValidation as { valid: boolean; reason?: string } } : {}),
+    selectedBenefit,
+    couponValidation: isRecord(payload.couponValidation)
+      ? payload.couponValidation as { valid: boolean; reason?: string }
+      : undefined,
   };
 }
 
