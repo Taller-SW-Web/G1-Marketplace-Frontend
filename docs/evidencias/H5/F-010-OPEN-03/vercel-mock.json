@@ -1,0 +1,289 @@
+{
+  "origin": "https://g1-marketplace-frontend.vercel.app",
+  "startedAt": "2026-11-30T15:53:56.525Z",
+  "source": "MOCK (interceptación HTTP en navegador)",
+  "cases": [
+    {
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "requests": [
+        {
+          "timestamp": "2026-11-30T15:53:57.608Z",
+          "query": {
+            "q": "running",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "100",
+            "pageSize": "1",
+            "sort": "NAME_DESC",
+            "page": "2"
+          },
+          "page": 2,
+          "status": 200,
+          "rows": []
+        },
+        {
+          "timestamp": "2026-11-30T15:53:58.134Z",
+          "query": {
+            "q": "running",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "100",
+            "pageSize": "1",
+            "sort": "NAME_DESC",
+            "page": "0"
+          },
+          "page": 0,
+          "status": 200,
+          "rows": [
+            "mock-b"
+          ]
+        },
+        {
+          "timestamp": "2026-11-30T15:53:58.634Z",
+          "query": {
+            "q": "running",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "100",
+            "pageSize": "1",
+            "sort": "NAME_DESC",
+            "page": "1"
+          },
+          "page": 1,
+          "status": 200,
+          "rows": [
+            "mock-a"
+          ]
+        },
+        {
+          "timestamp": "2026-11-30T15:53:58.991Z",
+          "query": {
+            "q": "running",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "100",
+            "pageSize": "1",
+            "sort": "NAME_ASC"
+          },
+          "page": 0,
+          "status": 200,
+          "rows": [
+            "mock-a"
+          ]
+        },
+        {
+          "timestamp": "2026-11-30T15:53:59.396Z",
+          "query": {
+            "q": "running",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "100",
+            "pageSize": "1",
+            "sort": "NAME_ASC",
+            "page": "1"
+          },
+          "page": 1,
+          "status": 200,
+          "rows": [
+            "mock-b"
+          ]
+        },
+        {
+          "timestamp": "2026-11-30T15:53:59.772Z",
+          "query": {
+            "q": "running",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "90",
+            "pageSize": "1",
+            "sort": "NAME_ASC"
+          },
+          "page": 0,
+          "status": 200,
+          "rows": [
+            "mock-a"
+          ]
+        },
+        {
+          "timestamp": "2026-11-30T15:54:00.993Z",
+          "query": {
+            "q": "running",
+            "pageSize": "1",
+            "sort": "NAME_DESC",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "100"
+          },
+          "page": 0,
+          "status": 200,
+          "rows": [
+            "mock-b"
+          ]
+        }
+      ],
+      "checkpoints": [
+        "vacío controlado visible",
+        "sin redirección, sin reintento automático y sin paginador inválido",
+        "retorno explícito a página 0 conserva búsqueda, categoría, marca, precio, tamaño y sort",
+        "segunda página muestra un producto distinto y deshabilita Siguiente",
+        "cambiar orden vuelve a página 0 y mantiene los demás criterios",
+        "aplicar el filtro de precio vuelve a página 0 y conserva búsqueda y orden",
+        "URL inválida no consulta productos y la salida explícita conserva los criterios válidos"
+      ],
+      "documentStatus": 200,
+      "result": "PASS"
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "requests": [
+        {
+          "timestamp": "2026-11-30T15:54:01.891Z",
+          "query": {
+            "q": "running",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "100",
+            "pageSize": "1",
+            "sort": "NAME_DESC",
+            "page": "2"
+          },
+          "page": 2,
+          "status": 200,
+          "rows": []
+        },
+        {
+          "timestamp": "2026-11-30T15:54:02.277Z",
+          "query": {
+            "q": "running",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "100",
+            "pageSize": "1",
+            "sort": "NAME_DESC",
+            "page": "0"
+          },
+          "page": 0,
+          "status": 200,
+          "rows": [
+            "mock-b"
+          ]
+        },
+        {
+          "timestamp": "2026-11-30T15:54:02.692Z",
+          "query": {
+            "q": "running",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "100",
+            "pageSize": "1",
+            "sort": "NAME_DESC",
+            "page": "1"
+          },
+          "page": 1,
+          "status": 200,
+          "rows": [
+            "mock-a"
+          ]
+        },
+        {
+          "timestamp": "2026-11-30T15:54:03.005Z",
+          "query": {
+            "q": "running",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "100",
+            "pageSize": "1",
+            "sort": "NAME_ASC"
+          },
+          "page": 0,
+          "status": 200,
+          "rows": [
+            "mock-a"
+          ]
+        },
+        {
+          "timestamp": "2026-11-30T15:54:03.391Z",
+          "query": {
+            "q": "running",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "100",
+            "pageSize": "1",
+            "sort": "NAME_ASC",
+            "page": "1"
+          },
+          "page": 1,
+          "status": 200,
+          "rows": [
+            "mock-b"
+          ]
+        },
+        {
+          "timestamp": "2026-11-30T15:54:04.105Z",
+          "query": {
+            "q": "running",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "90",
+            "pageSize": "1",
+            "sort": "NAME_ASC"
+          },
+          "page": 0,
+          "status": 200,
+          "rows": [
+            "mock-a"
+          ]
+        },
+        {
+          "timestamp": "2026-11-30T15:54:05.044Z",
+          "query": {
+            "q": "running",
+            "pageSize": "1",
+            "sort": "NAME_DESC",
+            "categoryIds": "running",
+            "brandIds": "mock-brand",
+            "minPrice": "10",
+            "maxPrice": "100"
+          },
+          "page": 0,
+          "status": 200,
+          "rows": [
+            "mock-b"
+          ]
+        }
+      ],
+      "checkpoints": [
+        "vacío controlado visible",
+        "sin redirección, sin reintento automático y sin paginador inválido",
+        "retorno explícito a página 0 conserva búsqueda, categoría, marca, precio, tamaño y sort",
+        "segunda página muestra un producto distinto y deshabilita Siguiente",
+        "cambiar orden vuelve a página 0 y mantiene los demás criterios",
+        "aplicar el filtro de precio vuelve a página 0 y conserva búsqueda y orden",
+        "URL inválida no consulta productos y la salida explícita conserva los criterios válidos"
+      ],
+      "documentStatus": 200,
+      "result": "PASS"
+    }
+  ],
+  "finishedAt": "2026-11-30T15:54:05.082Z",
+  "browser": "Chrome 158.0.8127.36"
+}
