@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import Link from "next/link";
 import { Button } from "../../shared/ui/Button";
 import { TextField } from "../../shared/ui/TextField";
+import type { CartItemPreview } from "@/features/cart/types";
+import { CheckoutItems } from "./CheckoutItems";
 import { OrderEmailNotice } from "./OrderEmailNotice";
 import { formatCheckoutMoney, type CheckoutAddress } from "./fixtures";
 import type { CheckoutOperation, Contact } from "./api";
@@ -26,10 +28,10 @@ export function CheckoutProgress({ currentStep }: { currentStep: number }) {
   </nav>;
 }
 
-export function CheckoutSummaryAside({ quote, address }: { quote: CheckoutQuote; address?: CheckoutAddress }) {
+export function CheckoutSummaryAside({ quote, address, cartItems }: { quote: CheckoutQuote; address?: CheckoutAddress; cartItems: CartItemPreview[] }) {
   return <aside className="checkout-summary-aside" aria-labelledby="checkout-aside-title">
     <h2 id="checkout-aside-title">Resumen de tu compra</h2>
-    <CheckoutOrderSummary quote={quote} address={address} />
+    <CheckoutOrderSummary quote={quote} address={address} cartItems={cartItems} />
   </aside>;
 }
 
@@ -169,13 +171,14 @@ type OrderConfirmationSummaryProps = {
   operationId: string;
   operation: CheckoutOperation | null;
   quote: CheckoutQuote | null;
+  cartItems?: CartItemPreview[];
   backendMockEnabled: boolean;
   bff?: boolean;
   copyMessage: string;
   onCopy: () => void;
 };
 
-export function OrderConfirmationSummary({ orderId, operationId, operation, quote, backendMockEnabled, bff = false, copyMessage, onCopy }: OrderConfirmationSummaryProps) {
+export function OrderConfirmationSummary({ orderId, operationId, operation, quote, cartItems, backendMockEnabled, bff = false, copyMessage, onCopy }: OrderConfirmationSummaryProps) {
   const confirmationTitleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -203,7 +206,7 @@ export function OrderConfirmationSummary({ orderId, operationId, operation, quot
       </section>
       <section className="checkout-card checkout-confirmation-items" aria-labelledby="confirmation-items-title">
         <h3 id="confirmation-items-title">Resumen de productos</h3>
-        <ul className="checkout-lines" aria-label="Productos del pedido">{quote?.lines.map((line) => <li key={line.sku}><span>{line.sku} × {line.quantity}</span></li>)}</ul>
+        <CheckoutItems items={quote?.lines ?? []} cartItems={cartItems} />
         {quote && <dl className="checkout-totals">
           <div><dt>Subtotal</dt><dd>{formatCheckoutMoney(quote.subtotal)}</dd></div>
           <div><dt>Envío</dt><dd>{formatCheckoutMoney(quote.shipping)}</dd></div>
