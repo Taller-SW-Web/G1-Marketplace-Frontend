@@ -24,4 +24,17 @@ Los registros de Render del BFF confirman `CATALOG_UNAVAILABLE` y `http_access` 
 
 Capturas del estado que se vio en [escritorio](catalogo-desktop.png) y [móvil](catalogo-mobile.png).
 
+## Repetición del 1 de diciembre de 2026
+
+A las 17:09 UTC se repitieron los GET de catálogo y la prueba de navegador contra el alias público. Inicio, listado y búsqueda sin coincidencias devolvieron nuevamente `503 CATALOG_UNAVAILABLE` con `x-catalog-source: REAL`. La consulta directa al BFF devolvió el mismo error. La búsqueda de un carácter siguió devolviendo `400 INVALID_SEARCH_QUERY`.
+
+| Solicitud real | HTTP | `X-Request-Id` |
+|---|---:|---|
+| Inicio desde Vercel | 503 | `21762cc1-da41-4487-a9ff-fcdf2008b92a` |
+| Listado desde Vercel | 503 | `06fc17fc-3c57-456d-8d2d-44c9a02a938d` |
+| Búsqueda sin coincidencias desde Vercel | 503 | `8762408c-6472-417f-8731-cb634edc0198` |
+| Listado directo desde el BFF | 503 | `61a17527-67bb-4dca-b81a-d6e8c2c79615` |
+
+En otra sesión de Playwright se interceptaron localmente las respuestas de catálogo y se etiquetaron `MOCK`. Pasaron los tres casos controlados de la interfaz desplegada. El positivo mostró una tarjeta y un enlace a ficha. El vacío mostró la indicación de ausencia de resultados con cero tarjetas. El timeout mostró el mensaje específico y el botón `Reintentar`. Los tres casos equivalentes con el proveedor real siguen pendientes.
+
 Mantener [Frontend #97](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/97) abierta. Falta correlacionar el fallo con el BFF, confirmar el SHA del entorno, repetir los casos pendientes cuando haya datos y ventana QA, y obtener revisión de Jim Segovia.
