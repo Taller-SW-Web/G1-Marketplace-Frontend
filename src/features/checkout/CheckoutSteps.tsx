@@ -233,22 +233,41 @@ export function CheckoutOrderSummary({ quote, address }: CheckoutOrderSummaryPro
     : componentSources[0] === "G6_REAL" ? " · G6 (REAL)"
       : ` · ${sourceLabel(componentSources[0])}`;
   return <>
-    <p>{address?.label ? `${address.label}: ` : ""}{address?.street}, {address?.district}</p>
+    <p className="checkout-delivery-address">{address?.label ? `${address.label}: ` : ""}{address?.street}, {address?.district}</p>
     <h3>Productos ({quote.lines.length})</h3>
-    <ul className="checkout-lines">{quote.lines.map((line) => <li key={line.sku}><span>{line.sku} × {line.quantity}</span>
-      {line.unitPrice !== undefined && <span>{formatCheckoutMoney(line.unitPrice)} c/u</span>}</li>)}</ul>
-    <dl className="checkout-totals">
-      <div><dt>Subtotal <small>({sourceLabel(sources.pricing)})</small></dt><dd>{formatCheckoutMoney(quote.subtotal)}</dd></div>
-      <div><dt>Descuento <small>({sourceLabel(sources.benefits)})</small></dt><dd>−{formatCheckoutMoney(quote.discount)}</dd></div>
-      <div><dt>Envío <small>({sourceLabel(sources.shipping)})</small></dt><dd>{formatCheckoutMoney(quote.shipping)}</dd></div>
-      <div><dt>Plazo estimado de entrega</dt><dd>{quote.estimatedDays} días</dd></div>
-      <div className="checkout-total"><dt>Total estimado{totalSourceLabel}</dt><dd>{formatCheckoutMoney(quote.total)}</dd></div>
-    </dl>
+    <ul className="checkout-lines">{quote.lines.map((line) => <li key={line.sku}>
+      <span><strong>{line.sku === "NIK-PITCH-05" ? "Nike Pitch" : line.sku === "ADI-ENT22-AZU-M" ? "adidas Shorts" : line.sku}</strong>
+        <small>{line.sku} · cantidad {line.quantity}</small></span>
+      {line.unitPrice !== undefined && <span>{formatCheckoutMoney(line.unitPrice)} c/u</span>}
+    </li>)}</ul>
     <p className="checkout-muted" role="note">
       La disponibilidad se verificará al preparar la compra; fuente configurada: {sourceLabel(sources.inventoryRevalidation)}.
       El envío, los beneficios y el total no se consideran REAL salvo que su fuente lo confirme.
     </p>
   </>;
+}
+
+export function CheckoutTotalsSummary({ quote }: { quote: CheckoutQuote }) {
+  const sourceLabel = (source: string) => ({
+    G6_REAL: "G6 (REAL)",
+    G5_FIXTURE: "fixture G5",
+    MOCK: "MOCK",
+    UNKNOWN: "no informado",
+  }[source] ?? "no informado");
+  const componentSources = [quote.sources?.pricing ?? "UNKNOWN", quote.sources?.shipping ?? "UNKNOWN", quote.sources?.benefits ?? "UNKNOWN"];
+  const totalSourceLabel = new Set(componentSources).size > 1 ? " · fuentes mixtas"
+    : componentSources[0] === "G6_REAL" ? " · G6 (REAL)" : ` · ${sourceLabel(componentSources[0])}`;
+  return <aside className="checkout-summary-rail" aria-label="Resumen del pedido">
+    <h3>Tu resumen</h3>
+    <dl className="checkout-totals">
+      <div><dt>Subtotal <small>({sourceLabel(quote.sources?.pricing ?? "UNKNOWN")})</small></dt><dd>{formatCheckoutMoney(quote.subtotal)}</dd></div>
+      <div><dt>Descuento <small>({sourceLabel(quote.sources?.benefits ?? "UNKNOWN")})</small></dt><dd>−{formatCheckoutMoney(quote.discount)}</dd></div>
+      <div><dt>Envío <small>({sourceLabel(quote.sources?.shipping ?? "UNKNOWN")})</small></dt><dd>{formatCheckoutMoney(quote.shipping)}</dd></div>
+      <div><dt>Entrega estimada</dt><dd>{quote.estimatedDays} días</dd></div>
+      <div className="checkout-total"><dt>Total estimado{totalSourceLabel}</dt><dd>{formatCheckoutMoney(quote.total)}</dd></div>
+    </dl>
+    <p className="checkout-muted">El total refleja la cotización vigente.</p>
+  </aside>;
 }
 
 type CheckoutQuoteContainerProps = {
@@ -268,7 +287,7 @@ export function CheckoutQuoteContainer({ quote, backendMockEnabled, expired, inv
       "La disponibilidad cambió. Revisa tu carrito o actualiza el resumen antes de continuar." :
       invalid ? "La cotización fue invalidada. Actualiza el resumen para continuar." :
         "La cotización venció. Actualiza el resumen para continuar."}</p>}
-    <p className="checkout-muted">Cotización {backendMockEnabled ? "Backend MOCK" : "de demostración"} · vence {new Date(quote.expiresAt).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}</p>
+    <p className="checkout-muted">Cotización {backendMockEnabled ? "de prueba" : "local"} · vence {new Date(quote.expiresAt).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}</p>
   </section>;
 }
 
@@ -303,8 +322,8 @@ type SelectedBenefitProps = {
 export function SelectedBenefit({ benefit, busy, disabled, message, onRemove }: SelectedBenefitProps) {
   const kind = benefit.type === "COUPON" ? "Cupón" : benefit.type === "PROMOTION" ? "Promoción" : "Beneficio";
   return <div className="checkout-coupon">
-    <p>{kind} aplicado: {benefit.id}</p>
-    <Button type="button" variant="tertiary" onClick={onRemove} loading={busy} disabled={busy || disabled}>Quitar beneficio</Button>
+    <p>{kind} {kind === "Promoción" ? "aplicada" : "aplicado"}: {benefit.id}</p>
+    {benefit.type === "COUPON" && <Button type="button" variant="tertiary" onClick={onRemove} loading={busy} disabled={busy || disabled}>Quitar cupón</Button>}
     {message && <p role="status">{message}</p>}
   </div>;
 }

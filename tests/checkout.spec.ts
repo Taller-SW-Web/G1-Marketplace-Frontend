@@ -24,7 +24,7 @@ for (const width of [320, 1280]) {
     await expect(page.getByRole("note")).toHaveCount(0);
     await page.getByRole("button", { name: "Crear pedido" }).press("Enter");
     await expect(page.getByRole("heading", { name: "¡Pedido confirmado!" })).toBeFocused();
-    await expect(page.getByText("Resultado de fixture · SUCCEEDED/PAGADO")).toBeVisible();
+    await expect(page.getByText("Resultado local · SUCCEEDED/PAGADO")).toBeVisible();
     await expect(page.getByText("PAGADO (fixture)")).toBeVisible();
     const notice = page.getByRole("note");
     await expect(notice).toBeVisible();
@@ -45,6 +45,24 @@ for (const width of [320, 1280]) {
     await expect(page.getByRole("button", { name: /Copiar código de pedido/ })).toBeFocused();
   });
 }
+
+test("F-015/F-024 local integration fixtures stay isolated per SKU and cannot create orders", async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_CHECKOUT_MODE === "backend-mock", "runs only with local checkout fixtures");
+  for (const scenario of [
+    { name: /Nike Pitch/, sku: "NIK-PITCH-05", total: /102\.40/ },
+    { name: /adidas Shorts/, sku: "ADI-ENT22-AZU-M", total: /92\.40/ },
+  ]) {
+    await page.goto("/checkout");
+    await page.getByRole("radio", { name: scenario.name }).check();
+    await expect(page.getByText("Se encontraron 1 productos para esta compra.")).toBeVisible();
+    await page.getByRole("button", { name: "Continuar al resumen" }).click();
+    await expect(page.getByRole("heading", { name: "Resumen de envío" })).toBeVisible();
+    await expect(page.getByText(scenario.sku)).toBeVisible();
+    await expect(page.getByText(scenario.total)).toBeVisible();
+    await expect(page.getByText("Escenario de integración local: no se preparará ni creará ningún pedido.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continuar al pago simulado" })).toBeDisabled();
+  }
+});
 
 test("address form validates required fields and saves a local fixture address", async ({ page }) => {
   test.skip(process.env.NEXT_PUBLIC_CHECKOUT_MODE === "backend-mock", "runs only with local checkout fixtures");
@@ -71,6 +89,24 @@ test("address and quote summary remain usable at mobile and desktop widths", asy
     await expect(page.getByRole("heading", { name: "Resumen de envío" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Continuar al pago simulado" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+});
+
+test("F-015/F-024 local integration fixtures stay isolated per SKU and cannot create orders", async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_CHECKOUT_MODE === "backend-mock", "runs only with local checkout fixtures");
+  for (const scenario of [
+    { name: /Nike Pitch/, sku: "NIK-PITCH-05", total: /102\.40/ },
+    { name: /adidas Shorts/, sku: "ADI-ENT22-AZU-M", total: /92\.40/ },
+  ]) {
+    await page.goto("/checkout");
+    await page.getByRole("radio", { name: scenario.name }).check();
+    await expect(page.getByText("Se encontraron 1 productos para esta compra.")).toBeVisible();
+    await page.getByRole("button", { name: "Continuar al resumen" }).click();
+    await expect(page.getByRole("heading", { name: "Resumen de envío" })).toBeVisible();
+    await expect(page.getByText(scenario.sku)).toBeVisible();
+    await expect(page.getByText(scenario.total)).toBeVisible();
+    await expect(page.getByText("Escenario de integración local: no se preparará ni creará ningún pedido.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continuar al pago simulado" })).toBeDisabled();
   }
 });
 

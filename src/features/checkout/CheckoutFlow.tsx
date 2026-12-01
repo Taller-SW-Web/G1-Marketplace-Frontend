@@ -7,6 +7,7 @@ import {
   AddressStepContainer,
   CheckoutOrderSummary,
   CheckoutQuoteContainer,
+  CheckoutTotalsSummary,
   CouponForm,
   SelectedBenefit,
   type DeliveryAddressField,
@@ -17,7 +18,9 @@ import {
   applyFixtureCoupon,
   checkoutFixtureAddresses,
   checkoutFixtureCart,
+  createIntegrationFixtureQuote,
   createFixtureQuote,
+  type CheckoutIntegrationScenario,
   removeFixtureCoupon,
   type CheckoutAddress,
   type CheckoutQuote,
@@ -70,6 +73,7 @@ const checkoutBffEnabled = process.env.NEXT_PUBLIC_CHECKOUT_MODE === "bff";
 
 export function CheckoutFlow() {
   const [step, setStep] = useState<Step>("address");
+  const [fixtureScenario, setFixtureScenario] = useState<"default" | CheckoutIntegrationScenario>("default");
   const [addresses, setAddresses] = useState<CheckoutAddress[]>(backendMockEnabled ? [] : checkoutFixtureAddresses);
   const [selectedId, setSelectedId] = useState(backendMockEnabled ? "" : checkoutFixtureAddresses[0]?.addressId ?? "");
   const [addressLoading, setAddressLoading] = useState(backendMockEnabled);
@@ -253,7 +257,9 @@ export function CheckoutFlow() {
   }
 
   async function quoteCurrentCart(addressId: string): Promise<CheckoutQuote> {
-    if (!backendMockEnabled) return createFixtureQuote(addressId);
+    if (!backendMockEnabled) return fixtureScenario === "default"
+      ? createFixtureQuote(addressId)
+      : createIntegrationFixtureQuote(addressId, fixtureScenario);
     const snapshot = await checkoutApi.getCurrentCart();
     setCartSnapshot(snapshot);
     if (snapshot.items.length === 0) {
@@ -262,6 +268,17 @@ export function CheckoutFlow() {
     }
     setCartStatus("ready");
     return checkoutApi.createQuote(addressId, snapshot.version);
+  }
+
+  function selectFixtureScenario(scenario: "default" | CheckoutIntegrationScenario) {
+    if (backendMockEnabled || scenario === fixtureScenario) return;
+    setFixtureScenario(scenario);
+    const lines = scenario === "default" ? checkoutFixtureCart.lines : [{
+      sku: scenario === "nike-pitch" ? "NIK-PITCH-05" : "ADI-ENT22-AZU-M",
+      quantity: 1,
+    }];
+    setCartSnapshot({ cartId: null, version: scenario === "default" ? checkoutFixtureCart.version : checkoutFixtureCart.version + 1, items: lines });
+    invalidateQuote();
   }
 
   async function continueToSummary() {
@@ -385,7 +402,14 @@ export function CheckoutFlow() {
         setStockUnavailable(false);
         preparationKey.current = null;
         setHasPreparationAttempt(false);
-        setCouponMessage("Cupón aplicado.");
+        const result = next as CheckoutQuote;
+        setCouponMessage(result.couponValidation?.valid === false
+          ? result.selectedBenefit?.type === "PROMOTION"
+            ? "El cupón no aplicó; se conservó la promoción automática disponible."
+            : "El cupón no aplicó y no hay otra promoción disponible para esta cesta."
+          : result.selectedBenefit?.type === "PROMOTION"
+            ? "Cupón validado; se aplicó la promoción disponible para esta cesta."
+            : "Cupón aplicado.");
       } else setCouponMessage("Ese cupón no se puede aplicar a esta compra.");
     }).catch((error: unknown) => {
       if (requestId === benefitRequest.current && quoteRef.current === sourceQuote) {
@@ -408,7 +432,9 @@ export function CheckoutFlow() {
         preparationKey.current = null;
         setHasPreparationAttempt(false);
         setCoupon("");
-        setCouponMessage("Se actualizó el resumen sin el beneficio.");
+        setCouponMessage(next.selectedBenefit?.type === "PROMOTION"
+          ? "Cupón quitado; se conservó la promoción automática disponible."
+          : "Se actualizó el resumen sin cupón.");
       }).catch((error: unknown) => {
         if (requestId === benefitRequest.current && quoteRef.current === sourceQuote) {
           setCouponMessage(checkoutErrorMessage(error, "No se pudo quitar el cupón."));
@@ -668,6 +694,16 @@ export function CheckoutFlow() {
         <p className="checkout-heading-description">{pageDescription}</p>
       </header>}
       {notice && step !== "order" && step !== "confirmed" && <p role="alert" className="checkout-error">{notice}</p>}
+      {!backendMockEnabled && !checkoutBffEnabled && step === "address" && <fieldset className="checkout-scenario-picker">
+        <legend>Escenario local aislado</legend>
+        <p>Solo simula carrito, cotización y beneficios; no prepara ni crea pedidos.</p>
+        <label><input type="radio" name="checkout-scenario" checked={fixtureScenario === "default"}
+          onChange={() => selectFixtureScenario("default")} /> Checkout local completo</label>
+        <label><input type="radio" name="checkout-scenario" checked={fixtureScenario === "nike-pitch"}
+          onChange={() => selectFixtureScenario("nike-pitch")} /> Nike Pitch · NIK-PITCH-05</label>
+        <label><input type="radio" name="checkout-scenario" checked={fixtureScenario === "adidas-shorts"}
+          onChange={() => selectFixtureScenario("adidas-shorts")} /> adidas Shorts · ADI-ENT22-AZU-M</label>
+      </fieldset>}
       {step === "address" && <AddressStepContainer
         backendMockEnabled={backendMockEnabled}
         cartStatus={cartStatus}
@@ -707,16 +743,25 @@ export function CheckoutFlow() {
       />}
       {step === "summary" && quote && <CheckoutQuoteContainer quote={quote} backendMockEnabled={backendMockEnabled}
         expired={expired} invalid={quoteInvalid} stockUnavailable={stockUnavailable}>
-        <CheckoutOrderSummary quote={quote} address={selectedAddress} />
-        {quote.selectedBenefit ? <SelectedBenefit benefit={quote.selectedBenefit} busy={busy} disabled={quoteInvalid}
-          message={couponMessage} onRemove={removeCoupon} /> : <CouponForm value={coupon} busy={busy}
-          disabled={quoteInvalid || expired} hint={backendMockEnabled ? "Ingresa tu código promocional" : "Prueba SAVE20 o DEPORTE20"}
-          message={couponMessage} onChange={setCoupon} onSubmit={applyCoupon} />}
-        <div className="checkout-actions">
-          {(expired || quoteInvalid) && <Button variant="secondary" onClick={refreshQuote} loading={busy}>Actualizar resumen</Button>}
-          {stockUnavailable && <Link className="button button--secondary button--md" href="/carrito">Revisar carrito</Link>}
-          <Button variant="tertiary" onClick={returnToAddress}>Volver a dirección</Button>
-          <Button onClick={() => { setConsented(false); setStep("prepare"); }} disabled={expired || quoteInvalid || busy}>Continuar al pago simulado</Button>
+        <div className="checkout-summary-layout">
+          <div className="checkout-summary-main">
+            <CheckoutOrderSummary quote={quote} address={selectedAddress} />
+            {quote.selectedBenefit && <SelectedBenefit benefit={quote.selectedBenefit} busy={busy} disabled={quoteInvalid}
+              message="" onRemove={removeCoupon} />}
+            <CouponForm value={coupon} busy={busy} disabled={quoteInvalid || expired}
+              hint={backendMockEnabled ? "Ingresa tu código promocional" : "Prueba SAVE20 o DEPORTE20"}
+              message={couponMessage} onChange={setCoupon} onSubmit={applyCoupon} />
+            {!backendMockEnabled && fixtureScenario !== "default" &&
+              <p role="status" className="checkout-scenario-note">Escenario de integración local: no se preparará ni creará ningún pedido.</p>}
+          </div>
+          <CheckoutTotalsSummary quote={quote} />
+          <div className="checkout-actions checkout-summary-actions">
+            {(expired || quoteInvalid) && <Button variant="secondary" onClick={refreshQuote} loading={busy}>Actualizar resumen</Button>}
+            {stockUnavailable && <Link className="button button--secondary button--md" href="/carrito">Revisar carrito</Link>}
+            <Button variant="tertiary" onClick={returnToAddress}>Volver a dirección</Button>
+            <Button onClick={() => { setConsented(false); setStep("prepare"); }}
+              disabled={expired || quoteInvalid || busy || (!backendMockEnabled && fixtureScenario !== "default")}>Continuar al pago simulado</Button>
+          </div>
         </div>
       </CheckoutQuoteContainer>}
       {step === "prepare" && quote && <div className="checkout-step-layout">

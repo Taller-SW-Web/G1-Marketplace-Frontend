@@ -208,7 +208,7 @@ describe("Checkout address and benefit acceptance", () => {
     expect(screen.getByRole("alert").textContent).toContain("La cotización venció");
   });
 
-  it("removes a selected benefit by requesting a fresh quote", async () => {
+  it("removes a coupon by reevaluating benefits without its code", async () => {
     const discountedQuote = {
       ...quote,
       quoteId: "Q-DISCOUNTED",
@@ -225,9 +225,9 @@ describe("Checkout address and benefit acceptance", () => {
     fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "SAVE20" } });
     fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
     await screen.findByText("Cupón aplicado: SAVE20");
-    fireEvent.click(screen.getByRole("button", { name: "Quitar beneficio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quitar cupón" }));
 
-    await screen.findByText("Se actualizó el resumen sin el beneficio.");
+    await screen.findByText("Se actualizó el resumen sin cupón.");
     expect(api.removeBenefit).toHaveBeenCalledWith(discountedQuote);
     expect(screen.getByText(/Total estimado/).parentElement?.textContent).toContain("355");
     expect(screen.getByLabelText("Código promocional")).toBeDefined();
