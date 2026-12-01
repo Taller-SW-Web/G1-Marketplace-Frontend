@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CheckoutFlow } from "../../src/features/checkout/CheckoutFlow";
+import { CheckoutOrderSummary, CheckoutTotalsSummary } from "../../src/features/checkout/CheckoutSteps";
+import { createFixtureQuote, type CheckoutQuote } from "../../src/features/checkout/fixtures";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -144,5 +146,30 @@ describe("CheckoutFlow local fixtures", () => {
 
     expect((await screen.findByRole("status")).textContent).toContain("no se puede aplicar");
     expect(screen.getByText(/Total estimado/).parentElement?.textContent).toBe(totalBefore);
+  });
+
+  it("labels a G6 read-only quote without implying shipping or benefits were quoted", () => {
+    const base = createFixtureQuote("ADR-MOCK-0001");
+    const quote: CheckoutQuote = {
+      ...base,
+      subtotal: 79.9,
+      discount: 0,
+      shipping: 0,
+      estimatedDays: 0,
+      total: 79.9,
+      lines: [{ sku: "ADI-ENT22-AZU-M", quantity: 1, name: "Adidas Entrenamiento", unitPrice: 79.9, availability: "AVAILABLE" }],
+      sources: { pricing: "G6_REAL", shipping: "NOT_QUOTED", benefits: "NOT_QUOTED", inventoryRevalidation: "G6_REAL" },
+    };
+    render(<>
+      <CheckoutOrderSummary quote={quote} address={{ addressId: "ADR-MOCK-0001", label: "Casa", street: "Av. Lima 123", district: "Miraflores", province: "Lima", department: "Lima" }} cartItems={quote.lines} />
+      <CheckoutTotalsSummary quote={quote} />
+    </>);
+
+    expect(screen.getByText("Dirección de prueba (MOCK)")).toBeDefined();
+    expect(screen.getByText(/Casa: Av\. Lima 123, Miraflores/)).toBeDefined();
+    expect(screen.getByText(/Disponibilidad G6 \(REAL\): ADI-ENT22-AZU-M: Disponible/)).toBeDefined();
+    expect(screen.getAllByText("No cotizado")).toHaveLength(2);
+    expect(screen.getAllByText(/Subtotal de productos/).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Total estimado")).toBeNull();
   });
 });
