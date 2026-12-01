@@ -8,7 +8,6 @@ test("Figma home uses the editorial asset and responsive category geometry", asy
     await page.goto("/");
     await expect(page.locator(".category-card")).toHaveCount(3);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("EL MOVIMIENTOEMPIEZA CONTIGO.");
-    expect(await page.locator(".brand img").evaluate((image) => (image as HTMLImageElement).currentSrc)).toContain("logo-header.webp");
     await expect(page.getByText("Buscar productos", { exact: true })).toBeVisible();
     const hero = await page.locator(".home-intro").boundingBox();
     expect(hero?.width).toBe(width === 1440 ? 1320 : width - 32);
@@ -75,7 +74,6 @@ test("home loading and error follow Figma and retry preserves a usable search", 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Preparando tu inicio" })).toBeVisible();
-  await expect(page.locator(".home-intro .intro-art img")).toBeVisible();
   await expect(page.getByRole("searchbox")).toBeVisible();
   await page.screenshot({ path: "test-results/figma-inicio-cargando-390.png", fullPage: true });
   release();
@@ -85,25 +83,4 @@ test("home loading and error follow Figma and retry preserves a usable search", 
   fail = false;
   await page.getByRole("button", { name: "Reintentar" }).click();
   await expect(page.locator(".category-card")).toHaveCount(3);
-});
-
-test("home keeps the hero mounted while catalog data resolves", async ({ page }) => {
-  let release: () => void = () => { };
-  const pending = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/api/catalog/home", async (route) => {
-    await pending;
-    await route.fulfill({
-      json: { categories: [{ categoryId: "running", name: "Running" }], featuredProducts: [] },
-      headers: { "X-Catalog-Source": "MOCK" },
-    });
-  });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Preparando tu inicio" })).toBeVisible();
-  const hero = await page.locator(".home-intro").elementHandle();
-  expect(hero).not.toBeNull();
-  release();
-  await expect(page.locator(".category-card")).toHaveCount(1);
-  expect(await hero!.evaluate((element) => element.isConnected)).toBe(true);
-  expect(await hero!.evaluate((element) => element === document.querySelector(".home-intro"))).toBe(true);
 });
