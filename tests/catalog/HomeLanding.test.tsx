@@ -44,22 +44,26 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function installPartialFailure(failedSource: "home" | "products") {
+function installPartialFailure(failedSource: "home" | "products", pendingRetry?: Promise<Response>) {
   let homeRequests = 0;
   let productsRequests = 0;
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url === "/api/catalog/home") {
       homeRequests += 1;
-      return failedSource === "home" && homeRequests === 1
-        ? jsonResponse({ code: "CATALOG_UNAVAILABLE" }, 503)
-        : jsonResponse(homePayload);
+      if (failedSource === "home") {
+        if (homeRequests === 1) return jsonResponse({ code: "CATALOG_UNAVAILABLE" }, 503);
+        if (pendingRetry) return pendingRetry;
+      }
+      return jsonResponse(homePayload);
     }
     if (url.startsWith("/api/catalog/products?")) {
       productsRequests += 1;
-      return failedSource === "products" && productsRequests === 1
-        ? jsonResponse({ code: "CATALOG_UNAVAILABLE" }, 503)
-        : jsonResponse(productsPayload);
+      if (failedSource === "products") {
+        if (productsRequests === 1) return jsonResponse({ code: "CATALOG_UNAVAILABLE" }, 503);
+        if (pendingRetry) return pendingRetry;
+      }
+      return jsonResponse(productsPayload);
     }
     throw new Error(`Unexpected local request: ${url}`);
   });
@@ -102,5 +106,44 @@ describe("HomeLanding partial source failures (MOCK)", () => {
       expect(screen.queryByRole("alert")).toBeNull();
       expect(calls.requests()).toEqual({ home: 1, products: 2 });
     });
+  });
+
+  it.each([
+    {
+      failedSource: "home" as const,
+      visibleSections: ["Destacados de Inka Athletics", "Destacados para ti"],
+      recoveredSection: "Compra por categoría",
+      requests: { home: 2, products: 1 },
+      payload: homePayload,
+    },
+    {
+      failedSource: "products" as const,
+      visibleSections: ["Compra por categoría"],
+      recoveredSection: "Destacados para ti",
+      requests: { home: 1, products: 2 },
+      payload: productsPayload,
+    },
+  ])("keeps loaded sections mounted while the $failedSource retry is pending", async ({
+    failedSource, visibleSections, recoveredSection, requests, payload,
+  }) => {
+    const retry = Promise.withResolvers<Response>();
+    const calls = installPartialFailure(failedSource, retry.promise);
+    render(<HomeLanding />);
+
+    const sections = await Promise.all(visibleSections.map((name) => screen.findByRole("region", { name })));
+    fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(calls.requests()).toEqual(requests));
+
+    expect(screen.getByRole("status").textContent).toBe("Cargando el resto de Inicio…");
+    for (const [index, name] of visibleSections.entries()) {
+      expect(screen.getByRole("region", { name })).toBe(sections[index]);
+    }
+    expect(screen.queryByRole("region", { name: recoveredSection })).toBeNull();
+
+    retry.resolve(jsonResponse(payload));
+    await screen.findByRole("region", { name: recoveredSection });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(calls.requests()).toEqual(requests);
   });
 });
