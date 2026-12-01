@@ -42,6 +42,29 @@ export type CheckoutQuote = {
     inventoryRevalidation: "G6_REAL" | "G5_FIXTURE" | "MOCK" | "UNKNOWN";
   };
   selectedBenefit?: { type: string; id: string; discount: number };
+  couponValidation?: { valid: boolean; reason?: string };
+};
+
+export type CheckoutIntegrationScenario = "nike-pitch" | "adidas-shorts";
+
+export const checkoutIntegrationFixtures: Record<CheckoutIntegrationScenario, {
+  label: string;
+  sku: string;
+  productId: string;
+  unitPrice: number;
+}> = {
+  "nike-pitch": {
+    label: "Nike Pitch",
+    sku: "NIK-PITCH-05",
+    productId: "abab3400-46eb-58f7-78d5-8204418b60d9",
+    unitPrice: 89.9,
+  },
+  "adidas-shorts": {
+    label: "adidas Shorts",
+    sku: "ADI-ENT22-AZU-M",
+    productId: "PROD-ADI-ENT22",
+    unitPrice: 79.9,
+  },
 };
 
 export const checkoutFixtureAddresses: CheckoutAddress[] = [
@@ -73,6 +96,23 @@ export function createFixtureQuote(addressId: string, now = Date.now(), cart = c
     addressId,
     cartVersion: version,
     lines,
+  };
+}
+
+export function createIntegrationFixtureQuote(addressId: string, scenario: CheckoutIntegrationScenario, now = Date.now()): CheckoutQuote {
+  const fixture = checkoutIntegrationFixtures[scenario];
+  const shipping = 12.5;
+  return {
+    quoteId: `Q-LOCAL-${crypto.randomUUID()}`,
+    expiresAt: now + 5 * 60_000,
+    subtotal: fixture.unitPrice,
+    discount: 0,
+    shipping,
+    estimatedDays: 2,
+    total: fixture.unitPrice + shipping,
+    addressId,
+    cartVersion: checkoutFixtureCart.version + 1,
+    lines: [{ sku: fixture.sku, quantity: 1 }],
   };
 }
 

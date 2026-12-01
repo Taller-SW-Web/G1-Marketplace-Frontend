@@ -15,7 +15,7 @@ describe("CheckoutFlow local fixtures", () => {
     fireEvent.change(screen.getByLabelText("Código promocional"), {
       target: { value: "SAVE20" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
     expect((await screen.findByRole("status")).textContent).toContain("Cupón aplicado");
 
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
@@ -56,10 +56,21 @@ describe("CheckoutFlow local fixtures", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Copiar código de pedido PED-MOCK-/ }));
     expect((await screen.findByRole("status")).textContent).toContain("Código de pedido copiado.");
     expect(clipboardWrite).toHaveBeenCalledWith(expect.stringMatching(/^PED-MOCK-/));
-    expect(screen.getByText(/Resultado de fixture/)).toBeDefined();
+    expect(screen.getByText(/Resultado local/)).toBeDefined();
     expect(screen.getByText("PAGADO (fixture)")).toBeDefined();
     expect(screen.getByRole("region", { name: "¡Pedido confirmado!" }).textContent).toMatch(/no hubo cobro real\./i);
     expect(screen.queryByText(/Estamos registrando tu pedido/)).toBeNull();
+  });
+
+  it("offers selectable promo codes in the local checkout summary", async () => {
+    render(<CheckoutFlow />);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
+    await screen.findByRole("heading", { name: "Resumen de envío" });
+
+    const promoCode = screen.getByLabelText("Código promocional") as HTMLInputElement;
+    fireEvent.click(screen.getByRole("button", { name: "Seleccionar código SAVE20" }));
+    expect(promoCode.value).toBe("SAVE20");
+    expect(screen.getByText("Cómo se calculan los importes").closest("details")?.open).toBe(false);
   });
 
   it("shows and quotes the current cart when checkout starts from the cart", async () => {
@@ -71,14 +82,20 @@ describe("CheckoutFlow local fixtures", () => {
     vi.stubGlobal("fetch", fetchCart);
     render(<CheckoutFlow fromCart />);
 
-    expect((await screen.findByRole("list", { name: "Productos del pedido" })).textContent).toContain("Botines de prueba");
+    await screen.findByText("Botines de prueba");
+    expect(screen.getByRole("list", { name: "Productos del pedido" }).textContent).toContain("Botines de prueba");
     fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
     await screen.findByRole("heading", { name: "Resumen de envío" });
 
     const products = screen.getByRole("list", { name: "Productos del pedido" });
     expect(products.textContent).toContain("Botines de prueba");
     expect(products.querySelector('[aria-label="Cantidad: 2"]')).not.toBeNull();
+    expect(products.textContent).toMatch(/89\.90 c\/u/);
+    expect(products.textContent).not.toContain("NaN");
     expect(screen.getByText(/^Total estimado/).parentElement?.textContent).toMatch(/194\.80/);
+    expect(screen.queryByText("Escenario local aislado")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
+    await screen.findByRole("heading", { name: "Pago simulado" });
     expect(fetchCart.mock.calls).toHaveLength(2);
   });
 
@@ -123,7 +140,7 @@ describe("CheckoutFlow local fixtures", () => {
     const totalBefore = screen.getByText(/Total estimado/).parentElement?.textContent;
 
     fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "NOTVALID" } });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
 
     expect((await screen.findByRole("status")).textContent).toContain("no se puede aplicar");
     expect(screen.getByText(/Total estimado/).parentElement?.textContent).toBe(totalBefore);
