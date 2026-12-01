@@ -34,7 +34,13 @@ export type CheckoutQuote = {
   total: number;
   addressId: string;
   cartVersion: number;
-  lines: CartItemPreview[];
+  lines: Array<CartItemPreview & { productId?: string; unitPrice?: number }>;
+  sources?: {
+    pricing: "G6_REAL" | "G5_FIXTURE" | "MOCK" | "UNKNOWN";
+    shipping: "G5_FIXTURE" | "MOCK" | "UNKNOWN";
+    benefits: "G5_FIXTURE" | "MOCK" | "UNKNOWN";
+    inventoryRevalidation: "G6_REAL" | "G5_FIXTURE" | "MOCK" | "UNKNOWN";
+  };
   selectedBenefit?: { type: string; id: string; discount: number };
 };
 

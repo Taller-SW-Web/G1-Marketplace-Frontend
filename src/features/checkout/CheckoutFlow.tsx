@@ -25,11 +25,11 @@ import {
 } from "./fixtures";
 import { backendMockEnabled, checkoutApi, checkoutErrorMessage, CheckoutApiError, isVerifiedPaidOperation, type CheckoutCartSnapshot, type CheckoutOperation, type Contact } from "./api";
 import { checkoutOperationReducer, initialCheckoutOperationState } from "./checkout-operation-state";
-import { OrderConfirmationContainer, OrderCreationForm, OrderSubmissionStatus, PreparationOutcome, type ContactField, type ContactFieldErrors } from "./CheckoutComponents";
+import { CheckoutProgress, CheckoutSummaryAside, OrderConfirmationContainer, OrderCreationForm, OrderSubmissionStatus, PreparationOutcome, type ContactField, type ContactFieldErrors } from "./CheckoutComponents";
 import "./checkout.css";
+import "./checkout-h5.css";
 
 type Step = "address" | "summary" | "prepare" | "order" | "confirmed";
-const progress = ["Dirección", "Resumen", "Preparación", "Pedido"];
 const contextFailureCodes = new Set([
   "QUOTE_EXPIRED",
   "REVALIDATION_CHANGED",
@@ -127,10 +127,27 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [now, setNow] = useState(0);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(step);
+  const currentProgressStep = step === "address" ? 0 : step === "summary" ? 1 : step === "prepare" ? 2 : 3;
+  const pageHeading = step === "summary" ? "Revisa tu pedido"
+    : step === "prepare" ? "Pago simulado"
+      : step === "order" ? "Confirma y crea tu pedido"
+        : "Finaliza tu compra";
+  const pageDescription = step === "summary" ? "Verifica tus productos, dirección y plazo estimado antes de continuar con la compra simulada."
+    : step === "prepare" ? "Revisa tu cotización y confirma que comprendes la simulación antes de preparar tu compra."
+      : step === "order" ? "Completa tus datos de contacto para registrar el pedido de prueba."
+        : "Datos de prueba · no se realizan cobros reales";
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (previousStep.current !== step) {
+      headingRef.current?.focus();
+      previousStep.current = step;
+    }
+  }, [step]);
   const invalidateQuote = useCallback(() => {
     quoteRequest.current += 1;
     benefitRequest.current += 1;
@@ -437,7 +454,10 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
     const attempt = ++preparationAttempt.current;
     const preparation = backendMockEnabled
       ? checkoutApi.prepare(quote.quoteId, quote.cartVersion, key)
-      : new Promise<CheckoutOperation>((resolve) => window.setTimeout(() => resolve({ checkoutOperationId: crypto.randomUUID(), state: "PREPARED" }), 200));
+      : new Promise<CheckoutOperation>((resolve) => window.setTimeout(() => resolve({
+        checkoutOperationId: crypto.randomUUID(), state: "PREPARED", revalidatedAt: new Date().toISOString(),
+        revalidationSource: "MOCK",
+      }), 200));
     preparation.then((operation) => {
       if (attempt !== preparationAttempt.current) return;
       if (operation.state !== "PREPARED") throw new Error("PREPARATION_NOT_CONFIRMED");
@@ -446,7 +466,12 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
       setOperationId(operation.checkoutOperationId);
       orderKey.current = null;
       setOrderSubmission("READY");
-      setNotice("");
+      const revalidationSource = operation.revalidationSource === "G6_REAL" ? "G6 (REAL)"
+        : operation.revalidationSource === "G5_FIXTURE" ? "fixture G5"
+          : operation.revalidationSource === "MOCK" ? "MOCK" : "no informada";
+      setNotice(operation.revalidatedAt
+        ? `Disponibilidad revalidada (${revalidationSource}) a las ${new Date(operation.revalidatedAt).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}.`
+        : `Preparación completada; el backend no informó la fuente ni la hora de revalidación (${revalidationSource}).`);
       setContactFieldErrors({});
       setContactErrorFocusRequest(0);
       setStep("order");
@@ -653,24 +678,13 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
 
   return (
     <main className="checkout-page container">
-      <header className="checkout-heading">
+      <CheckoutProgress currentStep={currentProgressStep} />
+      {step !== "confirmed" && <header className="checkout-heading">
         <p className="checkout-eyebrow">{checkoutBffEnabled ? "Conectado al BFF · compra de homologación" : backendMockEnabled ? "Backend MOCK · entorno local" : "Fixtures locales"}</p>
-        <h1>Finaliza tu compra</h1>
-        <p>{checkoutBffEnabled ? "Tu pedido se registra en Ventas · el pago lo simula Ventas y no hay cobro real" : "Datos de prueba · no se realizan cobros reales"}</p>
-      </header>
+        <h1 ref={headingRef} tabIndex={-1}>{pageHeading}</h1>
+        <p className="checkout-heading-description">{pageDescription}</p>
+      </header>}
       {notice && step !== "order" && step !== "confirmed" && <p role="alert" className="checkout-error">{notice}</p>}
-      <nav className="checkout-progress" aria-label="Progreso de compra">
-        <ol>
-          {progress.map((label, index) => {
-            const current = ["address", "summary", "prepare", "order", "confirmed"].indexOf(step);
-            const state = current > index ? "is-done" : current === index ? "is-active is-current" : "";
-            return <li key={label} aria-current={current === index ? "step" : undefined} className={state}>
-              <span className="checkout-progress__marker" aria-hidden="true">{current > index ? "✓" : index + 1}</span>
-              <span className="checkout-progress__label"><span className="sr-only">Paso {index + 1}: </span>{label}{current > index && <span className="sr-only"> (completado)</span>}</span>
-            </li>;
-          })}
-        </ol>
-      </nav>
       {step === "address" && <AddressStepContainer
         cartStatus={cartStatus}
         cartItems={cartSnapshot?.items ?? []}
@@ -721,19 +735,25 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
           <Button onClick={() => { setConsented(false); setStep("prepare"); }} disabled={expired || quoteInvalid || busy}>Continuar al pago simulado</Button>
         </div>
       </CheckoutQuoteContainer>}
-        {step === "prepare" && quote && <PreparationOutcome quote={quote} consented={consented} busy={busy} expired={expired} quoteInvalid={quoteInvalid} hasPreparationAttempt={hasPreparationAttempt} onConsentChange={setConsented} onSubmit={prepare} onBack={returnToSummaryDuringPreparation} />}
-      {step === "order" && <section className="checkout-card" aria-labelledby="order-title">
-        <h2 id="order-title">Confirma y crea tu pedido</h2>
-        <p>La simulación de pago ocurrirá después de crear el pedido. No habrá cobro real.</p>
-        {orderSubmission === "UNCERTAIN" || orderSubmission === "REJECTED"
-          ? <OrderSubmissionStatus state={orderSubmission} message={notice} busy={busy} onVerify={verifyOriginalOperation} onContinue={() => window.location.assign("/catalogo")} onRecover={checkoutBffEnabled && recoveryOffered ? recoverOriginalOperation : undefined} />
-          : <>
-            {notice && <p role="status" className="checkout-notice">{notice}</p>}
-            <OrderCreationForm contact={contact} errors={contactFieldErrors} busy={busy}
-              focusErrorRequest={contactErrorFocusRequest} onContactChange={updateContact}
-              onSubmit={createOrder} onBack={() => setStep("summary")} />
-          </>}
-      </section>}
+      {step === "prepare" && quote && <div className="checkout-step-layout">
+        <PreparationOutcome quote={quote} consented={consented} busy={busy} expired={expired} quoteInvalid={quoteInvalid} hasPreparationAttempt={hasPreparationAttempt} onConsentChange={setConsented} onSubmit={prepare} onBack={returnToSummaryDuringPreparation} />
+        <CheckoutSummaryAside quote={quote} address={selectedAddress} cartItems={cartSnapshot?.items ?? []} />
+      </div>}
+      {step === "order" && quote && <div className="checkout-step-layout">
+        <section className="checkout-card" aria-labelledby="order-title">
+          <h2 id="order-title">Datos de contacto</h2>
+          <p>La simulación de pago ocurrirá después de crear el pedido. No habrá cobro real.</p>
+          {orderSubmission === "UNCERTAIN" || orderSubmission === "REJECTED"
+             ? <OrderSubmissionStatus state={orderSubmission} message={notice} busy={busy} onVerify={verifyOriginalOperation} onContinue={() => window.location.assign("/catalogo")} onRecover={checkoutBffEnabled && recoveryOffered ? recoverOriginalOperation : undefined} />
+            : <>
+              {notice && <p role="status" className="checkout-notice">{notice}</p>}
+              <OrderCreationForm contact={contact} errors={contactFieldErrors} busy={busy}
+                focusErrorRequest={contactErrorFocusRequest} onContactChange={updateContact}
+                onSubmit={createOrder} onBack={() => setStep("summary")} />
+            </>}
+        </section>
+        <CheckoutSummaryAside quote={quote} address={selectedAddress} cartItems={cartSnapshot?.items ?? []} />
+      </div>}
       {step === "confirmed" && <OrderConfirmationContainer orderId={orderId} operationId={operationId} operation={verifiedOrder} quote={quote} cartItems={cartSnapshot?.items ?? []} backendMockEnabled={backendMockEnabled} bff={checkoutBffEnabled} copyMessage={copyMessage} onCopy={copyOrderCode} />}
     </main>
   );
