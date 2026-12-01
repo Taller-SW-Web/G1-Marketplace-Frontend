@@ -23,7 +23,7 @@ for (const { name, width, height } of checkoutViewports) {
     await expect(page.getByRole("heading", { name: "Resumen de envío" })).toBeVisible();
     await captureCheckoutState(page, testInfo, "v011-resumen");
     await page.getByLabel("Código promocional").fill("SAVE20");
-    await page.getByRole("button", { name: "Aplicar" }).click();
+    await page.getByRole("button", { name: "Aplicar código" }).click();
     await expect(page.getByText("Cupón aplicado.")).toBeVisible();
     await captureCheckoutState(page, testInfo, "v011-cupon-aplicado");
     await page.getByRole("button", { name: "Continuar al pago simulado" }).click();
@@ -32,18 +32,18 @@ for (const { name, width, height } of checkoutViewports) {
     await captureCheckoutState(page, testInfo, "v012-pago-simulado");
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Registrar consentimiento" }).click();
-    await expect(page.getByRole("heading", { name: "Confirma y crea tu pedido" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Datos de contacto" })).toBeVisible();
     await captureCheckoutState(page, testInfo, "v013-creacion-orden");
     await page.getByLabel("Nombre completo").fill("Ana Prueba");
     await page.getByLabel("Número de documento").fill("12345678");
     await page.getByLabel("Teléfono").fill("999999999");
     await page.getByLabel("Correo electrónico").fill("ana@example.test");
     const emailNoticeCopy = "Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.";
-    const notice = page.getByRole("note").filter({ hasText: emailNoticeCopy });
+    const notice = page.getByRole("note").filter({ hasText: "Confirmación por correo" });
     await expect(notice).toHaveCount(0);
     await page.getByRole("button", { name: "Crear pedido" }).press("Enter");
     await expect(page.getByRole("heading", { name: "¡Pedido confirmado!" })).toBeFocused();
-    await expect(page.getByText("Resultado de fixture · SUCCEEDED/PAGADO")).toBeVisible();
+    await expect(page.getByText("Resultado local · SUCCEEDED/PAGADO")).toBeVisible();
     await expect(page.getByText("PAGADO (fixture)")).toBeVisible();
     await expect(notice).toBeVisible();
     await expect(notice).toContainText(emailNoticeCopy);
@@ -114,6 +114,24 @@ for (const { name, width, height } of checkoutViewports) {
   });
 }
 
+test("F-015/F-024 local integration fixtures stay isolated per SKU and cannot create orders", async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_CHECKOUT_MODE === "backend-mock", "runs only with local checkout fixtures");
+  for (const scenario of [
+    { name: /Nike Pitch/, sku: "NIK-PITCH-05", total: /102\.40/ },
+    { name: /adidas Shorts/, sku: "ADI-ENT22-AZU-M", total: /92\.40/ },
+  ]) {
+    await page.goto("/checkout");
+    await page.getByRole("radio", { name: scenario.name }).check();
+    await expect(page.getByText("Se encontró 1 producto para esta compra.")).toBeVisible();
+    await page.getByRole("button", { name: "Continuar al resumen" }).click();
+    await expect(page.getByRole("heading", { name: "Resumen de envío" })).toBeVisible();
+    await expect(page.getByText(scenario.sku)).toBeVisible();
+    await expect(page.getByText(scenario.total)).toBeVisible();
+    await expect(page.getByText("Escenario de integración local: no se preparará ni creará ningún pedido.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continuar al pago simulado" })).toBeDisabled();
+  }
+});
+
 test("address form validates required fields and saves a local fixture address", async ({ page }) => {
   test.skip(process.env.NEXT_PUBLIC_CHECKOUT_MODE === "backend-mock", "runs only with local checkout fixtures");
   await page.goto("/checkout");
@@ -169,7 +187,8 @@ test("backend-mock quotes the persisted Cart snapshot and version", async ({ pag
     response.url().endsWith("/api/checkout/quotes") && response.request().method() === "POST",
   );
   await page.goto("/checkout");
-  await expect(page.getByText(/Se encontraron 1 productos para esta compra/)).toBeVisible();
+  await expect(page.getByText("Se encontró 1 producto para esta compra.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Productos del pedido" }).getByLabel("Cantidad: 1")).toBeVisible();
   await page.getByRole("button", { name: "Continuar al resumen" }).click();
   const quoteResponse = await quoteResponsePromise;
   expect(quoteResponse.ok()).toBeTruthy();
@@ -180,5 +199,5 @@ test("backend-mock quotes the persisted Cart snapshot and version", async ({ pag
   expect(quote.cartVersion).toBe(cart.version);
   expect(quote.lines).toEqual([{ sku, quantity: 1 }]);
   await expect(page.getByRole("heading", { name: "Resumen de envío" })).toBeVisible();
-  await expect(page.getByText(`${sku} × 1`)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Productos del pedido" }).getByLabel("Cantidad: 1")).toBeVisible();
 });

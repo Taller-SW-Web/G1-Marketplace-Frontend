@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import Link from "next/link";
 import { Button } from "../../shared/ui/Button";
 import { TextField } from "../../shared/ui/TextField";
+import type { CartItemPreview } from "@/features/cart/types";
+import { CheckoutItems } from "./CheckoutItems";
 import { OrderEmailNotice } from "./OrderEmailNotice";
 import { formatCheckoutMoney, type CheckoutAddress } from "./fixtures";
 import type { CheckoutOperation, Contact } from "./api";
@@ -26,10 +28,10 @@ export function CheckoutProgress({ currentStep }: { currentStep: number }) {
   </nav>;
 }
 
-export function CheckoutSummaryAside({ quote, address }: { quote: CheckoutQuote; address?: CheckoutAddress }) {
+export function CheckoutSummaryAside({ quote, address, cartItems }: { quote: CheckoutQuote; address?: CheckoutAddress; cartItems: CartItemPreview[] }) {
   return <aside className="checkout-summary-aside" aria-labelledby="checkout-aside-title">
     <h2 id="checkout-aside-title">Resumen de tu compra</h2>
-    <CheckoutOrderSummary quote={quote} address={address} />
+    <CheckoutOrderSummary quote={quote} address={address} cartItems={cartItems} />
   </aside>;
 }
 
@@ -169,13 +171,14 @@ type OrderConfirmationSummaryProps = {
   operationId: string;
   operation: CheckoutOperation | null;
   quote: CheckoutQuote | null;
+  cartItems?: CartItemPreview[];
   backendMockEnabled: boolean;
   bff?: boolean;
   copyMessage: string;
   onCopy: () => void;
 };
 
-export function OrderConfirmationSummary({ orderId, operationId, operation, quote, backendMockEnabled, bff = false, copyMessage, onCopy }: OrderConfirmationSummaryProps) {
+export function OrderConfirmationSummary({ orderId, operationId, operation, quote, cartItems, backendMockEnabled, bff = false, copyMessage, onCopy }: OrderConfirmationSummaryProps) {
   const confirmationTitleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -185,9 +188,9 @@ export function OrderConfirmationSummary({ orderId, operationId, operation, quot
   return <div className="checkout-confirmation" role="region" aria-labelledby="confirmed-title">
     <header className="checkout-confirmation-hero" aria-labelledby="confirmed-title">
       <span className="checkout-confirmation-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m5 12.5 4.2 4.2L19 7" /></svg></span>
-      <p className="checkout-success-tag">{bff ? "Estado verificado por BFF · PAGADO" : backendMockEnabled ? "Estado verificado · SUCCEEDED/PAGADO" : "Resultado de fixture · SUCCEEDED/PAGADO"}</p>
+      <p className="checkout-success-tag">{bff ? "Estado verificado por BFF · PAGADO" : backendMockEnabled ? "Prueba verificada · SUCCEEDED/PAGADO" : "Resultado local · SUCCEEDED/PAGADO"}</p>
       <h2 ref={confirmationTitleRef} id="confirmed-title" tabIndex={-1}>¡Pedido confirmado!</h2>
-      <p>{bff ? "Ventas confirmó el estado PAGADO. El pago lo simula Ventas: no hubo cobro real." : backendMockEnabled ? "El Backend MOCK confirmó el estado PAGADO. No hubo cobro real." : "Este escenario local simula una respuesta verificada de Ventas. No se llamó al Backend y no hubo cobro real."}</p>
+      <p>{bff ? "Ventas confirmó el estado PAGADO. El pago lo simula Ventas: no hubo cobro real." : backendMockEnabled ? "El entorno de prueba reportó el estado PAGADO. No hubo cobro real." : "Este escenario local simula una respuesta verificada de Ventas. No se llamó al Backend y no hubo cobro real."}</p>
     </header>
     <div className="checkout-confirmation-grid">
       <section className="checkout-card checkout-confirmation-details" aria-labelledby="confirmation-details-title">
@@ -203,7 +206,7 @@ export function OrderConfirmationSummary({ orderId, operationId, operation, quot
       </section>
       <section className="checkout-card checkout-confirmation-items" aria-labelledby="confirmation-items-title">
         <h3 id="confirmation-items-title">Resumen de productos</h3>
-        <ul className="checkout-lines" aria-label="Productos del pedido">{quote?.lines.map((line) => <li key={line.sku}><span>{line.sku} × {line.quantity}</span></li>)}</ul>
+        <CheckoutItems items={quote?.lines ?? []} cartItems={cartItems} />
         {quote && <dl className="checkout-totals">
           <div><dt>Subtotal</dt><dd>{formatCheckoutMoney(quote.subtotal)}</dd></div>
           <div><dt>Envío</dt><dd>{formatCheckoutMoney(quote.shipping)}</dd></div>
