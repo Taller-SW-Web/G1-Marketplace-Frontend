@@ -82,7 +82,8 @@ describe("CheckoutFlow local fixtures", () => {
     vi.stubGlobal("fetch", fetchCart);
     render(<CheckoutFlow fromCart />);
 
-    expect((await screen.findByRole("list", { name: "Productos del pedido" })).textContent).toContain("Botines de prueba");
+    await screen.findByText("Botines de prueba");
+    expect(screen.getByRole("list", { name: "Productos del pedido" }).textContent).toContain("Botines de prueba");
     fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
     await screen.findByRole("heading", { name: "Resumen de envío" });
 

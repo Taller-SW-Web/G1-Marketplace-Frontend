@@ -270,10 +270,9 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
   }
 
   async function quoteCurrentCart(addressId: string): Promise<CheckoutQuote> {
-    if (!backendMockEnabled) return fixtureScenario === "default"
+    if (!usesCurrentCart) return fixtureScenario === "default"
       ? createFixtureQuote(addressId)
       : createIntegrationFixtureQuote(addressId, fixtureScenario);
-    if (!usesCurrentCart) return createFixtureQuote(addressId);
     const snapshot = await readShoppingCart();
     setCartSnapshot(snapshot);
     if (snapshot.items.length === 0) {
