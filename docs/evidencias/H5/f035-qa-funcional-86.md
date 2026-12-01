@@ -1,7 +1,7 @@
 # Evidencia QA funcional local/mock — Frontend #86
 
 **Corte:** 2026-12-01
-**Issue:** Frontend #86 (`TASK-F035-QA-001`), abierto y asignado a `saire22` según la verificación de este ciclo; no se localizó PR asociado.
+**Issue:** Frontend #86 (`TASK-F035-QA-001`), abierto y asignado a `saire22`; la PR parcial apilada es [#208](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/pull/208), con base en #207.
 **Worktree/rama:** `.codex-worktrees/h5-fe86-qa-current`, `codex/h5-fe86-qa-pr`.
 **Base de código:** `codex/h5-fe85-email-render` en `1352a18eee3df4d1504eeb087bf4bb73cc3bdd45` ([PR #207](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/pull/207)); su base `develop` es `89337357c97fa377e901ee3e86249d328d86d273`.
 **Tipo de evidencia:** local/mock, sin envío de correo, credenciales ni datos personales reales.
@@ -63,4 +63,4 @@ Resultado: exit `0`, 1 archivo, 6/6 pruebas. También se ejecutó con temporales
 
 ## Estado local
 
-Cambios propios de esta rama: `tests/server/orders-detail-route.test.ts` y este informe. El renderer de #85 es el commit base; no se modificó código de producto. Sin commit, push ni cambios en GitHub.
+Cambios propios de esta rama: `tests/server/orders-detail-route.test.ts` y este informe. El renderer de #85 es el commit base; no se modificó código de producto. Commit `0a394d50a3a503bd4a53c6645d8167fbfcd1459c` está publicado en la PR #208. La PR no cierra #86.
