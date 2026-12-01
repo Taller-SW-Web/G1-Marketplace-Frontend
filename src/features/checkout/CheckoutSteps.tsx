@@ -240,7 +240,7 @@ export function CheckoutOrderSummary({ quote, address }: CheckoutOrderSummaryPro
         <small>{line.sku} · cantidad {line.quantity}</small></span>
       {line.unitPrice !== undefined && <span>{formatCheckoutMoney(line.unitPrice)} c/u</span>}
     </li>)}</ul>
-    <p className="checkout-muted" role="note">
+    <p className="checkout-muted">
       La disponibilidad se verificará al preparar la compra; fuente configurada: {sourceLabel(sources.inventoryRevalidation)}.
       El envío, los beneficios y el total no se consideran REAL salvo que su fuente lo confirme.
     </p>
