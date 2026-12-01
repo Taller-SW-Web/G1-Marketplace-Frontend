@@ -211,7 +211,11 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
     }
     const subtotal = snapshot.subtotal?.amount ??
       snapshot.items.reduce((sum, item) => sum + (item.unitPrice?.amount ?? 0) * item.quantity, 0);
-    return { ...snapshot, subtotal: Math.round(subtotal * 100) / 100 };
+    return {
+      ...snapshot,
+      items: snapshot.items.map(item => ({ ...item, unitPrice: item.unitPrice?.amount })),
+      subtotal: Math.round(subtotal * 100) / 100,
+    };
   }, []);
   useEffect(() => {
     if (!usesCurrentCart) return;

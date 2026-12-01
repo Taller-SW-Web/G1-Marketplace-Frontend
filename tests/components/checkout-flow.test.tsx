@@ -90,6 +90,8 @@ describe("CheckoutFlow local fixtures", () => {
     const products = screen.getByRole("list", { name: "Productos del pedido" });
     expect(products.textContent).toContain("Botines de prueba");
     expect(products.querySelector('[aria-label="Cantidad: 2"]')).not.toBeNull();
+    expect(products.textContent).toMatch(/89\.90 c\/u/);
+    expect(products.textContent).not.toContain("NaN");
     expect(screen.getByText(/^Total estimado/).parentElement?.textContent).toMatch(/194\.80/);
     expect(fetchCart.mock.calls).toHaveLength(2);
   });

@@ -27,7 +27,7 @@ export type Contact = {
 export type CheckoutCartSnapshot = {
   cartId: string | null;
   version: number;
-  items: CartItemPreview[];
+  items: Array<CartItemPreview & { unitPrice?: number }>;
   subtotal?: number;
 };
 
