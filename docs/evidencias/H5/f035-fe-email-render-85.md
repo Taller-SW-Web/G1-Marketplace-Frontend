@@ -1,9 +1,9 @@
 # Evidencia UI/render server-only — Frontend #85
 
-**Fecha de corte:** 2026-11-27
+**Fecha de corte:** 2026-12-01
 **Issue:** [TASK-F035-FE-001 / Frontend #85](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/85), abierto y asignado a @saire22 según consulta de GitHub.
-**Dependencias:** Frontend #200 y Backend #170 cerradas; Backend #171 tiene evidencia DB local; Backend #172 y Frontend #86 siguen abiertas y condicionan integración/QA completa.
-**Base:** Frontend develop, SHA c97aed3e92e9485ab931fe6e2e6fe1c05cea2ae0.
+**Dependencias:** Frontend #200 y Backend #170 cerradas; Backend #171 sigue abierto y tiene la [PR #463](https://github.com/Taller-SW-Web/G1-Marketplace-Backend/pull/463) abierta; Backend #172 y Frontend #86 siguen abiertas y condicionan integración/QA completa.
+**Base:** Frontend develop, SHA 89337357c97fa377e901ee3e86249d328d86d273.
 **Rama/worktree:** codex/h5-fe85-email-render, .codex-worktrees/h5-fe85-email-render.
 
 ## Contexto y alcance
@@ -47,6 +47,6 @@ No se enviaron correos y no se probó la apariencia en Gmail/Outlook u otro clie
 - Frontend #86 debe cubrir QA integral del flujo/casos del correo; este test server no lo sustituye.
 - La spec React y los frames C-002 siguen en revisión. La marca textual, la lista final de estados/mensajes públicos y la compatibilidad visual por cliente quedan provisionales hasta revisión.
 - No se añadieron llamadas a servicios externos ni se usaron secretos, direcciones o PII reales; los marcadores de test son sintéticos.
-- Issue, PRs y estados de GitHub no fueron modificados.
+- Esta entrega cubre sólo el renderer y sus pruebas. La issue #85 no se considera cerrada; la integración real y el QA transversal conservan sus gates.
 
 **Conclusión:** renderer local C-002 implementado y validado con typecheck, lint focalizado y 10 pruebas server. Quedan fuera la aprobación visual/funcional de las specs en revisión, QA transversal #86 y la integración real condicionada por #172/I-05.
