@@ -1,12 +1,11 @@
 # UX-009 Checkout — evidencia visual
 
-Previsualización local del resumen para el escenario aislado Nike Pitch (`NIK-PITCH-05`),
-actualizada sobre `develop`. La fixture usa S/ 89.90 + S/ 12.50 de envío y bloquea
-continuar a preparación/pedido.
+Previsualización local del resumen sobre la combinación de revisión de #199 (`cf317f7`)
+y el head de #200 (`221c941`), pendiente de aprobación. Es evidencia provisional para
+revisar el diseño normalizado; no implica que #200 esté integrada en `develop`. Se usó
+una fixture local de dos productos y no se modificó el flujo ni la lógica de pedidos.
 
-- `checkout-resumen-desktop.png`: 1440 x 1200 px.
-- `checkout-resumen-mobile.png`: viewport de 390 x 1000 px, desplazado al resumen.
+- `checkout-resumen-desktop.png`: 1440 x 1200 px, con total y acciones.
+- `checkout-resumen-mobile.png`: viewport 390 x 1000 px, desplazado para mostrar total y acciones.
 - Capturas revisadas con Orca Browser; no se usaron servicios reales ni se creó un pedido.
-- Validación: `npm run typecheck`, `npm run test:components` (490 pruebas),
-  `npm run test:server` (139 pruebas) y `npm run test:checkout:e2e` (5 pasaron,
-  1 omitida por requerir backend-mock).
+- Validación de la combinación temporal: `npm run typecheck`.

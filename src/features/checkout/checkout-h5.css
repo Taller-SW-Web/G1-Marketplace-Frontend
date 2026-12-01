@@ -1,4 +1,6 @@
 /* Checkout V-011–V-014: progreso, resumen lateral, formulario y confirmación. */
+.checkout-summary-address { margin: 0 0 24px; color: var(--text-secondary); }
+.checkout-summary-address__label { display: block; margin-bottom: 4px; color: var(--text-primary); font-weight: 700; }
 .checkout-page {
   width: min(100% - 48px, 1200px);
   max-width: 1200px;
