@@ -93,6 +93,9 @@ describe("CheckoutFlow local fixtures", () => {
     expect(products.textContent).toMatch(/89\.90 c\/u/);
     expect(products.textContent).not.toContain("NaN");
     expect(screen.getByText(/^Total estimado/).parentElement?.textContent).toMatch(/194\.80/);
+    expect(screen.queryByText("Escenario local aislado")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
+    await screen.findByRole("heading", { name: "Pago simulado" });
     expect(fetchCart.mock.calls).toHaveLength(2);
   });
 

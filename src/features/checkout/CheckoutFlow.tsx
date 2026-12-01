@@ -715,7 +715,7 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
         <p className="checkout-heading-description">{pageDescription}</p>
       </header>}
       {notice && step !== "order" && step !== "confirmed" && <p role="alert" className="checkout-error">{notice}</p>}
-      {!backendMockEnabled && !checkoutBffEnabled && step === "address" && <fieldset className="checkout-scenario-picker">
+      {!usesCurrentCart && !checkoutBffEnabled && step === "address" && <fieldset className="checkout-scenario-picker">
         <legend>Escenario local aislado</legend>
         <p>Solo simula carrito, cotización y beneficios; no prepara ni crea pedidos.</p>
         <label><input type="radio" name="checkout-scenario" checked={fixtureScenario === "default"}
