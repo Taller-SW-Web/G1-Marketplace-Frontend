@@ -243,10 +243,13 @@ export function CheckoutOrderSummary({ quote, address, cartItems }: CheckoutOrde
     <p className="checkout-summary-address"><span className="checkout-summary-address__label">Entrega en</span>{address?.label ? `${address.label}: ` : ""}{address?.street}, {address?.district}</p>
     <h3>Productos ({quote.lines.length})</h3>
     <CheckoutItems items={quote.lines} cartItems={cartItems} showUnitPrice />
-    <p className="checkout-muted" role="note">
-      La disponibilidad se verificará al preparar la compra; fuente configurada: {sourceLabel(sources.inventoryRevalidation)}.
-      El envío, los beneficios y el total no se consideran REAL salvo que su fuente lo confirme.
-    </p>
+    <details className="checkout-price-details">
+      <summary>Cómo se calculan los importes</summary>
+      <p role="note">
+        La disponibilidad se verificará al preparar la compra; fuente configurada: {sourceLabel(sources.inventoryRevalidation)}.
+        El envío, los beneficios y el total no se consideran REAL salvo que su fuente lo confirme.
+      </p>
+    </details>
   </>;
 }
 
@@ -302,18 +305,40 @@ type CouponFormProps = {
   disabled: boolean;
   hint: string;
   message: string;
+  suggestedCodes?: string[];
   onChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 };
 
-export function CouponForm({ value, busy, disabled, hint, message, onChange, onSubmit }: CouponFormProps) {
-  return <>
-    <form className="checkout-coupon checkout-coupon-form" onSubmit={onSubmit}>
-      <TextField label="Código promocional" value={value} onChange={(event) => onChange(event.target.value)} hint={hint} />
-      <Button type="submit" variant="secondary" loading={busy} disabled={disabled || busy}>Aplicar</Button>
+export function CouponForm({ value, busy, disabled, hint, message, suggestedCodes = [], onChange, onSubmit }: CouponFormProps) {
+  return <section className="checkout-promo" aria-labelledby="checkout-promo-title">
+    <div className="checkout-promo__heading">
+      <span className="checkout-promo__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m20.6 13.4-7.2 7.2a2 2 0 0 1-2.8 0L3 13V4h9l8.6 8.6a.6.6 0 0 1 0 .8Z" />
+          <circle cx="7.5" cy="8.5" r="1.25" />
+        </svg>
+      </span>
+      <div>
+        <p className="checkout-promo__eyebrow">Beneficios Inka</p>
+        <h3 id="checkout-promo-title">Ahorra en tu compra</h3>
+        <p>Activa un código promocional antes de continuar.</p>
+      </div>
+    </div>
+    <form className="checkout-coupon-form checkout-promo__form" onSubmit={onSubmit}>
+      <TextField label="Código promocional" value={value} onChange={(event) => onChange(event.target.value)}
+        placeholder="Tu código" autoCapitalize="characters" autoComplete="off"
+        hint={suggestedCodes.length ? undefined : hint} />
+      <Button type="submit" loading={busy} disabled={disabled || busy}>Aplicar código</Button>
     </form>
-    {message && <p role="status">{message}</p>}
-  </>;
+    {suggestedCodes.length > 0 && <div className="checkout-promo__codes" role="group" aria-label="Códigos promocionales disponibles">
+      <span>Prueba uno de estos</span>
+      <div>{suggestedCodes.map((code) => <button key={code} type="button" className="checkout-promo__code"
+        aria-label={`Seleccionar código ${code}`} aria-pressed={value === code} disabled={disabled || busy}
+        onClick={() => onChange(code)}><strong>{code}</strong><span>Usar</span></button>)}</div>
+    </div>}
+    {message && <p role="status" className="checkout-promo__message">{message}</p>}
+  </section>;
 }
 
 type SelectedBenefitProps = {

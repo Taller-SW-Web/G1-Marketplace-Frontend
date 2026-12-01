@@ -15,7 +15,7 @@ describe("CheckoutFlow local fixtures", () => {
     fireEvent.change(screen.getByLabelText("Código promocional"), {
       target: { value: "SAVE20" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
     expect((await screen.findByRole("status")).textContent).toContain("Cupón aplicado");
 
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
@@ -60,6 +60,17 @@ describe("CheckoutFlow local fixtures", () => {
     expect(screen.getByText("PAGADO (fixture)")).toBeDefined();
     expect(screen.getByRole("region", { name: "¡Pedido confirmado!" }).textContent).toMatch(/no hubo cobro real\./i);
     expect(screen.queryByText(/Estamos registrando tu pedido/)).toBeNull();
+  });
+
+  it("offers selectable promo codes in the local checkout summary", async () => {
+    render(<CheckoutFlow />);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
+    await screen.findByRole("heading", { name: "Resumen de envío" });
+
+    const promoCode = screen.getByLabelText("Código promocional") as HTMLInputElement;
+    fireEvent.click(screen.getByRole("button", { name: "Seleccionar código SAVE20" }));
+    expect(promoCode.value).toBe("SAVE20");
+    expect(screen.getByText("Cómo se calculan los importes").closest("details")?.open).toBe(false);
   });
 
   it("shows and quotes the current cart when checkout starts from the cart", async () => {
@@ -123,7 +134,7 @@ describe("CheckoutFlow local fixtures", () => {
     const totalBefore = screen.getByText(/Total estimado/).parentElement?.textContent;
 
     fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "NOTVALID" } });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
 
     expect((await screen.findByRole("status")).textContent).toContain("no se puede aplicar");
     expect(screen.getByText(/Total estimado/).parentElement?.textContent).toBe(totalBefore);

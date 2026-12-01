@@ -9,7 +9,7 @@ for (const width of [320, 1280]) {
     await page.getByRole("button", { name: "Continuar al resumen" }).click();
     await expect(page.getByRole("heading", { name: "Resumen de envío" })).toBeVisible();
     await page.getByLabel("Código promocional").fill("SAVE20");
-    await page.getByRole("button", { name: "Aplicar" }).click();
+    await page.getByRole("button", { name: "Aplicar código" }).click();
     await expect(page.getByText("Cupón aplicado.")).toBeVisible();
     await page.getByRole("button", { name: "Continuar al pago simulado" }).click();
     await expect(page.getByRole("heading", { name: "Pago simulado" })).toBeVisible();
@@ -54,7 +54,7 @@ test("F-015/F-024 local integration fixtures stay isolated per SKU and cannot cr
   ]) {
     await page.goto("/checkout");
     await page.getByRole("radio", { name: scenario.name }).check();
-    await expect(page.getByText("Se encontraron 1 productos para esta compra.")).toBeVisible();
+    await expect(page.getByText("Se encontró 1 producto para esta compra.")).toBeVisible();
     await page.getByRole("button", { name: "Continuar al resumen" }).click();
     await expect(page.getByRole("heading", { name: "Resumen de envío" })).toBeVisible();
     await expect(page.getByText(scenario.sku)).toBeVisible();

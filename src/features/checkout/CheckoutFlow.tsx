@@ -767,6 +767,7 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
               message="" onRemove={removeCoupon} />}
             <CouponForm value={coupon} busy={busy} disabled={quoteInvalid || expired}
               hint={backendMockEnabled ? "Ingresa tu código promocional" : "Prueba SAVE20 o DEPORTE20"}
+              suggestedCodes={!backendMockEnabled && !checkoutBffEnabled ? ["SAVE20", "DEPORTE20"] : undefined}
               message={couponMessage} onChange={setCoupon} onSubmit={applyCoupon} />
             {!backendMockEnabled && fixtureScenario !== "default" &&
               <p role="status" className="checkout-scenario-note">Escenario de integración local: no se preparará ni creará ningún pedido.</p>}

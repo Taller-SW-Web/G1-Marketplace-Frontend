@@ -277,7 +277,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Volver al resumen" }));
     fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "SAVE20" } });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
     await screen.findByText("Cupón aplicado.");
     fireEvent.click(screen.getByRole("button", { name: "Quitar cupón" }));
     await screen.findByText("Se actualizó el resumen sin cupón.");
