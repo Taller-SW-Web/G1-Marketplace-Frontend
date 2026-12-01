@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import type { CartItemPreview } from "@/features/cart/types";
+import { CheckoutItems } from "./CheckoutItems";
 import { Button } from "../../shared/ui/Button";
 import { TextField } from "../../shared/ui/TextField";
 import { LoadingState, Skeleton } from "../../shared/ui/Skeleton";
@@ -127,9 +129,8 @@ export function NewDeliveryAddressForm({ values, error, fieldErrors, busy, first
 }
 
 type AddressStepContainerProps = {
-  backendMockEnabled: boolean;
   cartStatus: CartStatus;
-  cartCount: number;
+  cartItems: CartItemPreview[];
   cartError: string;
   addressLoading: boolean;
   addressLoadError: string;
@@ -153,7 +154,7 @@ type AddressStepContainerProps = {
 };
 
 export function AddressStepContainer(props: AddressStepContainerProps) {
-  const { backendMockEnabled, cartStatus, cartCount, cartError, addressLoading, addressLoadError,
+  const { cartStatus, cartItems, cartError, addressLoading, addressLoadError,
     addressRequiresAuthentication, addresses, selectedId, addingAddress, addressDraft, addressError, addressFieldErrors,
     addressStatusMessage, busy, onRetryCart, onRetryAddresses, onSelectAddress, onAddressDraftChange,
     onAddAddress, onCancelAddress, onSaveAddress, onContinue } = props;
@@ -172,7 +173,7 @@ export function AddressStepContainer(props: AddressStepContainerProps) {
     onCancelAddress();
   }
 
-  const cartBlocked = backendMockEnabled && cartStatus !== "ready";
+  const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
   return <section className="checkout-card checkout-address-step" aria-labelledby="address-title">
     <div className="checkout-address-main">
@@ -194,27 +195,38 @@ export function AddressStepContainer(props: AddressStepContainerProps) {
     </div>
     <aside className="checkout-cart-summary" aria-labelledby="cart-summary-title">
       <h3 id="cart-summary-title">Tu pedido</h3>
-      {backendMockEnabled && cartStatus === "loading" && <p role="status">Consultando tu carrito actual…</p>}
-      {cartStatus === "ready" && <p>Se encontraron {cartCount} productos para esta compra.</p>}
-      {backendMockEnabled && cartStatus === "empty" && <p role="alert" className="checkout-error">Tu carrito está vacío o ya no tiene productos disponibles. No puedes continuar hasta revisarlo.</p>}
-      {backendMockEnabled && cartStatus === "error" && <div role="alert" className="checkout-error"><p>{cartError}</p><Button variant="secondary" onClick={onRetryCart}>Reintentar consulta del carrito</Button></div>}
+      {cartStatus === "loading" && <p role="status">Consultando tu carrito actual…</p>}
+      {cartStatus === "ready" && <>
+        <p className="checkout-muted">{cartCount === 1 ? "Se encontró 1 producto" : `Se encontraron ${cartCount} productos`} para esta compra.</p>
+        <CheckoutItems items={cartItems} />
+      </>}
+      {cartStatus === "empty" && <p role="alert" className="checkout-error">Tu carrito está vacío o ya no tiene productos disponibles. No puedes continuar hasta revisarlo.</p>}
+      {cartStatus === "error" && <div role="alert" className="checkout-error"><p>{cartError}</p><Button variant="secondary" onClick={onRetryCart}>Reintentar consulta del carrito</Button></div>}
       <p className="checkout-muted">El envío y el total se calculan en el siguiente paso.</p>
     </aside>
     <div className="checkout-actions checkout-address-actions">
       <Link className="button button--tertiary button--md" href="/carrito">Volver al carrito</Link>
       {!addingAddress && !addressLoadError && <Button onClick={onContinue} loading={busy}
-        disabled={!selectedAddress || busy || addressLoading || cartBlocked}>Continuar al resumen</Button>}
+        disabled={!selectedAddress || busy || addressLoading || cartStatus !== "ready"}>Continuar al resumen</Button>}
     </div>
   </section>;
 }
 
 
+/** Fecha aproximada a partir del plazo de la cotización (Baymard: fecha concreta, no solo plazo). */
+function estimatedArrival(days: number) {
+  if (!Number.isFinite(days) || days < 0) return "";
+  const date = new Date(Date.now() + days * 86_400_000);
+  return `Llegada aprox. ${new Intl.DateTimeFormat("es-PE", { weekday: "short", day: "numeric", month: "short", timeZone: "America/Lima" }).format(date)}`;
+}
+
 type CheckoutOrderSummaryProps = {
   quote: CheckoutQuote;
+  cartItems: CartItemPreview[];
   address?: CheckoutAddress;
 };
 
-export function CheckoutOrderSummary({ quote, address }: CheckoutOrderSummaryProps) {
+export function CheckoutOrderSummary({ quote, address, cartItems }: CheckoutOrderSummaryProps) {
   const sources = quote.sources ?? {
     pricing: "UNKNOWN" as const,
     shipping: "UNKNOWN" as const,
@@ -227,19 +239,10 @@ export function CheckoutOrderSummary({ quote, address }: CheckoutOrderSummaryPro
     MOCK: "MOCK",
     UNKNOWN: "no informado",
   }[source] ?? "no informado");
-  const componentSources = [sources.pricing, sources.shipping, sources.benefits];
-  const uniqueSources = new Set(componentSources);
-  const totalSourceLabel = uniqueSources.size > 1 ? " · fuentes mixtas"
-    : componentSources[0] === "G6_REAL" ? " · G6 (REAL)"
-      : ` · ${sourceLabel(componentSources[0])}`;
   return <>
-    <p className="checkout-delivery-address">{address?.label ? `${address.label}: ` : ""}{address?.street}, {address?.district}</p>
+    <p className="checkout-summary-address"><span className="checkout-summary-address__label">Entrega en</span>{address?.label ? `${address.label}: ` : ""}{address?.street}, {address?.district}</p>
     <h3>Productos ({quote.lines.length})</h3>
-    <ul className="checkout-lines">{quote.lines.map((line) => <li key={line.sku}>
-      <span><strong>{line.sku === "NIK-PITCH-05" ? "Nike Pitch" : line.sku === "ADI-ENT22-AZU-M" ? "adidas Shorts" : line.sku}</strong>
-        <small>{line.sku} · cantidad {line.quantity}</small></span>
-      {line.unitPrice !== undefined && <span>{formatCheckoutMoney(line.unitPrice)} c/u</span>}
-    </li>)}</ul>
+    <CheckoutItems items={quote.lines} cartItems={cartItems} showUnitPrice />
     <p className="checkout-muted" role="note">
       La disponibilidad se verificará al preparar la compra; fuente configurada: {sourceLabel(sources.inventoryRevalidation)}.
       El envío, los beneficios y el total no se consideran REAL salvo que su fuente lo confirme.
@@ -265,7 +268,7 @@ export function CheckoutTotalsSummary({ quote }: { quote: CheckoutQuote }) {
       <div><dt>Subtotal{quote.sources?.pricing && quote.sources.pricing !== "UNKNOWN" && <small>({sourceLabel(quote.sources.pricing)})</small>}</dt><dd>{formatCheckoutMoney(quote.subtotal)}</dd></div>
       <div><dt>Descuento{quote.sources?.benefits && quote.sources.benefits !== "UNKNOWN" && <small>({sourceLabel(quote.sources.benefits)})</small>}</dt><dd>−{formatCheckoutMoney(quote.discount)}</dd></div>
       <div><dt>Envío{quote.sources?.shipping && quote.sources.shipping !== "UNKNOWN" && <small>({sourceLabel(quote.sources.shipping)})</small>}</dt><dd>{formatCheckoutMoney(quote.shipping)}</dd></div>
-      <div><dt>Entrega estimada</dt><dd>{quote.estimatedDays} días</dd></div>
+      <div><dt>Entrega estimada</dt><dd>{quote.estimatedDays} días<small className="checkout-eta">{estimatedArrival(quote.estimatedDays)}</small></dd></div>
       <div className="checkout-total"><dt>Total estimado<small>{totalSourceLabel}</small></dt><dd>{formatCheckoutMoney(quote.total)}</dd></div>
     </dl>
     <p className="checkout-muted">El total refleja la cotización vigente.</p>

@@ -16,17 +16,17 @@ for (const width of [320, 1280]) {
     await expect(page.getByRole("button", { name: "Registrar consentimiento" })).toBeDisabled();
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Registrar consentimiento" }).click();
-    await expect(page.getByRole("heading", { name: "Confirma y crea tu pedido" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Datos de contacto" })).toBeVisible();
     await page.getByLabel("Nombre completo").fill("Ana Prueba");
     await page.getByLabel("Número de documento").fill("12345678");
     await page.getByLabel("Teléfono").fill("999999999");
     await page.getByLabel("Correo electrónico").fill("ana@example.test");
-    await expect(page.getByRole("note").filter({ hasText: "Confirmación por correo" })).toHaveCount(0);
+    const notice = page.getByRole("note").filter({ hasText: "Confirmación por correo" });
+    await expect(notice).toHaveCount(0);
     await page.getByRole("button", { name: "Crear pedido" }).press("Enter");
     await expect(page.getByRole("heading", { name: "¡Pedido confirmado!" })).toBeFocused();
     await expect(page.getByText("Resultado local · SUCCEEDED/PAGADO")).toBeVisible();
     await expect(page.getByText("PAGADO (fixture)")).toBeVisible();
-    const notice = page.getByRole("note");
     await expect(notice).toBeVisible();
     const copy = "Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.";
     await expect(notice).toContainText(copy);
@@ -119,7 +119,8 @@ test("backend-mock quotes the persisted Cart snapshot and version", async ({ pag
     response.url().endsWith("/api/checkout/quotes") && response.request().method() === "POST",
   );
   await page.goto("/checkout");
-  await expect(page.getByText(/Se encontraron 1 productos para esta compra/)).toBeVisible();
+  await expect(page.getByText("Se encontró 1 producto para esta compra.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Productos del pedido" }).getByLabel("Cantidad: 1")).toBeVisible();
   await page.getByRole("button", { name: "Continuar al resumen" }).click();
   const quoteResponse = await quoteResponsePromise;
   expect(quoteResponse.ok()).toBeTruthy();
@@ -130,5 +131,5 @@ test("backend-mock quotes the persisted Cart snapshot and version", async ({ pag
   expect(quote.cartVersion).toBe(cart.version);
   expect(quote.lines).toEqual([{ sku, quantity: 1 }]);
   await expect(page.getByRole("heading", { name: "Resumen de envío" })).toBeVisible();
-  await expect(page.getByText(`${sku} × 1`)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Productos del pedido" }).getByLabel("Cantidad: 1")).toBeVisible();
 });

@@ -54,7 +54,7 @@ async function reachOrderForm() {
   await screen.findByRole("heading", { name: "Pago simulado" });
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
-  await screen.findByRole("heading", { name: "Confirma y crea tu pedido" });
+  await screen.findByRole("heading", { name: "Datos de contacto" });
 }
 
 function fillContact() {
@@ -196,7 +196,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
-    await screen.findByRole("heading", { name: "Confirma y crea tu pedido" });
+    await screen.findByRole("heading", { name: "Datos de contacto" });
     expect(api.prepare.mock.calls[1]?.[0]).toBe("Q-2");
     expect(api.prepare.mock.calls[1]?.[2]).not.toBe(api.prepare.mock.calls[0]?.[2]);
   });
@@ -223,7 +223,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
-    await screen.findByRole("heading", { name: "Confirma y crea tu pedido" });
+    await screen.findByRole("heading", { name: "Datos de contacto" });
     expect(api.prepare.mock.calls[1]?.[0]).toBe("Q-2");
     expect(api.prepare.mock.calls[1]?.[2]).not.toBe(api.prepare.mock.calls[0]?.[2]);
   });
@@ -251,7 +251,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
-    await screen.findByRole("heading", { name: "Confirma y crea tu pedido" });
+    await screen.findByRole("heading", { name: "Datos de contacto" });
 
     expect(api.prepare.mock.calls[1]?.[0]).toBe("Q-2");
     expect(api.prepare.mock.calls[1]?.[2]).not.toBe(firstKey);
@@ -286,7 +286,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
-    await screen.findByRole("heading", { name: "Confirma y crea tu pedido" });
+    await screen.findByRole("heading", { name: "Datos de contacto" });
 
     expect(api.prepare.mock.calls[1]?.[0]).toBe("Q-3");
     expect(api.prepare.mock.calls[1]?.[2]).not.toBe(firstKey);
@@ -374,13 +374,13 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Volver al resumen" }));
     resolvePreparation({ checkoutOperationId: "operation-1", state: "PREPARED" });
     await waitFor(() => expect(screen.getByRole("heading", { name: "Resumen de envío" })).toBeDefined());
-    expect(screen.queryByRole("heading", { name: "Confirma y crea tu pedido" })).toBe(null);
+    expect(screen.queryByRole("heading", { name: "Datos de contacto" })).toBe(null);
 
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Reintentar misma preparación" }));
-    await screen.findByRole("heading", { name: "Confirma y crea tu pedido" });
+    await screen.findByRole("heading", { name: "Datos de contacto" });
     expect(api.prepare.mock.calls[1]?.[2]).toBe(originalKey);
   });
 });

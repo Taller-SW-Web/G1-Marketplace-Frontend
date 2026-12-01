@@ -22,7 +22,7 @@ describe("CheckoutFlow local fixtures", () => {
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
-    await screen.findByRole("heading", { name: "Confirma y crea tu pedido" });
+    await screen.findByRole("heading", { name: "Datos de contacto" });
     expect((await screen.findByRole("status")).textContent).toMatch(/Disponibilidad revalidada \(MOCK\)/);
     expect(screen.getByRole("option", { name: "DNI" })).toBeDefined();
     expect(screen.getByRole("option", { name: "RUC" })).toBeDefined();
@@ -58,7 +58,28 @@ describe("CheckoutFlow local fixtures", () => {
     expect(clipboardWrite).toHaveBeenCalledWith(expect.stringMatching(/^PED-MOCK-/));
     expect(screen.getByText(/Resultado local/)).toBeDefined();
     expect(screen.getByText("PAGADO (fixture)")).toBeDefined();
-    expect(screen.getByRole("region", { name: "¡Pedido confirmado!" }).textContent).toContain("No se llamó al Backend");
+    expect(screen.getByRole("region", { name: "¡Pedido confirmado!" }).textContent).toMatch(/no hubo cobro real\./i);
+    expect(screen.queryByText(/Estamos registrando tu pedido/)).toBeNull();
+  });
+
+  it("shows and quotes the current cart when checkout starts from the cart", async () => {
+    const currentCart = { data: { cartId: "cart-1", version: 7, items: [{
+      sku: "SKU-REAL", product: { name: "Botines de prueba", imageUrl: "/fixtures/product-1.svg" },
+      quantity: 2, unitPrice: { amount: 89.90, currency: "PEN", version: 1 },
+    }] } };
+    const fetchCart = vi.fn(async () => Response.json(currentCart));
+    vi.stubGlobal("fetch", fetchCart);
+    render(<CheckoutFlow fromCart />);
+
+    expect((await screen.findByRole("list", { name: "Productos del pedido" })).textContent).toContain("Botines de prueba");
+    fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
+    await screen.findByRole("heading", { name: "Resumen de envío" });
+
+    const products = screen.getByRole("list", { name: "Productos del pedido" });
+    expect(products.textContent).toContain("Botines de prueba");
+    expect(products.querySelector('[aria-label="Cantidad: 2"]')).not.toBeNull();
+    expect(screen.getByText(/^Total estimado/).parentElement?.textContent).toMatch(/194\.80/);
+    expect(fetchCart.mock.calls).toHaveLength(2);
   });
 
   it("does not create a preparation until the no-charge consent is checked", async () => {
@@ -68,7 +89,7 @@ describe("CheckoutFlow local fixtures", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
     expect((screen.getByRole("button", { name: "Registrar consentimiento" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByRole("heading", { name: "Confirma y crea tu pedido" })).toBe(null);
+    expect(screen.queryByRole("heading", { name: "Datos de contacto" })).toBe(null);
   });
 
   it("shows a linked and focusable contact error summary after an invalid order submit", async () => {

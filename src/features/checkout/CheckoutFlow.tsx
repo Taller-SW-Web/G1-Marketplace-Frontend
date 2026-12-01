@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { getCartApi } from "@/features/cart/api";
 import { Button } from "../../shared/ui/Button";
 import {
   AddressStepContainer,
@@ -71,18 +72,19 @@ function mapContactFieldErrors(fields: string[] | undefined): ContactFieldErrors
 /** Modo `bff`: el flujo usa la sesión de la cuenta y el BFF real (se resuelve en la compilación). */
 const checkoutBffEnabled = process.env.NEXT_PUBLIC_CHECKOUT_MODE === "bff";
 
-export function CheckoutFlow() {
+export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) {
+  const usesCurrentCart = backendMockEnabled || fromCart;
   const [step, setStep] = useState<Step>("address");
   const [fixtureScenario, setFixtureScenario] = useState<"default" | CheckoutIntegrationScenario>("default");
   const [addresses, setAddresses] = useState<CheckoutAddress[]>(backendMockEnabled ? [] : checkoutFixtureAddresses);
   const [selectedId, setSelectedId] = useState(backendMockEnabled ? "" : checkoutFixtureAddresses[0]?.addressId ?? "");
   const [addressLoading, setAddressLoading] = useState(backendMockEnabled);
-  const [cartSnapshot, setCartSnapshot] = useState<CheckoutCartSnapshot | null>(backendMockEnabled ? null : {
+  const [cartSnapshot, setCartSnapshot] = useState<CheckoutCartSnapshot | null>(usesCurrentCart ? null : {
     cartId: null,
     version: checkoutFixtureCart.version,
     items: checkoutFixtureCart.lines,
   });
-  const [cartStatus, setCartStatus] = useState<"loading" | "ready" | "empty" | "error">(backendMockEnabled ? "loading" : "ready");
+  const [cartStatus, setCartStatus] = useState<"loading" | "ready" | "empty" | "error">(usesCurrentCart ? "loading" : "ready");
   const [cartError, setCartError] = useState("");
   const [cartReloadKey, setCartReloadKey] = useState(0);
   const [addressReloadKey, setAddressReloadKey] = useState(0);
@@ -200,10 +202,21 @@ export function CheckoutFlow() {
     }).finally(() => { if (active) setAddressLoading(false); });
     return () => { active = false; };
   }, [addressReloadKey, requireAddressAuthentication]);
+  const readShoppingCart = useCallback(async (): Promise<CheckoutCartSnapshot> => {
+    if (backendMockEnabled) return checkoutApi.getCurrentCart();
+    const snapshot = await getCartApi(false);
+    if (snapshot.items.some(item => !item.unitPrice || item.unitPrice.currency !== "PEN" ||
+      !Number.isFinite(item.unitPrice.amount) || item.unitPrice.amount < 0 || item.attention)) {
+      throw new CheckoutApiError(409, "CART_INCOMPLETE");
+    }
+    const subtotal = snapshot.subtotal?.amount ??
+      snapshot.items.reduce((sum, item) => sum + (item.unitPrice?.amount ?? 0) * item.quantity, 0);
+    return { ...snapshot, subtotal: Math.round(subtotal * 100) / 100 };
+  }, []);
   useEffect(() => {
-    if (!backendMockEnabled) return;
+    if (!usesCurrentCart) return;
     let active = true;
-    checkoutApi.getCurrentCart().then((snapshot) => {
+    readShoppingCart().then((snapshot) => {
       if (!active) return;
       setCartSnapshot(snapshot);
       setCartStatus(snapshot.items.length > 0 ? "ready" : "empty");
@@ -213,7 +226,7 @@ export function CheckoutFlow() {
       setCartError(checkoutErrorMessage(error, "No pudimos consultar el carrito."));
     });
     return () => { active = false; };
-  }, [cartReloadKey]);
+  }, [cartReloadKey, readShoppingCart, usesCurrentCart]);
   const selectedAddress = addresses.find((address) => address.addressId === selectedId);
   const expired = quote !== null && now > 0 && quote.expiresAt <= now;
 
@@ -260,13 +273,17 @@ export function CheckoutFlow() {
     if (!backendMockEnabled) return fixtureScenario === "default"
       ? createFixtureQuote(addressId)
       : createIntegrationFixtureQuote(addressId, fixtureScenario);
-    const snapshot = await checkoutApi.getCurrentCart();
+    if (!usesCurrentCart) return createFixtureQuote(addressId);
+    const snapshot = await readShoppingCart();
     setCartSnapshot(snapshot);
     if (snapshot.items.length === 0) {
       setCartStatus("empty");
       throw new CheckoutApiError(409, "CART_EMPTY");
     }
     setCartStatus("ready");
+    if (!backendMockEnabled) {
+      return createFixtureQuote(addressId, Date.now(), { version: snapshot.version, lines: snapshot.items, subtotal: snapshot.subtotal ?? 0 });
+    }
     return checkoutApi.createQuote(addressId, snapshot.version);
   }
 
@@ -282,7 +299,7 @@ export function CheckoutFlow() {
   }
 
   async function continueToSummary() {
-    if (!selectedAddress || busy || (backendMockEnabled && cartStatus !== "ready")) return;
+    if (!selectedAddress || busy || cartStatus !== "ready") return;
     setBusy(true);
     setNotice("");
     const requestId = ++quoteRequest.current;
@@ -609,6 +626,7 @@ export function CheckoutFlow() {
       submitting.current = false;
       setOrderId(`PED-MOCK-${String(Date.now()).slice(-5)}`);
       setVerifiedOrder(null);
+      setNotice("");
       setStep("confirmed");
     }, 350);
   }
@@ -705,9 +723,8 @@ export function CheckoutFlow() {
           onChange={() => selectFixtureScenario("adidas-shorts")} /> adidas Shorts · ADI-ENT22-AZU-M</label>
       </fieldset>}
       {step === "address" && <AddressStepContainer
-        backendMockEnabled={backendMockEnabled}
         cartStatus={cartStatus}
-        cartCount={cartSnapshot?.items.reduce((total, item) => total + item.quantity, 0) ?? 0}
+        cartItems={cartSnapshot?.items ?? []}
         cartError={cartError}
         addressLoading={addressLoading}
         addressLoadError={addressLoadError}
@@ -745,7 +762,7 @@ export function CheckoutFlow() {
         expired={expired} invalid={quoteInvalid} stockUnavailable={stockUnavailable}>
         <div className="checkout-summary-layout">
           <div className="checkout-summary-main">
-            <CheckoutOrderSummary quote={quote} address={selectedAddress} />
+            <CheckoutOrderSummary quote={quote} address={selectedAddress} cartItems={cartSnapshot?.items ?? []} />
             {quote.selectedBenefit && <SelectedBenefit benefit={quote.selectedBenefit} busy={busy} disabled={quoteInvalid}
               message="" onRemove={removeCoupon} />}
             <CouponForm value={coupon} busy={busy} disabled={quoteInvalid || expired}
@@ -768,7 +785,7 @@ export function CheckoutFlow() {
       </CheckoutQuoteContainer>}
       {step === "prepare" && quote && <div className="checkout-step-layout">
         <PreparationOutcome quote={quote} consented={consented} busy={busy} expired={expired} quoteInvalid={quoteInvalid} hasPreparationAttempt={hasPreparationAttempt} onConsentChange={setConsented} onSubmit={prepare} onBack={returnToSummaryDuringPreparation} />
-        <CheckoutSummaryAside quote={quote} address={selectedAddress} />
+        <CheckoutSummaryAside quote={quote} address={selectedAddress} cartItems={cartSnapshot?.items ?? []} />
       </div>}
       {step === "order" && quote && <div className="checkout-step-layout">
         <section className="checkout-card" aria-labelledby="order-title">
@@ -783,9 +800,9 @@ export function CheckoutFlow() {
                 onSubmit={createOrder} onBack={() => setStep("summary")} />
             </>}
         </section>
-        <CheckoutSummaryAside quote={quote} address={selectedAddress} />
+        <CheckoutSummaryAside quote={quote} address={selectedAddress} cartItems={cartSnapshot?.items ?? []} />
       </div>}
-      {step === "confirmed" && <OrderConfirmationContainer orderId={orderId} operationId={operationId} operation={verifiedOrder} quote={quote} backendMockEnabled={backendMockEnabled} bff={checkoutBffEnabled} copyMessage={copyMessage} onCopy={copyOrderCode} />}
+      {step === "confirmed" && <OrderConfirmationContainer orderId={orderId} operationId={operationId} operation={verifiedOrder} quote={quote} cartItems={cartSnapshot?.items ?? []} backendMockEnabled={backendMockEnabled} bff={checkoutBffEnabled} copyMessage={copyMessage} onCopy={copyOrderCode} />}
     </main>
   );
 }
