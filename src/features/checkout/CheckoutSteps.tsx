@@ -240,7 +240,7 @@ export function CheckoutOrderSummary({ quote, address }: CheckoutOrderSummaryPro
         <small>{line.sku} · cantidad {line.quantity}</small></span>
       {line.unitPrice !== undefined && <span>{formatCheckoutMoney(line.unitPrice)} c/u</span>}
     </li>)}</ul>
-    <p className="checkout-muted">
+    <p className="checkout-muted" role="note">
       La disponibilidad se verificará al preparar la compra; fuente configurada: {sourceLabel(sources.inventoryRevalidation)}.
       El envío, los beneficios y el total no se consideran REAL salvo que su fuente lo confirme.
     </p>
@@ -255,16 +255,18 @@ export function CheckoutTotalsSummary({ quote }: { quote: CheckoutQuote }) {
     UNKNOWN: "no informado",
   }[source] ?? "no informado");
   const componentSources = [quote.sources?.pricing ?? "UNKNOWN", quote.sources?.shipping ?? "UNKNOWN", quote.sources?.benefits ?? "UNKNOWN"];
-  const totalSourceLabel = new Set(componentSources).size > 1 ? " · fuentes mixtas"
-    : componentSources[0] === "G6_REAL" ? " · G6 (REAL)" : ` · ${sourceLabel(componentSources[0])}`;
+  const knownSources = componentSources.filter((source) => source !== "UNKNOWN");
+  const totalSourceLabel = knownSources.length === 0 ? ""
+    : new Set(knownSources).size > 1 ? "· fuentes mixtas"
+      : knownSources[0] === "G6_REAL" ? "· G6 (REAL)" : `· ${sourceLabel(knownSources[0])}`;
   return <aside className="checkout-summary-rail" aria-label="Resumen del pedido">
     <h3>Tu resumen</h3>
     <dl className="checkout-totals">
-      <div><dt>Subtotal <small>({sourceLabel(quote.sources?.pricing ?? "UNKNOWN")})</small></dt><dd>{formatCheckoutMoney(quote.subtotal)}</dd></div>
-      <div><dt>Descuento <small>({sourceLabel(quote.sources?.benefits ?? "UNKNOWN")})</small></dt><dd>−{formatCheckoutMoney(quote.discount)}</dd></div>
-      <div><dt>Envío <small>({sourceLabel(quote.sources?.shipping ?? "UNKNOWN")})</small></dt><dd>{formatCheckoutMoney(quote.shipping)}</dd></div>
+      <div><dt>Subtotal{quote.sources?.pricing && quote.sources.pricing !== "UNKNOWN" && <small>({sourceLabel(quote.sources.pricing)})</small>}</dt><dd>{formatCheckoutMoney(quote.subtotal)}</dd></div>
+      <div><dt>Descuento{quote.sources?.benefits && quote.sources.benefits !== "UNKNOWN" && <small>({sourceLabel(quote.sources.benefits)})</small>}</dt><dd>−{formatCheckoutMoney(quote.discount)}</dd></div>
+      <div><dt>Envío{quote.sources?.shipping && quote.sources.shipping !== "UNKNOWN" && <small>({sourceLabel(quote.sources.shipping)})</small>}</dt><dd>{formatCheckoutMoney(quote.shipping)}</dd></div>
       <div><dt>Entrega estimada</dt><dd>{quote.estimatedDays} días</dd></div>
-      <div className="checkout-total"><dt>Total estimado{totalSourceLabel}</dt><dd>{formatCheckoutMoney(quote.total)}</dd></div>
+      <div className="checkout-total"><dt>Total estimado<small>{totalSourceLabel}</small></dt><dd>{formatCheckoutMoney(quote.total)}</dd></div>
     </dl>
     <p className="checkout-muted">El total refleja la cotización vigente.</p>
   </aside>;
@@ -303,7 +305,7 @@ type CouponFormProps = {
 
 export function CouponForm({ value, busy, disabled, hint, message, onChange, onSubmit }: CouponFormProps) {
   return <>
-    <form className="checkout-coupon" onSubmit={onSubmit}>
+    <form className="checkout-coupon checkout-coupon-form" onSubmit={onSubmit}>
       <TextField label="Código promocional" value={value} onChange={(event) => onChange(event.target.value)} hint={hint} />
       <Button type="submit" variant="secondary" loading={busy} disabled={disabled || busy}>Aplicar</Button>
     </form>

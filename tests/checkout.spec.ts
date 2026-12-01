@@ -21,7 +21,7 @@ for (const width of [320, 1280]) {
     await page.getByLabel("Número de documento").fill("12345678");
     await page.getByLabel("Teléfono").fill("999999999");
     await page.getByLabel("Correo electrónico").fill("ana@example.test");
-    await expect(page.getByRole("note")).toHaveCount(0);
+    await expect(page.getByRole("note").filter({ hasText: "Confirmación por correo" })).toHaveCount(0);
     await page.getByRole("button", { name: "Crear pedido" }).press("Enter");
     await expect(page.getByRole("heading", { name: "¡Pedido confirmado!" })).toBeFocused();
     await expect(page.getByText("Resultado local · SUCCEEDED/PAGADO")).toBeVisible();

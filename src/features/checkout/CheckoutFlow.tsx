@@ -756,9 +756,11 @@ export function CheckoutFlow() {
           </div>
           <CheckoutTotalsSummary quote={quote} />
           <div className="checkout-actions checkout-summary-actions">
-            {(expired || quoteInvalid) && <Button variant="secondary" onClick={refreshQuote} loading={busy}>Actualizar resumen</Button>}
-            {stockUnavailable && <Link className="button button--secondary button--md" href="/carrito">Revisar carrito</Link>}
-            <Button variant="tertiary" onClick={returnToAddress}>Volver a dirección</Button>
+            <div className="checkout-summary-secondary-actions">
+              {(expired || quoteInvalid) && <Button variant="secondary" onClick={refreshQuote} loading={busy}>Actualizar resumen</Button>}
+              {stockUnavailable && <Link className="button button--secondary button--md" href="/carrito">Revisar carrito</Link>}
+              <Button variant="tertiary" onClick={returnToAddress}>Volver a dirección</Button>
+            </div>
             <Button onClick={() => { setConsented(false); setStep("prepare"); }}
               disabled={expired || quoteInvalid || busy || (!backendMockEnabled && fixtureScenario !== "default")}>Continuar al pago simulado</Button>
           </div>
