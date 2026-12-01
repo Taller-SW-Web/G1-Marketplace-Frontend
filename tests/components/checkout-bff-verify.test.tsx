@@ -46,7 +46,7 @@ async function reachOrderForm() {
   await screen.findByRole("heading", { name: "Pago simulado" });
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
-  await screen.findByRole("heading", { name: "Confirma y crea tu pedido" });
+  await screen.findByRole("heading", { name: "Datos de contacto" });
 }
 
 function fillContact() {
