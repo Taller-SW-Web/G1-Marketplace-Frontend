@@ -37,4 +37,19 @@ A las 17:09 UTC se repitieron los GET de catálogo y la prueba de navegador cont
 
 En otra sesión de Playwright se interceptaron localmente las respuestas de catálogo y se etiquetaron `MOCK`. Pasaron los tres casos controlados de la interfaz desplegada. El positivo mostró una tarjeta y un enlace a ficha. El vacío mostró la indicación de ausencia de resultados con cero tarjetas. El timeout mostró el mensaje específico y el botón `Reintentar`. Los tres casos equivalentes con el proveedor real siguen pendientes.
 
-Mantener [Frontend #97](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/97) abierta. Falta correlacionar el fallo con el BFF, confirmar el SHA del entorno, repetir los casos pendientes cuando haya datos y ventana QA, y obtener revisión de Jim Segovia.
+### Retest con las consultas de Giuliano
+
+El 27 de noviembre, Giuliano registró dos respuestas `200 REAL` desde el BFF de Render. El [positivo](https://github.com/Taller-SW-Web/G1-Marketplace-Backend/issues/49#issuecomment-7223199798) devolvió dos productos con `q=G6 QA Marketplace Desempate`, `sort=NAME_ASC`, `page=0` y `pageSize=2`. El [vacío](https://github.com/Taller-SW-Web/G1-Marketplace-Backend/issues/49#issuecomment-7224544076) devolvió `data=[]` y `totalElements=0` con `q=giuliano-control-no-match-20261127`, `page=0` y `pageSize=2`.
+
+El 1 de diciembre a las 17:19 UTC se ejecutaron esas mismas dos consultas en el BFF y a través de Vercel. Las cuatro devolvieron `503 CATALOG_UNAVAILABLE` con `x-catalog-source: REAL`. Los registros del BFF correlacionaron los cuatro identificadores con `PROVIDER_INVALID_RESPONSE` y `http_access` 503.
+
+| Punto de entrada | Caso | `X-Request-Id` |
+|---|---|---|
+| BFF directo | Positivo | `53a17e0e-0251-4847-bba0-056f6935736d` |
+| BFF directo | Vacío | `5c6d3727-5663-4cfd-95f4-f16368f2ee2c` |
+| Vercel | Positivo | `e5d2e6a7-6f8b-409a-a4be-65e4535ef80c` |
+| Vercel | Vacío | `472b5555-6908-4747-b8e7-21f33bb163c7` |
+
+Render reportó el despliegue `dep-dc5c3l4ipgvc73bqdf2g` en estado `live`, con SHA Backend `1bfd193082f82f1ddf16b75b4cd2f1b28212f707`. El diagnóstico del BFF no identifica el fallo específico de transporte o respuesta y queda pendiente cotejarlo con el gateway de G6. Sigue pendiente verificar el SHA del alias de Vercel.
+
+Mantener [Frontend #97](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/97) abierta. Falta cotejar la traza del BFF con G6, repetir los casos pendientes cuando el servicio esté disponible y haya una ventana QA para el timeout, y obtener revisión de Jim Segovia.
