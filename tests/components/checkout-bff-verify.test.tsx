@@ -46,7 +46,7 @@ async function reachOrderForm() {
   await screen.findByRole("heading", { name: "Pago simulado" });
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
-  await screen.findByRole("heading", { name: "Confirma y crea tu pedido" });
+  await screen.findByRole("heading", { name: "Datos de contacto" });
 }
 
 function fillContact() {
@@ -100,6 +100,31 @@ describe("checkout recovery belongs to the current operation", () => {
 });
 
 describe("CheckoutFlow in bff mode: verification is read-only", () => {
+  it("labels the quote as homologation instead of Backend MOCK", async () => {
+    render(<CheckoutFlow />);
+    await screen.findByText(/Se encontraron 2 productos/);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
+    await screen.findByRole("heading", { name: "Resumen de envío" });
+
+    expect(screen.getByText(/^Cotización de homologación · vence/)).toBeDefined();
+    expect(screen.queryByText(/Cotización Backend MOCK/)).toBeNull();
+  });
+
+  it("disables continuing and hides coupons when benefits were not quoted", async () => {
+    api.createQuote.mockResolvedValueOnce({
+      ...quote,
+      sources: { pricing: "G6_REAL", shipping: "NOT_QUOTED", benefits: "NOT_QUOTED", inventoryRevalidation: "G6_REAL" },
+    });
+
+    render(<CheckoutFlow />);
+    await screen.findByText(/Se encontraron 2 productos/);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
+    await screen.findByRole("heading", { name: "Resumen de envío" });
+
+    expect((screen.getByRole("button", { name: "Compra deshabilitada en esta prueba" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByLabelText("Código promocional")).toBeNull();
+  });
+
   it("shows the bff labels and never resends the order while verifying a SUBMITTED operation that needs recovery", async () => {
     api.getOperation.mockResolvedValueOnce({ checkoutOperationId: "operation-1", state: "SUBMITTED", recoveryRequired: true });
     await reachOrderForm();

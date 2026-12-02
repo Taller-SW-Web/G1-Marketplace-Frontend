@@ -73,18 +73,36 @@ describe("checkout Backend MOCK adapter", () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
       quoteId: "quote-1", expiresAt: "2026-10-15T10:05:00.000Z",
       subtotal: { amount: 340, currency: "PEN" }, discount: { amount: 20, currency: "PEN" },
-      shipping: { amount: 15, currency: "PEN", estimatedDays: 2 }, total: { amount: 335, currency: "PEN" },
-      addressId: "address-1", cartVersion: 3, lines: [{ sku: "SKU-1", quantity: 2 }],
-      selectedBenefit: { type: "COUPON", id: "SAVE20", discount: { amount: 20, currency: "PEN" } },
+       shipping: { amount: 15, currency: "PEN", estimatedDays: 2 }, total: { amount: 335, currency: "PEN" },
+       addressId: "address-1", cartVersion: 3,
+       sources: { pricing: "G6_REAL", shipping: "G5_FIXTURE", benefits: "MOCK", inventoryRevalidation: "G6_REAL" },
+       lines: [{ sku: "SKU-1", quantity: 2, productId: "PROD-1", unitPrice: { amount: 170, currency: "PEN" } }],
+       selectedBenefit: { type: "COUPON", id: "SAVE20", discount: { amount: 20, currency: "PEN" } },
     } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
     const quote = await checkoutApi.createQuote("address-1", 3);
 
-    expect(quote).toMatchObject({ quoteId: "quote-1", subtotal: 340, discount: 20, shipping: 15, estimatedDays: 2, total: 335, addressId: "address-1", cartVersion: 3, lines: [{ sku: "SKU-1", quantity: 2 }], selectedBenefit: { type: "COUPON", id: "SAVE20", discount: 20 } });
+    expect(quote).toMatchObject({ quoteId: "quote-1", subtotal: 340, discount: 20, shipping: 15, estimatedDays: 2, total: 335, addressId: "address-1", cartVersion: 3,
+      lines: [{ sku: "SKU-1", quantity: 2, productId: "PROD-1", unitPrice: 170 }],
+      sources: { pricing: "G6_REAL", shipping: "G5_FIXTURE", benefits: "MOCK", inventoryRevalidation: "G6_REAL" },
+      selectedBenefit: { type: "COUPON", id: "SAVE20", discount: 20 } });
     expect(quote.expiresAt).toBe(Date.parse("2026-10-15T10:05:00.000Z"));
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/checkout/quotes");
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ addressId: "address-1", cartVersion: 3 });
+  });
+
+  it("rejects a null quote line as an invalid backend response", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+      quoteId: "quote-null-line", expiresAt: "2026-10-15T10:05:00.000Z",
+      subtotal: { amount: 170, currency: "PEN" }, discount: { amount: 0, currency: "PEN" },
+      shipping: { amount: 15, currency: "PEN", estimatedDays: 2 }, total: { amount: 185, currency: "PEN" },
+      addressId: "address-1", cartVersion: 3, lines: [null],
+    } }), { status: 200 })));
+
+    await expect(checkoutApi.createQuote("address-1", 3)).rejects.toMatchObject({
+      status: 502, code: "INVALID_BACKEND_RESPONSE",
+    });
   });
 
   it("preserves public API errors instead of converting them to a successful fixture", async () => {
@@ -133,7 +151,7 @@ describe("checkout Backend MOCK adapter", () => {
   it("merges a partial benefit response into the current quote without recalculating base amounts", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
       quoteId: "quote-with-coupon", selectedBenefit: { type: "COUPON", id: "COUPON-1", discount: { amount: 20, currency: "PEN" } },
-      total: { amount: 335, currency: "PEN" }, expiresAt: "2026-10-15T10:05:00.000Z",
+      discount: { amount: 20, currency: "PEN" }, total: { amount: 335, currency: "PEN" }, expiresAt: "2026-10-15T10:05:00.000Z",
     } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const baseQuote = {
@@ -149,23 +167,28 @@ describe("checkout Backend MOCK adapter", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ quoteId: "quote-base", couponCode: "SAVE20" });
   });
 
-  it("rejects an incomplete benefit response instead of silently accepting an unapplied coupon", async () => {
+  it("accepts a rejected coupon response without a selected benefit and preserves its status", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
-      quoteId: "quote-without-benefit", total: { amount: 335 }, expiresAt: "2026-10-15T10:05:00.000Z",
+      quoteId: "quote-auto-promotion", discount: { amount: 5, currency: "PEN" },
+      total: { amount: 350, currency: "PEN" }, expiresAt: "2026-10-15T10:05:00.000Z",
+      couponValidation: { valid: false, reason: "MONTO_MINIMO_NO_ALCANZADO" },
     } }), { status: 200 })));
 
     await expect(checkoutApi.applyBenefit({
       quoteId: "quote-base", expiresAt: Date.now() + 60_000, subtotal: 340, discount: 0,
       shipping: 15, estimatedDays: 2, total: 355, addressId: "address-1", cartVersion: 3,
       lines: [{ sku: "SKU-1", quantity: 2 }],
-    }, "SAVE20")).rejects.toMatchObject({ status: 502, code: "INVALID_BACKEND_RESPONSE" });
+    }, "SAVE20")).resolves.toMatchObject({
+      quoteId: "quote-auto-promotion", discount: 5, total: 350,
+      couponValidation: { valid: false, reason: "MONTO_MINIMO_NO_ALCANZADO" },
+    });
   });
 
-  it("removes a benefit by requesting a fresh base quote, not by posting benefits without a code", async () => {
+  it("removes a coupon by reevaluating benefits without a coupon code", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
-      quoteId: "quote-new-base", expiresAt: "2026-10-15T10:05:00.000Z", subtotal: { amount: 340 },
-      discount: { amount: 0 }, shipping: { amount: 15, estimatedDays: 2 }, total: { amount: 355 },
-      addressId: "address-1", cartVersion: 3, lines: [{ sku: "SKU-1", quantity: 2 }],
+      quoteId: "quote-re-evaluated", expiresAt: "2026-10-15T10:05:00.000Z",
+      discount: { amount: 5, currency: "PEN" }, total: { amount: 350, currency: "PEN" },
+      selectedBenefit: { type: "PROMOTION", id: "AUTO-1", discount: { amount: 5, currency: "PEN" } },
     } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const currentQuote = {
@@ -176,9 +199,29 @@ describe("checkout Backend MOCK adapter", () => {
 
     const quote = await checkoutApi.removeBenefit(currentQuote);
 
-    expect(quote).toMatchObject({ quoteId: "quote-new-base", discount: 0, total: 355 });
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/checkout/quotes");
-    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ addressId: "address-1", cartVersion: 3 });
+    expect(quote).toMatchObject({ quoteId: "quote-re-evaluated", discount: 5, total: 350,
+      selectedBenefit: { type: "PROMOTION", id: "AUTO-1", discount: 5 } });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/checkout/benefits");
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ quoteId: "quote-with-coupon" });
+  });
+
+  it("clears stale benefit and coupon validation when reevaluation omits them", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+      quoteId: "quote-without-benefit", expiresAt: "2026-10-15T10:05:00.000Z",
+      discount: { amount: 0, currency: "PEN" }, total: { amount: 355, currency: "PEN" },
+    } }), { status: 200 })));
+    const currentQuote = {
+      quoteId: "quote-with-coupon", expiresAt: Date.now() + 60_000, subtotal: 340, discount: 20,
+      shipping: 15, estimatedDays: 2, total: 335, addressId: "address-1", cartVersion: 3,
+      lines: [{ sku: "SKU-1", quantity: 2 }],
+      selectedBenefit: { type: "COUPON", id: "SAVE20", discount: 20 },
+      couponValidation: { valid: true },
+    };
+
+    const quote = await checkoutApi.removeBenefit(currentQuote);
+
+    expect(quote.selectedBenefit).toBeUndefined();
+    expect(quote.couponValidation).toBeUndefined();
   });
 
   it("maps public failures to user-safe messages without exposing internal codes", () => {

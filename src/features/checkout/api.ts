@@ -14,6 +14,8 @@ export type CheckoutOperation = {
   failureCode?: string;
   /** Segundos que el BFF pide esperar antes de volver a consultar (cabecera Retry-After). */
   retryAfterSeconds?: number;
+  revalidatedAt?: string;
+  revalidationSource?: "G6_REAL" | "G5_FIXTURE" | "MOCK" | "UNKNOWN";
 };
 export type Contact = {
   fullName: string;
@@ -25,7 +27,7 @@ export type Contact = {
 export type CheckoutCartSnapshot = {
   cartId: string | null;
   version: number;
-  items: CartItemPreview[];
+  items: Array<CartItemPreview & { unitPrice?: number }>;
   subtotal?: number;
 };
 
@@ -57,7 +59,9 @@ function parseAddress(value: unknown): CheckoutAddress {
 function parseOperation(value: unknown, operationId?: string): CheckoutOperation {
   if (!isRecord(value) ||
       (typeof value.checkoutOperationId !== "string" && !operationId) ||
-      !["PREPARED", "SUBMITTED", "SUCCEEDED", "FAILED"].includes(String(value.state))) {
+      !["PREPARED", "SUBMITTED", "SUCCEEDED", "FAILED"].includes(String(value.state)) ||
+      (value.revalidatedAt !== undefined && (typeof value.revalidatedAt !== "string" || !Number.isFinite(Date.parse(value.revalidatedAt)))) ||
+      (value.revalidationSource !== undefined && !["G6_REAL", "G5_FIXTURE", "MOCK"].includes(String(value.revalidationSource)))) {
     throw new CheckoutApiError(502, "INVALID_BACKEND_RESPONSE");
   }
 
@@ -67,6 +71,10 @@ function parseOperation(value: unknown, operationId?: string): CheckoutOperation
     ...(typeof value.recoveryRequired === "boolean" ? { recoveryRequired: value.recoveryRequired } : {}),
     ...(typeof value.failureCode === "string" ? { failureCode: value.failureCode } : {}),
     ...(typeof value.retryAfterSeconds === "number" ? { retryAfterSeconds: value.retryAfterSeconds } : {}),
+    ...(typeof value.revalidatedAt === "string" && Number.isFinite(Date.parse(value.revalidatedAt)) ? { revalidatedAt: value.revalidatedAt } : {}),
+    ...(value.revalidationSource === "G6_REAL" || value.revalidationSource === "G5_FIXTURE" || value.revalidationSource === "MOCK"
+      ? { revalidationSource: value.revalidationSource }
+      : {}),
   };
 
   if (value.order !== undefined) {
@@ -237,8 +245,15 @@ type BackendQuote = {
   total: { amount: number };
   addressId: string;
   cartVersion: number;
-  lines: Array<{ sku: string; quantity: number }>;
+  lines: Array<{ sku: string; quantity: number; productId?: string; unitPrice?: { amount: number; currency: string }; availability?: "AVAILABLE" | "STOCK_LOW" | "OUT_OF_STOCK" | "UNDETERMINED" }>;
+  sources?: {
+    pricing: "G6_REAL" | "G5_FIXTURE" | "MOCK";
+    shipping: "G5_FIXTURE" | "MOCK" | "NOT_QUOTED";
+    benefits: "G5_FIXTURE" | "MOCK" | "NOT_QUOTED";
+    inventoryRevalidation: "G6_REAL" | "G5_FIXTURE" | "MOCK";
+  };
   selectedBenefit?: { type: string; id: string; discount: { amount: number } };
+  couponValidation?: { valid: boolean; reason?: string };
 };
 
 function parseExpiry(value: unknown) {
@@ -252,13 +267,27 @@ function normalizeQuote(payload: unknown): CheckoutQuote {
   if (!isRecord(payload)) throw new CheckoutApiError(502, "INVALID_BACKEND_RESPONSE");
   const quote = payload as unknown as BackendQuote;
   const validMoney = (money: unknown): money is { amount: number } => isRecord(money) && typeof money.amount === "number" && Number.isFinite(money.amount);
-  const validLines = Array.isArray(quote.lines) && quote.lines.every((line) => isRecord(line) && typeof line.sku === "string" && typeof line.quantity === "number" && Number.isInteger(line.quantity) && line.quantity > 0);
+  const validLines = Array.isArray(quote.lines) && quote.lines.every((line) => {
+    if (!isRecord(line) || typeof line.sku !== "string" || typeof line.quantity !== "number" ||
+        !Number.isInteger(line.quantity) || line.quantity <= 0) return false;
+    return (line.productId === undefined || typeof line.productId === "string") &&
+      (line.availability === undefined || ["AVAILABLE", "STOCK_LOW", "OUT_OF_STOCK", "UNDETERMINED"].includes(String(line.availability))) &&
+      (line.unitPrice === undefined || (isRecord(line.unitPrice) && typeof line.unitPrice.amount === "number" &&
+        Number.isFinite(line.unitPrice.amount) && line.unitPrice.amount >= 0 && line.unitPrice.currency === "PEN"));
+  });
+  const validSources = quote.sources === undefined || (isRecord(quote.sources) &&
+    ["G6_REAL", "G5_FIXTURE", "MOCK"].includes(String(quote.sources.pricing)) &&
+    ["G5_FIXTURE", "MOCK", "NOT_QUOTED"].includes(String(quote.sources.shipping)) &&
+    ["G5_FIXTURE", "MOCK", "NOT_QUOTED"].includes(String(quote.sources.benefits)) &&
+    ["G6_REAL", "G5_FIXTURE", "MOCK"].includes(String(quote.sources.inventoryRevalidation)));
   if (typeof quote.quoteId !== "string" || typeof quote.expiresAt !== "string" ||
       !validMoney(quote.subtotal) || !validMoney(quote.discount) || !validMoney(quote.shipping) ||
       typeof quote.shipping.estimatedDays !== "number" || !Number.isFinite(quote.shipping.estimatedDays) ||
       !validMoney(quote.total) || typeof quote.addressId !== "string" || !validLines ||
-      typeof quote.cartVersion !== "number" || !Number.isInteger(quote.cartVersion) ||
-      (quote.selectedBenefit !== undefined && (!isRecord(quote.selectedBenefit) || typeof quote.selectedBenefit.type !== "string" || typeof quote.selectedBenefit.id !== "string" || !validMoney(quote.selectedBenefit.discount)))) {
+      typeof quote.cartVersion !== "number" || !Number.isInteger(quote.cartVersion) || !validSources ||
+      (quote.selectedBenefit !== undefined && (!isRecord(quote.selectedBenefit) || typeof quote.selectedBenefit.type !== "string" || typeof quote.selectedBenefit.id !== "string" || !validMoney(quote.selectedBenefit.discount))) ||
+      (quote.couponValidation !== undefined && (!isRecord(quote.couponValidation) || typeof quote.couponValidation.valid !== "boolean" ||
+        (quote.couponValidation.reason !== undefined && typeof quote.couponValidation.reason !== "string")))) {
     throw new CheckoutApiError(502, "INVALID_BACKEND_RESPONSE");
   }
   const expiresAt = parseExpiry(quote.expiresAt);
@@ -273,35 +302,50 @@ function normalizeQuote(payload: unknown): CheckoutQuote {
     total: quote.total.amount,
     addressId: quote.addressId,
     cartVersion: quote.cartVersion,
-    lines: quote.lines,
+    lines: quote.lines.map((line) => ({
+      sku: line.sku,
+      quantity: line.quantity,
+      ...(typeof line.productId === "string" ? { productId: line.productId } : {}),
+      ...(line.unitPrice ? { unitPrice: line.unitPrice.amount } : {}),
+      ...(typeof line.availability === "string" ? { availability: line.availability } : {}),
+    })),
+    sources: quote.sources ? { ...quote.sources } : {
+      pricing: "UNKNOWN", shipping: "UNKNOWN", benefits: "UNKNOWN", inventoryRevalidation: "UNKNOWN",
+    },
     ...(quote.selectedBenefit ? { selectedBenefit: { type: quote.selectedBenefit.type, id: quote.selectedBenefit.id, discount: quote.selectedBenefit.discount.amount } } : {}),
+    ...(quote.couponValidation ? { couponValidation: quote.couponValidation } : {}),
   };
 }
 
 function normalizeBenefit(payload: unknown, currentQuote: CheckoutQuote): CheckoutQuote {
   if (!isRecord(payload) || typeof payload.quoteId !== "string" || !payload.quoteId ||
       !isRecord(payload.total) || typeof payload.total.amount !== "number" || !Number.isFinite(payload.total.amount) ||
-      !isRecord(payload.selectedBenefit) || typeof payload.selectedBenefit.type !== "string" ||
-      typeof payload.selectedBenefit.id !== "string" || !isRecord(payload.selectedBenefit.discount) ||
-      typeof payload.selectedBenefit.discount.amount !== "number" || !Number.isFinite(payload.selectedBenefit.discount.amount)) {
+      !isRecord(payload.discount) || typeof payload.discount.amount !== "number" || !Number.isFinite(payload.discount.amount) ||
+      (payload.selectedBenefit !== undefined && (!isRecord(payload.selectedBenefit) || typeof payload.selectedBenefit.type !== "string" ||
+        typeof payload.selectedBenefit.id !== "string" || !isRecord(payload.selectedBenefit.discount) ||
+        typeof payload.selectedBenefit.discount.amount !== "number" || !Number.isFinite(payload.selectedBenefit.discount.amount))) ||
+      (payload.couponValidation !== undefined && (!isRecord(payload.couponValidation) || typeof payload.couponValidation.valid !== "boolean" ||
+        (payload.couponValidation.reason !== undefined && typeof payload.couponValidation.reason !== "string")))) {
     throw new CheckoutApiError(502, "INVALID_BACKEND_RESPONSE");
   }
   const expiresAt = parseExpiry(payload.expiresAt);
 
-  // F-024 returns a partial quote. Preserve the already-authoritative base quote
-  // fields, while replacing all benefit-owned fields from this response.
-  const selectedBenefit = {
+  // The G6 evaluation's result_amount is the authoritative amount already mapped to total.
+  const selectedBenefit = isRecord(payload.selectedBenefit) ? {
     type: payload.selectedBenefit.type as string,
     id: payload.selectedBenefit.id as string,
     discount: (payload.selectedBenefit.discount as { amount: number }).amount,
-  };
+  } : undefined;
   return {
     ...currentQuote,
     quoteId: payload.quoteId,
     expiresAt,
     total: payload.total.amount,
-    discount: selectedBenefit?.discount ?? 0,
+    discount: (payload.discount as { amount: number }).amount,
     selectedBenefit,
+    couponValidation: isRecord(payload.couponValidation)
+      ? payload.couponValidation as { valid: boolean; reason?: string }
+      : undefined,
   };
 }
 
@@ -323,10 +367,8 @@ export const checkoutApi = {
     return normalizeBenefit(payload, currentQuote);
   },
   async removeBenefit(currentQuote: CheckoutQuote) {
-    return normalizeQuote(await request("quotes", "POST", {
-      addressId: currentQuote.addressId,
-      cartVersion: currentQuote.cartVersion,
-    }));
+    // Re-evaluate the same basket without coupon_code so automatic promotions survive.
+    return normalizeBenefit(await request("benefits", "POST", { quoteId: currentQuote.quoteId }), currentQuote);
   },
   async prepare(quoteId: string, cartVersion: number, idempotencyKey: string) {
     return parseOperation(await request("preparations", "POST", { quoteId, cartVersion, simulationConfirmed: true }, idempotencyKey));
