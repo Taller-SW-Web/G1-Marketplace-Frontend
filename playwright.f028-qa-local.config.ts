@@ -2,13 +2,13 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests",
-  testMatch: "**/orders.e2e.spec.ts",
+  testMatch: "**/f028-f029-qa.e2e.spec.ts",
   fullyParallel: false,
   workers: 1,
   timeout: 60000,
   expect: { timeout: 5000 },
   reporter: [["list"]],
-  outputDir: "test-results/f028-local",
+  outputDir: "test-results/f028-f029-qa",
   use: {
     baseURL: "http://127.0.0.1:3218",
     browserName: "chromium",

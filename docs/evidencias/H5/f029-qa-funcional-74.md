@@ -31,3 +31,10 @@ La aserción de llamada única se añadió selectivamente a la prueba existente:
 La consulta de fecha descrita por las pruebas solo comprueba el estado y serialización del frontend/BFF local. No se habilita ni declara soporte REAL de `from/to` en Ventas. BE #146 sigue bloqueada por I-03 y queda fuera de este QA local.
 
 No se ejecutaron Backend, CI, integración G5, pruebas en staging/producción ni revisión visual independiente. V-015/Figma y aceptación visual continúan pendientes. #74 permanece abierto; este resultado local no cierra integración ni el issue.
+
+## Revalidación sobre el develop actual
+
+- Base remota usada para la PR: `89337357c97fa377e901ee3e86249d328d86d273`.
+- Suite de componentes combinada #72/#74: 16/16 aprobadas.
+- E2E focal de rangos inválidos y consultas, Edge local + fixtures: 2/2 aprobadas con `playwright.f028-qa-local.config.ts`.
+- Las validaciones son locales/MOCK. La integración real de filtros con Ventas continúa bloqueada por I-03; el resultado no cierra #74.

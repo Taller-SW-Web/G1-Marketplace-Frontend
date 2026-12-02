@@ -46,3 +46,10 @@ La invocación inicial `npm run test:components -- tests/components/orders-histo
 ## Pendiente
 
 Revisión independiente de los casos y esta ficha; revisión visual/accesibilidad con diseño aprobado; comprobar API/flujo REAL con fuentes autorizadas cuando se libere I-03; conservar evidencia separada de MOCK y REAL. #72 permanece abierto y no se declara completado.
+
+## Revalidación sobre el develop actual
+
+- Base remota usada para la PR: `89337357c97fa377e901ee3e86249d328d86d273`.
+- Suite de componentes combinada #72/#74: 16/16 aprobadas.
+- E2E focal de historial y filtros, Edge local + fixtures: 2/2 aprobadas con `playwright.f028-qa-local.config.ts`.
+- También se intentó la E2E general `tests/orders.e2e.spec.ts`: 2/3 pasaron. El caso combinado que continúa desde detalle hasta seguimiento no encontró el encabezado de seguimiento después del clic. Ese escenario cruza a F-032/#80, cuya PR #209 está en revisión; no se modificó aquí. La PR usa el spec focal para #72/#74 y no presenta ese caso como aprobado.
