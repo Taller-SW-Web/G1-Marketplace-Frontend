@@ -767,7 +767,7 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
         onSaveAddress={saveAddress}
         onContinue={continueToSummary}
       />}
-      {step === "summary" && quote && <CheckoutQuoteContainer quote={quote} backendMockEnabled={backendMockEnabled}
+      {step === "summary" && quote && <CheckoutQuoteContainer quote={quote} backendMockEnabled={backendMockEnabled} bff={checkoutBffEnabled}
         expired={expired} invalid={quoteInvalid} stockUnavailable={stockUnavailable}>
         <div className="checkout-summary-layout">
           <div className="checkout-summary-main">

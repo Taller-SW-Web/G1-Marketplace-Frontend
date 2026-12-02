@@ -100,6 +100,16 @@ describe("checkout recovery belongs to the current operation", () => {
 });
 
 describe("CheckoutFlow in bff mode: verification is read-only", () => {
+  it("labels the quote as homologation instead of Backend MOCK", async () => {
+    render(<CheckoutFlow />);
+    await screen.findByText(/Se encontraron 2 productos/);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
+    await screen.findByRole("heading", { name: "Resumen de envío" });
+
+    expect(screen.getByText(/^Cotización de homologación · vence/)).toBeDefined();
+    expect(screen.queryByText(/Cotización Backend MOCK/)).toBeNull();
+  });
+
   it("disables continuing and hides coupons when benefits were not quoted", async () => {
     api.createQuote.mockResolvedValueOnce({
       ...quote,

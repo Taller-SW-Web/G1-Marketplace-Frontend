@@ -295,14 +295,17 @@ export function CheckoutTotalsSummary({ quote }: { quote: CheckoutQuote }) {
 type CheckoutQuoteContainerProps = {
   quote: CheckoutQuote;
   backendMockEnabled: boolean;
+  bff: boolean;
   expired: boolean;
   invalid: boolean;
   stockUnavailable: boolean;
   children: ReactNode;
 };
 
-export function CheckoutQuoteContainer({ quote, backendMockEnabled, expired, invalid, stockUnavailable, children }: CheckoutQuoteContainerProps) {
+export function CheckoutQuoteContainer({ quote, backendMockEnabled, bff, expired, invalid, stockUnavailable, children }: CheckoutQuoteContainerProps) {
   const g6ReadOnly = quote.sources?.pricing === "G6_REAL" && quote.sources.shipping === "NOT_QUOTED";
+  const quoteSourceLabel = g6ReadOnly ? "Lectura comercial G6 (REAL), solo precio y disponibilidad"
+    : bff ? "Cotización de homologación" : `Cotización ${backendMockEnabled ? "Backend MOCK" : "de demostración"}`;
   return <section className="checkout-card" aria-labelledby="summary-title">
     <h2 id="summary-title">Resumen de envío</h2>
     {children}
@@ -310,7 +313,7 @@ export function CheckoutQuoteContainer({ quote, backendMockEnabled, expired, inv
       "La disponibilidad cambió. Revisa tu carrito o actualiza el resumen antes de continuar." :
       invalid ? "La cotización fue invalidada. Actualiza el resumen para continuar." :
         "La cotización venció. Actualiza el resumen para continuar."}</p>}
-    <p className="checkout-muted">{g6ReadOnly ? "Lectura comercial G6 (REAL), solo precio y disponibilidad" : `Cotización ${backendMockEnabled ? "Backend MOCK" : "de demostración"}`} · vence {new Date(quote.expiresAt).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}</p>
+    <p className="checkout-muted">{quoteSourceLabel} · vence {new Date(quote.expiresAt).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}</p>
   </section>;
 }
 

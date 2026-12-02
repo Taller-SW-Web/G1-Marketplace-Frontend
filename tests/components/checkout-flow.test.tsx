@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CheckoutFlow } from "../../src/features/checkout/CheckoutFlow";
-import { CheckoutOrderSummary, CheckoutTotalsSummary } from "../../src/features/checkout/CheckoutSteps";
+import { CheckoutOrderSummary, CheckoutQuoteContainer, CheckoutTotalsSummary } from "../../src/features/checkout/CheckoutSteps";
 import { createFixtureQuote, type CheckoutQuote } from "../../src/features/checkout/fixtures";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -73,6 +73,18 @@ describe("CheckoutFlow local fixtures", () => {
     fireEvent.click(screen.getByRole("button", { name: "Seleccionar código SAVE20" }));
     expect(promoCode.value).toBe("SAVE20");
     expect(screen.getByText("Cómo se calculan los importes").closest("details")?.open).toBe(false);
+  });
+
+  it("labels backend-mock and BFF homologation quotes accurately", () => {
+    const quote = createFixtureQuote("ADR-MOCK-0001");
+    const props = { quote, backendMockEnabled: true, expired: false, invalid: false, stockUnavailable: false };
+    const { rerender } = render(<CheckoutQuoteContainer {...props} bff={false}><span /></CheckoutQuoteContainer>);
+
+    expect(screen.getByText(/^Cotización Backend MOCK · vence/)).toBeDefined();
+
+    rerender(<CheckoutQuoteContainer {...props} bff><span /></CheckoutQuoteContainer>);
+    expect(screen.getByText(/^Cotización de homologación · vence/)).toBeDefined();
+    expect(screen.queryByText(/Cotización Backend MOCK/)).toBeNull();
   });
 
   it("shows and quotes the current cart when checkout starts from the cart", async () => {
