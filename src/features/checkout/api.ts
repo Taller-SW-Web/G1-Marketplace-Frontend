@@ -245,11 +245,11 @@ type BackendQuote = {
   total: { amount: number };
   addressId: string;
   cartVersion: number;
-  lines: Array<{ sku: string; quantity: number; productId?: string; unitPrice?: { amount: number; currency: string } }>;
+  lines: Array<{ sku: string; quantity: number; productId?: string; unitPrice?: { amount: number; currency: string }; availability?: "AVAILABLE" | "STOCK_LOW" | "OUT_OF_STOCK" | "UNDETERMINED" }>;
   sources?: {
     pricing: "G6_REAL" | "G5_FIXTURE" | "MOCK";
-    shipping: "G5_FIXTURE" | "MOCK";
-    benefits: "G5_FIXTURE" | "MOCK";
+    shipping: "G5_FIXTURE" | "MOCK" | "NOT_QUOTED";
+    benefits: "G5_FIXTURE" | "MOCK" | "NOT_QUOTED";
     inventoryRevalidation: "G6_REAL" | "G5_FIXTURE" | "MOCK";
   };
   selectedBenefit?: { type: string; id: string; discount: { amount: number } };
@@ -271,13 +271,14 @@ function normalizeQuote(payload: unknown): CheckoutQuote {
     if (!isRecord(line) || typeof line.sku !== "string" || typeof line.quantity !== "number" ||
         !Number.isInteger(line.quantity) || line.quantity <= 0) return false;
     return (line.productId === undefined || typeof line.productId === "string") &&
+      (line.availability === undefined || ["AVAILABLE", "STOCK_LOW", "OUT_OF_STOCK", "UNDETERMINED"].includes(String(line.availability))) &&
       (line.unitPrice === undefined || (isRecord(line.unitPrice) && typeof line.unitPrice.amount === "number" &&
         Number.isFinite(line.unitPrice.amount) && line.unitPrice.amount >= 0 && line.unitPrice.currency === "PEN"));
   });
   const validSources = quote.sources === undefined || (isRecord(quote.sources) &&
     ["G6_REAL", "G5_FIXTURE", "MOCK"].includes(String(quote.sources.pricing)) &&
-    ["G5_FIXTURE", "MOCK"].includes(String(quote.sources.shipping)) &&
-    ["G5_FIXTURE", "MOCK"].includes(String(quote.sources.benefits)) &&
+    ["G5_FIXTURE", "MOCK", "NOT_QUOTED"].includes(String(quote.sources.shipping)) &&
+    ["G5_FIXTURE", "MOCK", "NOT_QUOTED"].includes(String(quote.sources.benefits)) &&
     ["G6_REAL", "G5_FIXTURE", "MOCK"].includes(String(quote.sources.inventoryRevalidation)));
   if (typeof quote.quoteId !== "string" || typeof quote.expiresAt !== "string" ||
       !validMoney(quote.subtotal) || !validMoney(quote.discount) || !validMoney(quote.shipping) ||
@@ -306,6 +307,7 @@ function normalizeQuote(payload: unknown): CheckoutQuote {
       quantity: line.quantity,
       ...(typeof line.productId === "string" ? { productId: line.productId } : {}),
       ...(line.unitPrice ? { unitPrice: line.unitPrice.amount } : {}),
+      ...(typeof line.availability === "string" ? { availability: line.availability } : {}),
     })),
     sources: quote.sources ? { ...quote.sources } : {
       pricing: "UNKNOWN", shipping: "UNKNOWN", benefits: "UNKNOWN", inventoryRevalidation: "UNKNOWN",
