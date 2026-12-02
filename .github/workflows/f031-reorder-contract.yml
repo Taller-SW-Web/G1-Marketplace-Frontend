@@ -59,33 +59,38 @@ jobs:
           npm ci
           npm run prisma:generate
           npm run prisma:deploy
-      - name: Start synthetic Backend API
-        working-directory: backend
+      - name: Install Frontend dependencies
+        run: npm ci
+      - name: Exercise Frontend, BFF, and Backend contract with PostgreSQL
+        working-directory: ${{ github.workspace }}
+        env:
+          F031_BACKEND_ORIGIN: http://127.0.0.1:4317
         run: |
-          npm run test:f031:contract-server > "$RUNNER_TEMP/f031-backend.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/f031-backend.pid"
-      - name: Wait for Backend API
-        run: |
+          set -euo pipefail
+          (cd backend && exec ./node_modules/.bin/ts-node scripts/f031-reorder-contract-test-server.ts) \
+            > "$RUNNER_TEMP/f031-backend.log" 2>&1 &
+          backend_pid=$!
+          cleanup() {
+            kill "$backend_pid" 2>/dev/null || true
+            wait "$backend_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          ready=false
           for attempt in $(seq 1 60); do
             status=$(curl -sS -o /dev/null -w '%{http_code}' \
               -X POST \
               -H 'Cookie: g1_session=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' \
               -H 'Idempotency-Key: invalid' \
               http://127.0.0.1:4317/api/v1/orders/PED-F031-CONTRACT-001/reorder || true)
-            if [ "$status" = '400' ]; then exit 0; fi
+            if [ "$status" = '400' ]; then
+              ready=true
+              break
+            fi
             sleep 1
           done
-          cat "$RUNNER_TEMP/f031-backend.log"
-          exit 1
-      - name: Install Frontend dependencies
-        run: npm ci
-      - name: Exercise Frontend, BFF, and Backend contract with PostgreSQL
-        env:
-          F031_BACKEND_ORIGIN: http://127.0.0.1:4317
-        run: npm run test:server -- tests/server/f031-reorder-contract.test.ts
-      - name: Stop synthetic Backend API
-        if: always()
-        run: |
-          if [ -f "$RUNNER_TEMP/f031-backend.pid" ]; then
-            kill "$(cat "$RUNNER_TEMP/f031-backend.pid")" || true
+          if [ "$ready" != true ]; then
+            cat "$RUNNER_TEMP/f031-backend.log"
+            exit 1
           fi
+          npm run test:server -- tests/server/f031-reorder-contract.test.ts

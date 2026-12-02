@@ -9,6 +9,7 @@ const sessionB = "b".repeat(43);
 const orderA = "PED-F031-CONTRACT-001";
 const orderB = "PED-F031-CONTRACT-002";
 const key = "33333333-3333-4333-8333-333333333333";
+const conformanceTest = process.env.F031_BACKEND_ORIGIN ? it : it.skip;
 
 describe("F-031 idempotency conformance: Frontend → BFF → Backend", () => {
   afterEach(() => {
@@ -16,7 +17,7 @@ describe("F-031 idempotency conformance: Frontend → BFF → Backend", () => {
     vi.unstubAllEnvs();
   });
 
-  it("forwards the same key and scopes a durable replay by customer, order, and key", async () => {
+  conformanceTest("forwards the same key and scopes a durable replay by customer, order, and key", async () => {
     const backendOrigin = process.env.F031_BACKEND_ORIGIN ?? "http://127.0.0.1:4317";
     vi.stubEnv("REORDER_UI_ENABLED", "true");
     vi.stubEnv("MARKETPLACE_API_URL", backendOrigin);
