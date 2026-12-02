@@ -134,11 +134,15 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
   const currentProgressStep = step === "address" ? 0 : step === "summary" ? 1 : step === "prepare" ? 2 : 3;
-  const pageHeading = step === "summary" ? "Revisa tu pedido"
+  const readOnlyG6Quote = quote?.sources?.pricing === "G6_REAL" && quote.sources.shipping === "NOT_QUOTED";
+  const pageHeading = step === "summary" && readOnlyG6Quote ? "Precio y disponibilidad"
+    : step === "summary" ? "Revisa tu pedido"
     : step === "prepare" ? "Pago simulado"
       : step === "order" ? "Confirma y crea tu pedido"
         : "Finaliza tu compra";
-  const pageDescription = step === "summary" ? "Verifica tus productos, dirección y plazo estimado antes de continuar con la compra simulada."
+  const pageDescription = step === "summary" && readOnlyG6Quote
+    ? "Consulta de precio y disponibilidad, sin cotización de envío ni compra."
+    : step === "summary" ? "Verifica tus productos, dirección y plazo estimado antes de continuar con la compra simulada."
     : step === "prepare" ? "Revisa tu cotización y confirma que comprendes la simulación antes de preparar tu compra."
       : step === "order" ? "Completa tus datos de contacto para registrar el pedido de prueba."
         : "Datos de prueba · no se realizan cobros reales";
@@ -470,7 +474,7 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
   }
 
   function prepare() {
-    if (!quote || quoteInvalid || expired || !consented || busy || preparationSubmitting.current) return;
+    if (!quote || quote.sources?.benefits === "NOT_QUOTED" || quoteInvalid || expired || !consented || busy || preparationSubmitting.current) return;
     preparationSubmitting.current = true;
     setBusy(true);
     setNotice("");
@@ -710,7 +714,9 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
     <main className="checkout-page container">
       <CheckoutProgress currentStep={currentProgressStep} />
       {step !== "confirmed" && <header className="checkout-heading">
-        <p className="checkout-eyebrow">{checkoutBffEnabled ? "Conectado al BFF · compra de homologación" : backendMockEnabled ? "Backend MOCK · entorno local" : "Fixtures locales"}</p>
+        <p className="checkout-eyebrow">{quote?.sources?.pricing === "G6_REAL" && quote.sources.shipping === "NOT_QUOTED"
+          ? "Precio y disponibilidad G6 (REAL) · dirección de prueba (MOCK) · solo lectura"
+          : checkoutBffEnabled ? "Conectado al BFF · compra de homologación" : backendMockEnabled ? "Backend MOCK · entorno local" : "Fixtures locales"}</p>
         <h1 ref={headingRef} tabIndex={-1}>{pageHeading}</h1>
         <p className="checkout-heading-description">{pageDescription}</p>
       </header>}
@@ -761,17 +767,19 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
         onSaveAddress={saveAddress}
         onContinue={continueToSummary}
       />}
-      {step === "summary" && quote && <CheckoutQuoteContainer quote={quote} backendMockEnabled={backendMockEnabled}
+      {step === "summary" && quote && <CheckoutQuoteContainer quote={quote} backendMockEnabled={backendMockEnabled} bff={checkoutBffEnabled}
         expired={expired} invalid={quoteInvalid} stockUnavailable={stockUnavailable}>
         <div className="checkout-summary-layout">
           <div className="checkout-summary-main">
             <CheckoutOrderSummary quote={quote} address={selectedAddress} cartItems={cartSnapshot?.items ?? []} />
             {quote.selectedBenefit && <SelectedBenefit benefit={quote.selectedBenefit} busy={busy} disabled={quoteInvalid}
               message="" onRemove={removeCoupon} />}
-            <CouponForm value={coupon} busy={busy} disabled={quoteInvalid || expired}
-              hint={backendMockEnabled ? "Ingresa tu código promocional" : "Prueba SAVE20 o DEPORTE20"}
-              suggestedCodes={!backendMockEnabled && !checkoutBffEnabled ? ["SAVE20", "DEPORTE20"] : undefined}
-              message={couponMessage} onChange={setCoupon} onSubmit={applyCoupon} />
+            {quote.sources?.benefits === "NOT_QUOTED"
+              ? <p className="checkout-muted" role="note">Promociones no consultadas en esta prueba.</p>
+              : <CouponForm value={coupon} busy={busy} disabled={quoteInvalid || expired}
+                hint={backendMockEnabled ? "Ingresa tu código promocional" : "Prueba SAVE20 o DEPORTE20"}
+                suggestedCodes={!backendMockEnabled && !checkoutBffEnabled ? ["SAVE20", "DEPORTE20"] : undefined}
+                message={couponMessage} onChange={setCoupon} onSubmit={applyCoupon} />}
             {!backendMockEnabled && fixtureScenario !== "default" &&
               <p role="status" className="checkout-scenario-note">Escenario de integración local: no se preparará ni creará ningún pedido.</p>}
           </div>
@@ -783,7 +791,9 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
               <Button variant="tertiary" onClick={returnToAddress}>Volver a dirección</Button>
             </div>
             <Button onClick={() => { setConsented(false); setStep("prepare"); }}
-              disabled={expired || quoteInvalid || busy || (!backendMockEnabled && fixtureScenario !== "default")}>Continuar al pago simulado</Button>
+              disabled={quote.sources?.benefits === "NOT_QUOTED" || expired || quoteInvalid || busy || (!backendMockEnabled && fixtureScenario !== "default")}>
+              {quote.sources?.benefits === "NOT_QUOTED" ? "Compra deshabilitada en esta prueba" : "Continuar al pago simulado"}
+            </Button>
           </div>
         </div>
       </CheckoutQuoteContainer>}
