@@ -1,0 +1,155 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { OrderDetailContainer } from "../../src/features/orders/OrderDetailContainer";
+
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
+const order = {
+  orderId: "PED-MOCK-001",
+  state: "DESPACHADO",
+  total: { amount: 355, currency: "PEN" },
+  createdAt: "2026-09-27T18:30:00.000Z",
+};
+
+describe("F-031 order detail reorder", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    push.mockReset();
+  });
+
+  it("posts to the same-origin BFF and presents only the confirmed partial result", async () => {
+    vi.stubGlobal("crypto", { randomUUID: vi.fn().mockReturnValue("33333333-3333-4333-8333-333333333333") });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(order), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: {
+        cartId: "cart-fixture", version: 4,
+        added: [{ sku: "SKU-AVAILABLE", quantity: 2 }],
+        adjustments: [{ sku: "SKU-RETIRED", reason: "NOT_AVAILABLE" }],
+      } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
+    expect(await screen.findByRole("dialog", { name: "Resultado parcial del reordenado" })).toBeDefined();
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/orders/PED-MOCK-001/reorder");
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: "POST", cache: "no-store" });
+    expect(fetchMock.mock.calls[1][1].headers).toEqual({ "Idempotency-Key": "33333333-3333-4333-8333-333333333333" });
+    fireEvent.click(screen.getByRole("button", { name: "Ver carrito" }));
+    expect(push).toHaveBeenCalledWith("/carrito");
+  });
+
+  it("lets the buyer attempt reorder from a created order detail", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...order, state: "CREADO" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: {
+        cartId: "cart-fixture", version: 4,
+        added: [], adjustments: [{ sku: "SKU-PENDING", reason: "COMMERCE_DATA_UNAVAILABLE" }],
+      } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
+    expect(await screen.findByRole("dialog", { name: "No se agregaron productos" })).toBeDefined();
+    expect(screen.getByText(/No se pudo confirmar su disponibilidad\. No se agregó\./)).toBeDefined();
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/orders/PED-MOCK-001/reorder");
+  });
+
+  it("reuses the action key after a timeout so a retry cannot double-add", async () => {
+    vi.stubGlobal("crypto", { randomUUID: vi.fn().mockReturnValue("44444444-4444-4444-8444-444444444444") });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(order), { status: 200 }))
+      .mockRejectedValueOnce(new Error("synthetic timeout"))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: {
+        cartId: "cart-fixture", version: 5, added: [{ sku: "SKU-A", quantity: 1 }], adjustments: [],
+      } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/revisa el carrito/i);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Agregar productos al carrito" }));
+    expect(await screen.findByRole("dialog", { name: "Productos agregados al carrito" })).toBeDefined();
+    const firstKey = fetchMock.mock.calls[1][1].headers["Idempotency-Key"];
+    const retryKey = fetchMock.mock.calls[2][1].headers["Idempotency-Key"];
+    expect(retryKey).toBe(firstKey);
+  });
+
+  it("does not auto-retry an upstream 503 and keeps the key for an explicit retry", async () => {
+    vi.stubGlobal("crypto", { randomUUID: vi.fn().mockReturnValue("66666666-6666-4666-8666-666666666666") });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(order), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "REORDER_UNAVAILABLE" } }), { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: {
+        cartId: "cart-fixture", version: 6, added: [{ sku: "SKU-A", quantity: 1 }], adjustments: [],
+      } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/revisa el carrito/i);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Agregar productos al carrito" }));
+    expect(await screen.findByRole("dialog", { name: "Productos agregados al carrito" })).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[2][1].headers["Idempotency-Key"])
+      .toBe(fetchMock.mock.calls[1][1].headers["Idempotency-Key"]);
+  });
+
+  it("keeps the feature hidden unless the server enables the flag", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(order), { status: 200 })));
+    render(<OrderDetailContainer orderId="PED-MOCK-001" />);
+    await screen.findByRole("heading", { name: "Detalle del pedido" });
+    expect(screen.queryByRole("button", { name: "Agregar productos al carrito" })).toBeNull();
+  });
+
+  it("prevents a double click from starting a second reorder request", async () => {
+    let resolveRequest: ((response: Response) => void) | undefined;
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(order), { status: 200 }))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveRequest = resolve; }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
+
+    const action = await screen.findByRole("button", { name: "Agregar productos al carrito" });
+    fireEvent.click(action);
+    fireEvent.click(action);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((screen.getByRole("button", { name: "Agregando productos al carrito" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => {
+      resolveRequest?.(new Response(JSON.stringify({ data: {
+        cartId: "cart-fixture", version: 4, added: [{ sku: "SKU-A", quantity: 1 }], adjustments: [],
+      } }), { status: 200 }));
+    });
+    expect(await screen.findByRole("dialog", { name: "Productos agregados al carrito" })).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows recovery for unauthorized and cart-conflict responses", async () => {
+    vi.stubGlobal("crypto", { randomUUID: vi.fn().mockReturnValue("55555555-5555-4555-8555-555555555555") });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(order), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "UNAUTHENTICATED" } }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "UNAUTHORIZED" } }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "CART_CONFLICT" } }), { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
+
+    const action = await screen.findByRole("button", { name: "Agregar productos al carrito" });
+    fireEvent.click(action);
+    expect(await screen.findByText("Inicia sesión para volver a agregar estos productos.")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Iniciar sesión" }).getAttribute("href"))
+      .toBe("/login?returnTo=%2Fmis-pedidos%2FPED-MOCK-001");
+
+    fireEvent.click(screen.getByRole("button", { name: "Agregar productos al carrito" }));
+    expect(await screen.findByText("Inicia sesión para volver a agregar estos productos.")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Iniciar sesión" })).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Agregar productos al carrito" }));
+    expect(await screen.findByText("El carrito cambió. Actualízalo e inténtalo nuevamente.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Revisar carrito" }));
+    expect(push).toHaveBeenCalledWith("/carrito");
+  });
+});
