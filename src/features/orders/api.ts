@@ -81,7 +81,12 @@ export async function readOrderTracking(orderId: string, signal: AbortSignal): P
   if (!response.ok) {
     const error = isRecord(payload) && isRecord(payload.error) ? payload.error : payload;
     const code = isRecord(error) && typeof error.code === "string" ? error.code : "TRACKING_UNAVAILABLE";
-    throw new OrdersRequestError(code, code === "ORDER_NOT_AVAILABLE" ? "No encontramos un pedido disponible para tu cuenta." : "No pudimos cargar el seguimiento. Inténtalo nuevamente.");
+    const message = code === "ORDER_NOT_AVAILABLE"
+      ? "No encontramos un pedido disponible para tu cuenta."
+      : code === "UNAUTHENTICATED"
+        ? "Tu sesión venció. Inicia sesión para volver a consultar tus pedidos."
+        : "No pudimos cargar el seguimiento. Inténtalo nuevamente.";
+    throw new OrdersRequestError(code, message);
   }
   const data = isRecord(payload) && isRecord(payload.data) ? payload.data : null;
   if (!data || typeof data.state !== "string" || !Array.isArray(data.milestones) || !data.milestones.every(isMilestone)
