@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OrderDetailContainer } from "../../src/features/orders/OrderDetailContainer";
+import { OrderList } from "../../src/features/orders/OrderList";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -15,6 +16,7 @@ const order = {
 describe("F-031 order detail reorder", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    window.sessionStorage.clear();
     push.mockReset();
   });
 
@@ -74,6 +76,31 @@ describe("F-031 order detail reorder", () => {
     const firstKey = fetchMock.mock.calls[1][1].headers["Idempotency-Key"];
     const retryKey = fetchMock.mock.calls[2][1].headers["Idempotency-Key"];
     expect(retryKey).toBe(firstKey);
+  });
+
+  it("keeps the same key when a timed-out attempt is retried from the order list view", async () => {
+    vi.stubGlobal("crypto", { randomUUID: vi.fn().mockReturnValue("77777777-7777-4777-8777-777777777777") });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(order), { status: 200 }))
+      .mockRejectedValueOnce(new Error("synthetic response lost after commit"))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: {
+        cartId: "cart-fixture", version: 7, added: [{ sku: "SKU-A", quantity: 1 }], adjustments: [],
+      } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const detail = render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/revisa el carrito/i);
+    const firstKey = fetchMock.mock.calls[1][1].headers["Idempotency-Key"];
+
+    detail.unmount();
+    render(<OrderList orders={[order]} reorderEnabled />);
+    const listActions = screen.getAllByRole("button", { name: "Agregar productos del pedido PED-MOCK-001 al carrito" });
+    fireEvent.click(listActions[0]);
+
+    expect(await screen.findByRole("dialog", { name: "Productos agregados al carrito" })).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[2][1].headers["Idempotency-Key"]).toBe(firstKey);
   });
 
   it("does not auto-retry an upstream 503 and keeps the key for an explicit retry", async () => {

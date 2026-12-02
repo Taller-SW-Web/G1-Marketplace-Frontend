@@ -11,6 +11,39 @@ const adjustmentLabels: Record<ReorderResponse["adjustments"][number]["reason"],
   COMMERCE_DATA_UNAVAILABLE: "No se pudo confirmar su disponibilidad",
 };
 
+function reorderAttemptStorageKey(orderId: string) {
+  return `marketplace:reorder-attempt:${orderId}`;
+}
+
+function getReorderAttemptKey(orderId: string) {
+  const storageKey = reorderAttemptStorageKey(orderId);
+  try {
+    const existing = window.sessionStorage.getItem(storageKey);
+    if (existing && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(existing)) {
+      return existing;
+    }
+  } catch {
+    // Continue with a fresh key if browser storage is unavailable.
+  }
+
+  const key = crypto.randomUUID();
+  try {
+    window.sessionStorage.setItem(storageKey, key);
+  } catch {
+    // The request can still proceed; storage is only used to recover its key across views.
+  }
+  return key;
+}
+
+function clearReorderAttemptKey(orderId: string, key: string) {
+  const storageKey = reorderAttemptStorageKey(orderId);
+  try {
+    if (window.sessionStorage.getItem(storageKey) === key) window.sessionStorage.removeItem(storageKey);
+  } catch {
+    // Ignore unavailable browser storage after the server confirmed the result.
+  }
+}
+
 export function ReorderAction({ busy, onReorder, compact = false, orderId }: {
   busy: boolean;
   onReorder: () => void;
@@ -42,7 +75,6 @@ export function OrderReorderControl({ orderId, compact = false }: { orderId: str
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
   const [result, setResult] = useState<ReorderResponse | null>(null);
-  const idempotency = useRef<{ orderId: string; key: string } | null>(null);
   const inFlight = useRef(false);
 
   async function handleReorder() {
@@ -51,11 +83,10 @@ export function OrderReorderControl({ orderId, compact = false }: { orderId: str
     setBusy(true);
     setError(null);
     setResult(null);
-    const key = idempotency.current?.orderId === orderId ? idempotency.current.key : crypto.randomUUID();
-    idempotency.current = { orderId, key };
+    const key = getReorderAttemptKey(orderId);
     try {
       const confirmed = await reorderOrder(orderId, key);
-      idempotency.current = null;
+      clearReorderAttemptKey(orderId, key);
       setResult(confirmed);
     } catch (reason) {
       setError(reason instanceof OrdersRequestError
