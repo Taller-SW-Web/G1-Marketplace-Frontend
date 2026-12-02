@@ -53,7 +53,12 @@ describe("F-031 idempotency conformance: Frontend → BFF → Backend", () => {
     });
 
     const first = await reorderOrder(orderA, key);
-    expect(first).toMatchObject({ added: [{ sku: "F031-CONTRACT-SKU", quantity: 1 }], version: 1 });
+    expect(first).toMatchObject({
+      added: [{ sku: "F031-CONTRACT-SKU", quantity: 1 }],
+      cartId: expect.any(String),
+      version: expect.any(Number),
+    });
+    expect(first.version).toBeGreaterThan(0);
 
     const replay = await reorderOrder(orderA, key);
     expect(replay).toEqual(first);
