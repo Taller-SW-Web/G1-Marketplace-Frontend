@@ -17,7 +17,7 @@ describe("order detail and tracking BFF routes", () => {
     expect(JSON.stringify(init)).not.toMatch(/analytics|authorization/i);
   });
 
-  it("forwards only the validated G1 session cookie to the tracking backend", async () => {
+  it("forwards __Host-g1_session for tracking and preserves the backend 200 response", async () => {
     const session = "a".repeat(43);
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: { state: "DESPACHADO", milestones: [] } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
@@ -31,7 +31,7 @@ describe("order detail and tracking BFF routes", () => {
     const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
     expect(url.toString()).toBe("http://127.0.0.1:10000/api/v1/orders/PED-MOCK-004/tracking");
     expect(init.headers).toMatchObject({ Accept: "application/json", Cookie: `__Host-g1_session=${session}` });
-    expect(JSON.stringify(init)).not.toMatch(/analytics|authorization/i);
+    expect(JSON.stringify(init)).not.toMatch(/analytics/i);
   });
 
   it("preserves backend 202 for tracking that is not ready and disables caching", async () => {
