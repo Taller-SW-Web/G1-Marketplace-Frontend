@@ -95,12 +95,16 @@ function safeHeader(value: string, label: string): string {
 }
 
 function localizedDate(value: string, includeTime: boolean): string {
-  const date = new Date(value);
+  const isCalendarDate = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const date = new Date(isCalendarDate ? `${value}T00:00:00.000Z` : value);
   if (!Number.isFinite(date.getTime())) throw new Error("Invalid shipment email date");
+  if (isCalendarDate && date.toISOString().slice(0, 10) !== value) {
+    throw new Error("Invalid shipment email date");
+  }
   return new Intl.DateTimeFormat("es-PE", {
     dateStyle: "long",
     ...(includeTime ? { timeStyle: "short" as const } : {}),
-    timeZone: "America/Lima",
+    timeZone: isCalendarDate ? "UTC" : "America/Lima",
   }).format(date);
 }
 

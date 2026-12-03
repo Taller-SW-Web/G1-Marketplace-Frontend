@@ -7,7 +7,7 @@ const baseInput: ShipmentEmailRenderInput = {
     orderId,
     stateLabel: "Despachado",
     occurredAt: "2026-11-26T15:00:00.000Z",
-    estimatedDelivery: "2026-11-29T00:00:00.000Z",
+    estimatedDelivery: "2026-11-29",
     publicMessage: "Tu pedido continúa en camino.",
   },
   trackingUrl: `http://127.0.0.1:3000/mis-pedidos/${orderId}/seguimiento`,
@@ -40,6 +40,13 @@ describe("server-only C-002 shipment email renderer", () => {
     expect(first.text).toContain("Entrega estimada:");
     expect(first.text).toContain(`Ver seguimiento: ${baseInput.trackingUrl}`);
     expect(first.text).toContain(`Ayuda: ${baseInput.supportUrl}`);
+  });
+
+  it("preserves the calendar day of a date-only estimated delivery", () => {
+    const result = renderShipmentUpdateEmail(baseInput);
+
+    expect(result.html).toContain("29 de noviembre de 2026");
+    expect(result.text).toContain("29 de noviembre de 2026");
   });
 
   it("escapes dynamic HTML and ignores extra private fields outside the typed payload", () => {
