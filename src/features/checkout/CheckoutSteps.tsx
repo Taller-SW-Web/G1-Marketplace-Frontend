@@ -240,7 +240,7 @@ export function CheckoutOrderSummary({ quote, address, cartItems }: CheckoutOrde
     NOT_QUOTED: "no cotizado",
     UNKNOWN: "no informado",
   }[source] ?? "no informado");
-  const readOnlyPriceCheck = sources.pricing === "G6_REAL" && sources.shipping === "NOT_QUOTED" && sources.benefits === "NOT_QUOTED";
+  const readOnlyPriceCheck = sources.pricing === "G6_REAL" && sources.shipping === "NOT_QUOTED";
   const inventoryLabel = (availability: NonNullable<CheckoutQuote["lines"][number]["availability"]>) => ({
     AVAILABLE: "Disponible",
     STOCK_LOW: "Stock bajo",
@@ -258,7 +258,7 @@ export function CheckoutOrderSummary({ quote, address, cartItems }: CheckoutOrde
       <summary>{readOnlyPriceCheck ? "Alcance de esta consulta" : "Cómo se calculan los importes"}</summary>
       <p role="note">
         {readOnlyPriceCheck
-          ? "Precio y disponibilidad consultados a G6 (REAL). La disponibilidad es una lectura comercial, no reserva unidades. Envío y promociones no cotizados; preparación y pedido deshabilitados."
+          ? "Precio y disponibilidad consultados a G6 (REAL). La disponibilidad es una lectura comercial, no reserva unidades. El envío no está cotizado; preparación y pedido deshabilitados."
           : `La disponibilidad se verificará al preparar la compra; fuente configurada: ${sourceLabel(sources.inventoryRevalidation)}. El envío, los beneficios y el total no se consideran REAL salvo que su fuente lo confirme.`}
       </p>
     </details>
@@ -274,9 +274,9 @@ export function CheckoutTotalsSummary({ quote }: { quote: CheckoutQuote }) {
     UNKNOWN: "no informado",
   }[source] ?? "no informado");
   const componentSources = [quote.sources?.pricing ?? "UNKNOWN", quote.sources?.shipping ?? "UNKNOWN", quote.sources?.benefits ?? "UNKNOWN"];
-  const readOnlyPriceCheck = quote.sources?.pricing === "G6_REAL" && quote.sources.shipping === "NOT_QUOTED" && quote.sources.benefits === "NOT_QUOTED";
+  const readOnlyPriceCheck = quote.sources?.pricing === "G6_REAL" && quote.sources.shipping === "NOT_QUOTED";
   const knownSources = componentSources.filter((source) => source !== "UNKNOWN");
-  const totalSourceLabel = readOnlyPriceCheck ? "solo productos; no es total de compra" : knownSources.length === 0 ? ""
+  const totalSourceLabel = readOnlyPriceCheck ? "envío no cotizado" : knownSources.length === 0 ? ""
     : new Set(knownSources).size > 1 ? "· fuentes mixtas"
       : knownSources[0] === "G6_REAL" ? "· G6 (REAL)" : `· ${sourceLabel(knownSources[0])}`;
   return <aside className="checkout-summary-rail" aria-label="Resumen del pedido">
@@ -286,9 +286,11 @@ export function CheckoutTotalsSummary({ quote }: { quote: CheckoutQuote }) {
       <div><dt>Descuento{quote.sources?.benefits && quote.sources.benefits !== "UNKNOWN" && <small>({sourceLabel(quote.sources.benefits)})</small>}</dt><dd>{quote.sources?.benefits === "NOT_QUOTED" ? "No cotizado" : `−${formatCheckoutMoney(quote.discount)}`}</dd></div>
       <div><dt>Envío{quote.sources?.shipping && quote.sources.shipping !== "UNKNOWN" && <small>({sourceLabel(quote.sources.shipping)})</small>}</dt><dd>{quote.sources?.shipping === "NOT_QUOTED" ? "No cotizado" : formatCheckoutMoney(quote.shipping)}</dd></div>
       {!readOnlyPriceCheck && <div><dt>Entrega estimada</dt><dd>{quote.estimatedDays} días<small className="checkout-eta">{estimatedArrival(quote.estimatedDays)}</small></dd></div>}
-      <div className="checkout-total"><dt>{readOnlyPriceCheck ? "Subtotal de productos" : "Total estimado"}<small>{totalSourceLabel}</small></dt><dd>{formatCheckoutMoney(quote.total)}</dd></div>
+      <div className="checkout-total"><dt>{readOnlyPriceCheck ? quote.sources?.benefits === "NOT_QUOTED" ? "Subtotal de productos" : "Importe parcial" : "Total estimado"}<small>{totalSourceLabel}</small></dt><dd>{formatCheckoutMoney(quote.total)}</dd></div>
     </dl>
-    <p className="checkout-muted">{readOnlyPriceCheck ? "Envío y promociones no cotizados; no es un total de compra." : "El total refleja la cotización vigente."}</p>
+    <p className="checkout-muted">{readOnlyPriceCheck
+      ? `Envío no cotizado${quote.sources?.benefits === "NOT_QUOTED" ? "; promociones no cotizadas" : ""}; no es un total de compra.`
+      : "El total refleja la cotización vigente."}</p>
   </aside>;
 }
 
