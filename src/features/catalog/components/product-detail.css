@@ -1,6 +1,7 @@
 @import "../commerce-badges.css";
 
 .product-showcase { padding-block: clamp(16px, 3vw, 36px) 48px; }
+.product-showcase.detail-skeleton { min-block-size: 100svh; }
 .product-showcase .breadcrumbs { flex-wrap: wrap; overflow-wrap: anywhere; margin-bottom: 16px; }
 .product-showcase .detail-layout {
   grid-template-columns: minmax(0, 1fr);
