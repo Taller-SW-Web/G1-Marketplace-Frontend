@@ -78,6 +78,61 @@ describe("F-031 order detail reorder", () => {
     expect(retryKey).toBe(firstKey);
   });
 
+  it("does not POST when the attempt key cannot be persisted, then allows an explicit retry after storage recovers", async () => {
+    const attemptKey = "88888888-8888-4888-8888-888888888888";
+    vi.stubGlobal("crypto", { randomUUID: vi.fn().mockReturnValue(attemptKey) });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(order), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: {
+        cartId: "cart-fixture", version: 8, added: [{ sku: "SKU-A", quantity: 1 }], adjustments: [],
+      } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const setItem = vi.spyOn(window.sessionStorage, "setItem")
+      .mockImplementationOnce(() => { throw new DOMException("storage disabled", "SecurityError"); });
+    render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/no se envió la solicitud.*habilita el almacenamiento de sesión/i);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem("marketplace:reorder-attempt:PED-MOCK-001")).toBeNull();
+
+    setItem.mockRestore();
+    fireEvent.click(screen.getByRole("button", { name: "Agregar productos al carrito" }));
+    expect(await screen.findByRole("dialog", { name: "Productos agregados al carrito" })).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][1].headers["Idempotency-Key"]).toBe(attemptKey);
+    expect(window.sessionStorage.getItem("marketplace:reorder-attempt:PED-MOCK-001")).toBeNull();
+  });
+
+  it("fails closed without POST when session storage contains an invalid attempt key", async () => {
+    window.sessionStorage.setItem("marketplace:reorder-attempt:PED-MOCK-001", "not-a-uuid");
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(order), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/no enviaremos otra solicitud para evitar duplicados/i);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem("marketplace:reorder-attempt:PED-MOCK-001")).toBe("not-a-uuid");
+  });
+
+  it("fails closed without writing or POST when session storage cannot be read", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(order), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const getItem = vi.spyOn(window.sessionStorage, "getItem")
+      .mockImplementationOnce(() => { throw new DOMException("storage unavailable", "SecurityError"); });
+    const setItem = vi.spyOn(window.sessionStorage, "setItem");
+    render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/no se envió la solicitud porque no pudimos leer/i);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(setItem).not.toHaveBeenCalled();
+
+    getItem.mockRestore();
+    setItem.mockRestore();
+  });
+
   it("keeps the same key when a timed-out attempt is retried from the order list view", async () => {
     vi.stubGlobal("crypto", { randomUUID: vi.fn().mockReturnValue("77777777-7777-4777-8777-777777777777") });
     const fetchMock = vi.fn()

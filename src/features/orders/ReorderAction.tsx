@@ -15,22 +15,42 @@ function reorderAttemptStorageKey(orderId: string) {
   return `marketplace:reorder-attempt:${orderId}`;
 }
 
+const reorderAttemptKeyPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function getReorderAttemptKey(orderId: string) {
   const storageKey = reorderAttemptStorageKey(orderId);
+  let storage: Storage;
+  let existing: string | null;
   try {
-    const existing = window.sessionStorage.getItem(storageKey);
-    if (existing && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(existing)) {
-      return existing;
-    }
+    storage = window.sessionStorage;
+    existing = storage.getItem(storageKey);
   } catch {
-    // Continue with a fresh key if browser storage is unavailable.
+    throw new OrdersRequestError(
+      "REORDER_ATTEMPT_STORAGE_UNAVAILABLE",
+      "No se envió la solicitud porque no pudimos leer el almacenamiento de sesión. Restáuralo y vuelve a intentarlo.",
+    );
   }
 
-  const key = crypto.randomUUID();
+  if (existing !== null) {
+    if (reorderAttemptKeyPattern.test(existing)) return existing;
+    throw new OrdersRequestError(
+      "REORDER_ATTEMPT_KEY_INVALID",
+      "La clave guardada del intento no es válida. No enviaremos otra solicitud para evitar duplicados; limpia el almacenamiento de sesión antes de volver a intentarlo.",
+    );
+  }
+
+  let key: string;
   try {
-    window.sessionStorage.setItem(storageKey, key);
+    key = crypto.randomUUID();
+    if (!reorderAttemptKeyPattern.test(key)) throw new Error("Invalid UUID v4");
+    storage.setItem(storageKey, key);
+    const saved = storage.getItem(storageKey);
+    if (saved !== key || !reorderAttemptKeyPattern.test(saved)) throw new Error("Reorder attempt key was not persisted");
   } catch {
-    // The request can still proceed; storage is only used to recover its key across views.
+    throw new OrdersRequestError(
+      "REORDER_ATTEMPT_STORAGE_UNAVAILABLE",
+      "No se envió la solicitud porque no pudimos guardar y verificar la clave del intento. Habilita el almacenamiento de sesión y vuelve a intentarlo.",
+    );
   }
   return key;
 }
@@ -83,8 +103,8 @@ export function OrderReorderControl({ orderId, compact = false }: { orderId: str
     setBusy(true);
     setError(null);
     setResult(null);
-    const key = getReorderAttemptKey(orderId);
     try {
+      const key = getReorderAttemptKey(orderId);
       const confirmed = await reorderOrder(orderId, key);
       clearReorderAttemptKey(orderId, key);
       setResult(confirmed);

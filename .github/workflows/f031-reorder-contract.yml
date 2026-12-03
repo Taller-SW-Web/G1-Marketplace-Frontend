@@ -44,7 +44,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Taller-SW-Web/G1-Marketplace-Backend
-          ref: codex/f031-be153-reorder
+          ref: develop
           path: backend
       - uses: actions/setup-node@v4
         with:
