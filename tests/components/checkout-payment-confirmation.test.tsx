@@ -156,7 +156,7 @@ describe("Checkout payment and confirmation acceptance", () => {
     fireEvent.click(screen.getByRole("button", { name: "Crear pedido" }));
 
     const title = await screen.findByRole("heading", { name: "¡Pedido confirmado!" });
-    expect(document.activeElement).toBe(title);
+    await waitFor(() => expect(document.activeElement).toBe(title));
     expect(screen.getByRole("note").textContent).toContain("Vista previa:");
     expect(screen.queryByText("ana@example.test")).toBeNull();
   });
