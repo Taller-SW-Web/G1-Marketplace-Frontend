@@ -58,6 +58,26 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     expect(String(fetchMock.mock.calls[0][0])).toBe("/api/orders/me?page=0&pageSize=10");
   });
 
+  it("transición de carga: anuncia el skeleton hasta recibir la lista", async () => {
+    let resolveResponse: (response: Response) => void = () => undefined;
+    const pendingResponse = new Promise<Response>((resolve) => {
+      resolveResponse = resolve;
+    });
+    const fetchMock = vi.fn().mockReturnValue(pendingResponse);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<OrdersHistory initialPage={0} />);
+
+    expect(screen.getByRole("status", { name: "Cargando tus pedidos" })).toBeDefined();
+    resolveResponse(new Response(JSON.stringify(twoOrders), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "x-orders-source": "MOCK" },
+    }));
+
+    expect(await screen.findAllByText("PED-MOCK-001")).toHaveLength(2);
+    expect(screen.queryByRole("status", { name: "Cargando tus pedidos" })).toBe(null);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("no envía identidad del cliente desde el navegador", async () => {
     const fetchMock = mockFetch(twoOrders, { source: "MOCK" });
     render(<OrdersHistory initialPage={0} />);
@@ -116,6 +136,47 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     expect(push).toHaveBeenLastCalledWith("/mis-pedidos?page=0");
   });
 
+  it("la meta y la paginación conservan estado y fechas al avanzar de página", async () => {
+    const pagedOrders = {
+      ...twoOrders,
+      page: { number: 1, size: 2, totalElements: 5, totalPages: 3 },
+    };
+    mockFetch(pagedOrders, { source: "MOCK" });
+    render(<OrdersHistory
+      initialPage={1}
+      initialFilters={{ state: "PAGADO", from: "2026-09-01", to: "2026-09-30" }}
+    />);
+
+    expect(await screen.findAllByText("PED-MOCK-001")).toHaveLength(2);
+    expect(screen.getByText("Mostrando 3–4 de 5 pedidos")).toBeDefined();
+    expect(screen.getByText("Página 2 de 3")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+    expect(push).toHaveBeenLastCalledWith(
+      "/mis-pedidos?page=2&state=PAGADO&from=2026-09-01&to=2026-09-30",
+    );
+  });
+
+  it("401 durante una nueva página oculta la lista anterior y ofrece login", async () => {
+    const fetchMock = mockFetch(twoOrders, { source: "MOCK" });
+    const unauthorized = new Response(JSON.stringify({ code: "UNAUTHENTICATED" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
+    const { rerender } = render(<OrdersHistory initialPage={0} />);
+    expect(await screen.findAllByText("PED-MOCK-001")).toHaveLength(2);
+
+    fetchMock.mockResolvedValueOnce(unauthorized);
+    rerender(<OrdersHistory initialPage={1} />);
+    expect(screen.getByRole("status", { name: "Cargando tus pedidos" })).toBeDefined();
+    expect(screen.queryByText("PED-MOCK-001")).toBe(null);
+
+    expect(await screen.findByText("Inicia sesión para ver tus pedidos")).toBeDefined();
+    expect(screen.queryByText("PED-MOCK-001")).toBe(null);
+    expect(screen.queryByText("Datos sintéticos de prueba (MOCK)")).toBe(null);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("página fuera de rango redirige a la última página disponible", async () => {
     mockFetch(
       { data: [], page: { number: 9, size: 10, totalElements: 12, totalPages: 2 } },
@@ -140,7 +201,7 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
   });
 
   it("F-029 blocks an inverted or over-one-year range before navigation", async () => {
-    mockFetch(twoOrders, { source: "MOCK" });
+    const fetchMock = mockFetch(twoOrders, { source: "MOCK" });
     render(<OrdersHistory initialPage={0} />);
     await screen.findAllByText("PED-MOCK-001");
 
@@ -149,12 +210,14 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
 
     expect(push).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText("La fecha inicial no puede ser posterior a la fecha final.")).toBeDefined();
 
     fireEvent.change(screen.getByLabelText(/Desde/), { target: { value: "2025-10-01" } });
     fireEvent.change(screen.getByLabelText(/Hasta/), { target: { value: "2026-10-02" } });
     fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
     expect(push).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getAllByText("El rango no puede superar un año.")).toHaveLength(2);
   });
 
