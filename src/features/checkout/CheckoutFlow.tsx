@@ -474,7 +474,7 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
   }
 
   function prepare() {
-    if (!quote || quote.sources?.benefits === "NOT_QUOTED" || quoteInvalid || expired || !consented || busy || preparationSubmitting.current) return;
+    if (!quote || readOnlyG6Quote || quote.sources?.benefits === "NOT_QUOTED" || quoteInvalid || expired || !consented || busy || preparationSubmitting.current) return;
     preparationSubmitting.current = true;
     setBusy(true);
     setNotice("");
@@ -791,8 +791,8 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
               <Button variant="tertiary" onClick={returnToAddress}>Volver a dirección</Button>
             </div>
             <Button onClick={() => { setConsented(false); setStep("prepare"); }}
-              disabled={quote.sources?.benefits === "NOT_QUOTED" || expired || quoteInvalid || busy || (!backendMockEnabled && fixtureScenario !== "default")}>
-              {quote.sources?.benefits === "NOT_QUOTED" ? "Compra deshabilitada en esta prueba" : "Continuar al pago simulado"}
+              disabled={readOnlyG6Quote || quote.sources?.benefits === "NOT_QUOTED" || expired || quoteInvalid || busy || (!backendMockEnabled && fixtureScenario !== "default")}>
+              {readOnlyG6Quote ? "Consulta solo lectura; compra deshabilitada" : quote.sources?.benefits === "NOT_QUOTED" ? "Compra deshabilitada en esta prueba" : "Continuar al pago simulado"}
             </Button>
           </div>
         </div>
