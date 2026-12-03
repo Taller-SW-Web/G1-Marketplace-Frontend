@@ -237,17 +237,29 @@ export function CheckoutOrderSummary({ quote, address, cartItems }: CheckoutOrde
     G6_REAL: "G6 (REAL)",
     G5_FIXTURE: "fixture G5",
     MOCK: "MOCK",
+    NOT_QUOTED: "no cotizado",
     UNKNOWN: "no informado",
   }[source] ?? "no informado");
+  const readOnlyPriceCheck = sources.pricing === "G6_REAL" && sources.shipping === "NOT_QUOTED" && sources.benefits === "NOT_QUOTED";
+  const inventoryLabel = (availability: NonNullable<CheckoutQuote["lines"][number]["availability"]>) => ({
+    AVAILABLE: "Disponible",
+    STOCK_LOW: "Stock bajo",
+    OUT_OF_STOCK: "Agotado",
+    UNDETERMINED: "Indeterminada",
+  })[availability];
   return <>
-    <p className="checkout-summary-address"><span className="checkout-summary-address__label">Entrega en</span>{address?.label ? `${address.label}: ` : ""}{address?.street}, {address?.district}</p>
+    <p className="checkout-summary-address"><span className="checkout-summary-address__label">{readOnlyPriceCheck ? "Dirección de prueba (MOCK)" : "Entrega en"}</span>{address?.label ? `${address.label}: ` : ""}{address?.street}, {address?.district}</p>
     <h3>Productos ({quote.lines.length})</h3>
     <CheckoutItems items={quote.lines} cartItems={cartItems} showUnitPrice />
+    {readOnlyPriceCheck && quote.lines.some((line) => line.availability) && <p className="checkout-muted">
+      Disponibilidad G6 (REAL): {quote.lines.filter((line) => line.availability).map((line) => `${line.sku}: ${inventoryLabel(line.availability!)}`).join(", ")}
+    </p>}
     <details className="checkout-price-details">
-      <summary>Cómo se calculan los importes</summary>
+      <summary>{readOnlyPriceCheck ? "Alcance de esta consulta" : "Cómo se calculan los importes"}</summary>
       <p role="note">
-        La disponibilidad se verificará al preparar la compra; fuente configurada: {sourceLabel(sources.inventoryRevalidation)}.
-        El envío, los beneficios y el total no se consideran REAL salvo que su fuente lo confirme.
+        {readOnlyPriceCheck
+          ? "Precio y disponibilidad consultados a G6 (REAL). La disponibilidad es una lectura comercial, no reserva unidades. Envío y promociones no cotizados; preparación y pedido deshabilitados."
+          : `La disponibilidad se verificará al preparar la compra; fuente configurada: ${sourceLabel(sources.inventoryRevalidation)}. El envío, los beneficios y el total no se consideran REAL salvo que su fuente lo confirme.`}
       </p>
     </details>
   </>;
@@ -258,36 +270,42 @@ export function CheckoutTotalsSummary({ quote }: { quote: CheckoutQuote }) {
     G6_REAL: "G6 (REAL)",
     G5_FIXTURE: "fixture G5",
     MOCK: "MOCK",
+    NOT_QUOTED: "no cotizado",
     UNKNOWN: "no informado",
   }[source] ?? "no informado");
   const componentSources = [quote.sources?.pricing ?? "UNKNOWN", quote.sources?.shipping ?? "UNKNOWN", quote.sources?.benefits ?? "UNKNOWN"];
+  const readOnlyPriceCheck = quote.sources?.pricing === "G6_REAL" && quote.sources.shipping === "NOT_QUOTED" && quote.sources.benefits === "NOT_QUOTED";
   const knownSources = componentSources.filter((source) => source !== "UNKNOWN");
-  const totalSourceLabel = knownSources.length === 0 ? ""
+  const totalSourceLabel = readOnlyPriceCheck ? "solo productos; no es total de compra" : knownSources.length === 0 ? ""
     : new Set(knownSources).size > 1 ? "· fuentes mixtas"
       : knownSources[0] === "G6_REAL" ? "· G6 (REAL)" : `· ${sourceLabel(knownSources[0])}`;
   return <aside className="checkout-summary-rail" aria-label="Resumen del pedido">
     <h3>Tu resumen</h3>
     <dl className="checkout-totals">
       <div><dt>Subtotal{quote.sources?.pricing && quote.sources.pricing !== "UNKNOWN" && <small>({sourceLabel(quote.sources.pricing)})</small>}</dt><dd>{formatCheckoutMoney(quote.subtotal)}</dd></div>
-      <div><dt>Descuento{quote.sources?.benefits && quote.sources.benefits !== "UNKNOWN" && <small>({sourceLabel(quote.sources.benefits)})</small>}</dt><dd>−{formatCheckoutMoney(quote.discount)}</dd></div>
-      <div><dt>Envío{quote.sources?.shipping && quote.sources.shipping !== "UNKNOWN" && <small>({sourceLabel(quote.sources.shipping)})</small>}</dt><dd>{formatCheckoutMoney(quote.shipping)}</dd></div>
-      <div><dt>Entrega estimada</dt><dd>{quote.estimatedDays} días<small className="checkout-eta">{estimatedArrival(quote.estimatedDays)}</small></dd></div>
-      <div className="checkout-total"><dt>Total estimado<small>{totalSourceLabel}</small></dt><dd>{formatCheckoutMoney(quote.total)}</dd></div>
+      <div><dt>Descuento{quote.sources?.benefits && quote.sources.benefits !== "UNKNOWN" && <small>({sourceLabel(quote.sources.benefits)})</small>}</dt><dd>{quote.sources?.benefits === "NOT_QUOTED" ? "No cotizado" : `−${formatCheckoutMoney(quote.discount)}`}</dd></div>
+      <div><dt>Envío{quote.sources?.shipping && quote.sources.shipping !== "UNKNOWN" && <small>({sourceLabel(quote.sources.shipping)})</small>}</dt><dd>{quote.sources?.shipping === "NOT_QUOTED" ? "No cotizado" : formatCheckoutMoney(quote.shipping)}</dd></div>
+      {!readOnlyPriceCheck && <div><dt>Entrega estimada</dt><dd>{quote.estimatedDays} días<small className="checkout-eta">{estimatedArrival(quote.estimatedDays)}</small></dd></div>}
+      <div className="checkout-total"><dt>{readOnlyPriceCheck ? "Subtotal de productos" : "Total estimado"}<small>{totalSourceLabel}</small></dt><dd>{formatCheckoutMoney(quote.total)}</dd></div>
     </dl>
-    <p className="checkout-muted">El total refleja la cotización vigente.</p>
+    <p className="checkout-muted">{readOnlyPriceCheck ? "Envío y promociones no cotizados; no es un total de compra." : "El total refleja la cotización vigente."}</p>
   </aside>;
 }
 
 type CheckoutQuoteContainerProps = {
   quote: CheckoutQuote;
   backendMockEnabled: boolean;
+  bff: boolean;
   expired: boolean;
   invalid: boolean;
   stockUnavailable: boolean;
   children: ReactNode;
 };
 
-export function CheckoutQuoteContainer({ quote, backendMockEnabled, expired, invalid, stockUnavailable, children }: CheckoutQuoteContainerProps) {
+export function CheckoutQuoteContainer({ quote, backendMockEnabled, bff, expired, invalid, stockUnavailable, children }: CheckoutQuoteContainerProps) {
+  const g6ReadOnly = quote.sources?.pricing === "G6_REAL" && quote.sources.shipping === "NOT_QUOTED";
+  const quoteSourceLabel = g6ReadOnly ? "Lectura comercial G6 (REAL), solo precio y disponibilidad"
+    : bff ? "Cotización de homologación" : `Cotización ${backendMockEnabled ? "Backend MOCK" : "de demostración"}`;
   return <section className="checkout-card" aria-labelledby="summary-title">
     <h2 id="summary-title">Resumen de envío</h2>
     {children}
@@ -295,7 +313,7 @@ export function CheckoutQuoteContainer({ quote, backendMockEnabled, expired, inv
       "La disponibilidad cambió. Revisa tu carrito o actualiza el resumen antes de continuar." :
       invalid ? "La cotización fue invalidada. Actualiza el resumen para continuar." :
         "La cotización venció. Actualiza el resumen para continuar."}</p>}
-    <p className="checkout-muted">Cotización {backendMockEnabled ? "de prueba" : "local"} · vence {new Date(quote.expiresAt).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}</p>
+    <p className="checkout-muted">{quoteSourceLabel} · vence {new Date(quote.expiresAt).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}</p>
   </section>;
 }
 
