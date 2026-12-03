@@ -4,6 +4,7 @@
   --home-orange: #f76707;
   --home-volt: #c3e504;
   --home-signal: #4361ee;
+  min-block-size: 100svh;
   overflow-x: clip;
 }
 

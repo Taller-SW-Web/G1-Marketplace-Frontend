@@ -232,6 +232,7 @@
   box-shadow: 0 8px 18px rgb(27 24 18 / .18);
 }
 .catalog-listing .catalog-hero-count strong { font-size: 1.125rem; line-height: 1; }
+.catalog-listing .catalog-hero-count[aria-hidden="true"] { visibility: hidden; }
 .catalog-listing .catalog-hero-categories { gap: 10px; }
 .catalog-listing .catalog-hero-categories a {
   min-height: 46px;
@@ -304,7 +305,7 @@
   font-size: clamp(1.75rem, 3.4vw, 2.75rem);
   line-height: 1.05;
 }
-.catalog-listing .catalog-category-strip { position: relative; min-width: 0; }
+.catalog-listing .catalog-category-strip { position: relative; min-width: 0; min-height: 62px; }
 .catalog-listing .catalog-category-strip .catalog-hero-categories {
   flex-wrap: nowrap;
   overflow-x: auto;
