@@ -21,5 +21,9 @@ export default async function MyOrdersPage({
     ...(params.to ? { to: params.to } : {}),
   };
 
-  return <OrdersHistoryContainer initialPage={initialPage} initialFilters={initialFilters} />;
+  return <OrdersHistoryContainer
+    initialPage={initialPage}
+    initialFilters={initialFilters}
+    reorderEnabled={process.env.REORDER_UI_ENABLED === "true"}
+  />;
 }

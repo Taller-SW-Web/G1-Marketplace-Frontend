@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { OrderSummary } from "./types";
+import { OrderReorderControl } from "./ReorderAction";
 
 const statusLabels: Record<string, string> = {
   PAGADO: "Pagado", CREADO: "Creado", EN_PREPARACION: "En preparación", DESPACHADO: "Despachado",
@@ -41,29 +42,35 @@ function StatusBadge({ state }: { state: string }) {
   </span>;
 }
 
-function OrderCard({ order }: { order: OrderSummary }) {
+function OrderCard({ order, reorderEnabled }: { order: OrderSummary; reorderEnabled: boolean }) {
   return <article className="order-card">
     <div className="order-card__top"><h2 className="order-card__id">{order.orderId}</h2><StatusBadge state={order.state} /></div>
     <div className="order-card__summary"><span>Fecha: {formatDate(order.createdAt)}</span><strong>{formatMoney(order)}</strong></div>
-    <div className="order-card__actions"><Link className="button button--secondary button--sm" href={`/mis-pedidos/${encodeURIComponent(order.orderId)}`}>Ver detalle</Link></div>
+    <div className="order-card__actions">
+      <Link className="button button--secondary button--sm" href={`/mis-pedidos/${encodeURIComponent(order.orderId)}`}>Ver detalle</Link>
+      {reorderEnabled && <OrderReorderControl orderId={order.orderId} compact />}
+    </div>
   </article>;
 }
 
-function DesktopOrdersTable({ orders }: { orders: OrderSummary[] }) {
+function DesktopOrdersTable({ orders, reorderEnabled }: { orders: OrderSummary[]; reorderEnabled: boolean }) {
   return <div className="orders-table-wrap"><table className="orders-table">
     <caption className="sr-only">Historial de pedidos</caption>
-    <thead><tr><th scope="col">Código</th><th scope="col">Fecha</th><th scope="col">Total</th><th scope="col">Estado</th><th scope="col">Detalle</th></tr></thead>
+    <thead><tr><th scope="col">Código</th><th scope="col">Fecha</th><th scope="col">Total</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
     <tbody>{orders.map((order) => <tr key={order.orderId}>
       <th scope="row">{order.orderId}</th><td>{formatDate(order.createdAt)}</td><td>{formatMoney(order)}</td><td><StatusBadge state={order.state} /></td>
-      <td><Link href={`/mis-pedidos/${encodeURIComponent(order.orderId)}`} aria-label={`Ver detalle del pedido ${order.orderId}`}>Ver detalle</Link></td>
+      <td><div className="orders-table-actions">
+        <Link href={`/mis-pedidos/${encodeURIComponent(order.orderId)}`} aria-label={`Ver detalle del pedido ${order.orderId}`}>Ver detalle</Link>
+        {reorderEnabled && <OrderReorderControl orderId={order.orderId} compact />}
+      </div></td>
     </tr>)}</tbody>
   </table></div>;
 }
 
 /** Responsive presentation of the current page of the customer's orders. */
-export function OrderList({ orders }: { orders: OrderSummary[] }) {
+export function OrderList({ orders, reorderEnabled = false }: { orders: OrderSummary[]; reorderEnabled?: boolean }) {
   return <>
-    <DesktopOrdersTable orders={orders} />
-    <div className="orders-cards" aria-label="Tus pedidos">{orders.map((order) => <OrderCard order={order} key={order.orderId} />)}</div>
+    <DesktopOrdersTable orders={orders} reorderEnabled={reorderEnabled} />
+    <div className="orders-cards" aria-label="Tus pedidos">{orders.map((order) => <OrderCard order={order} reorderEnabled={reorderEnabled} key={order.orderId} />)}</div>
   </>;
 }
