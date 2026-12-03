@@ -17,6 +17,23 @@ describe("order detail and tracking BFF routes", () => {
     expect(JSON.stringify(init)).not.toMatch(/analytics|authorization/i);
   });
 
+  it("forwards __Host-g1_session for tracking and preserves the backend 200 response", async () => {
+    const session = "a".repeat(43);
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: { state: "DESPACHADO", milestones: [] } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const request = new NextRequest("http://localhost/api/orders/PED-MOCK-004/tracking", {
+      headers: { Cookie: `__Host-g1_session=${session}; analytics=private` },
+    });
+
+    const response = await getTracking(request, { params: Promise.resolve({ orderId: "PED-MOCK-004" }) });
+
+    expect(response.status).toBe(200);
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.toString()).toBe("http://127.0.0.1:10000/api/v1/orders/PED-MOCK-004/tracking");
+    expect(init.headers).toMatchObject({ Accept: "application/json", Cookie: `__Host-g1_session=${session}` });
+    expect(JSON.stringify(init)).not.toMatch(/analytics/i);
+  });
+
   it("preserves backend 202 for tracking that is not ready and disables caching", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: "TRACKING_NOT_READY" } }), { status: 202 })));
     const response = await getTracking(new NextRequest("http://localhost/api/orders/PED-MOCK-002/tracking"), { params: Promise.resolve({ orderId: "PED-MOCK-002" }) });
