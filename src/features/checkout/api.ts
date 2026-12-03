@@ -374,7 +374,11 @@ export const checkoutApi = {
     return parseOperation(await request("preparations", "POST", { quoteId, cartVersion, simulationConfirmed: true }, idempotencyKey));
   },
   async createOrder(operationId: string, contact: Contact, idempotencyKey: string) {
-    return parseOperation(await request("orders", "POST", { checkoutOperationId: operationId, contact }, idempotencyKey));
+    return parseOperation(await request("orders", "POST", {
+      checkoutOperationId: operationId,
+      contact,
+      paymentMethod: "TARJETA_CREDITO",
+    }, idempotencyKey));
   },
   async getOperation(operationId: string) {
     return parseOperation(await request(`operations/${encodeURIComponent(operationId)}`, "GET"), operationId);
