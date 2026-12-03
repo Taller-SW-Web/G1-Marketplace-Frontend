@@ -35,7 +35,7 @@ function getReorderAttemptKey(orderId: string) {
     if (reorderAttemptKeyPattern.test(existing)) return existing;
     throw new OrdersRequestError(
       "REORDER_ATTEMPT_KEY_INVALID",
-      "La clave guardada del intento no es válida. No enviaremos otra solicitud para evitar duplicados; limpia el almacenamiento de sesión antes de volver a intentarlo.",
+      "La clave guardada del intento no es válida. No enviaremos otra solicitud para evitar duplicados. Revisa el carrito para comprobar si los productos ya se agregaron antes de volver a intentarlo.",
     );
   }
 
