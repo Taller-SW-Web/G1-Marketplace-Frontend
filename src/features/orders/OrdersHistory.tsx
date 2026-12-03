@@ -33,11 +33,12 @@ function OrderLoading() {
   );
 }
 
-function OrdersResults({ data, source, filters, onClearFilters }: {
+function OrdersResults({ data, source, filters, onClearFilters, reorderEnabled }: {
   data: OrdersHistoryResponse;
   source: OrdersSource;
   filters: OrderFilters;
   onClearFilters: () => void;
+  reorderEnabled: boolean;
 }) {
   const { page } = data;
   const from = page.totalElements === 0 ? 0 : page.number * page.size + 1;
@@ -66,7 +67,7 @@ function OrdersResults({ data, source, filters, onClearFilters }: {
         />
       ) : (
         <>
-          <OrderList orders={data.data} />
+          <OrderList orders={data.data} reorderEnabled={reorderEnabled} />
           <p className="orders-count" aria-live="polite">
             Mostrando {from}–{to} de {page.totalElements} {page.totalElements === 1 ? "pedido" : "pedidos"}
           </p>
@@ -103,7 +104,11 @@ function Pagination({ page, totalPages, filters }: { page: number; totalPages: n
   );
 }
 
-export function OrdersHistoryContainer({ initialPage, initialFilters = {} }: { initialPage: number; initialFilters?: OrderFilters }) {
+export function OrdersHistoryContainer({ initialPage, initialFilters = {}, reorderEnabled = false }: {
+  initialPage: number;
+  initialFilters?: OrderFilters;
+  reorderEnabled?: boolean;
+}) {
   const router = useRouter();
   const stateFilter = initialFilters.state ?? "";
   const fromFilter = initialFilters.from ?? "";
@@ -224,7 +229,7 @@ export function OrdersHistoryContainer({ initialPage, initialFilters = {} }: { i
           }
         />
       )}
-      {state.status === "ready" && <OrdersResults data={state.data} source={state.source} onClearFilters={clearFilters} filters={{
+      {state.status === "ready" && <OrdersResults data={state.data} source={state.source} onClearFilters={clearFilters} reorderEnabled={reorderEnabled} filters={{
         ...(stateFilter ? { state: stateFilter as NonNullable<OrderFilters["state"]> } : {}),
         ...(fromFilter ? { from: fromFilter } : {}),
         ...(toFilter ? { to: toFilter } : {}),

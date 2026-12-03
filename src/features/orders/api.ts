@@ -71,6 +71,68 @@ export async function readOrderDetail(orderId: string, signal: AbortSignal): Pro
   return { orderId, state, total, createdAt };
 }
 
+export type ReorderAdjustmentReason =
+  | "NOT_AVAILABLE"
+  | "OUT_OF_STOCK"
+  | "STOCK_LIMIT"
+  | "COMMERCE_DATA_UNAVAILABLE";
+
+export type ReorderResponse = {
+  cartId: string;
+  version: number;
+  added: Array<{ sku: string; quantity: number }>;
+  adjustments: Array<{ sku: string; reason: ReorderAdjustmentReason }>;
+};
+
+const reorderAdjustmentReasons: readonly ReorderAdjustmentReason[] = [
+  "NOT_AVAILABLE", "OUT_OF_STOCK", "STOCK_LIMIT", "COMMERCE_DATA_UNAVAILABLE",
+];
+
+function isReorderResponse(value: unknown): value is ReorderResponse {
+  return isRecord(value) && typeof value.cartId === "string" && value.cartId.length > 0
+    && Number.isSafeInteger(value.version) && Number(value.version) >= 0
+    && Array.isArray(value.added) && value.added.every((line) => isRecord(line)
+      && typeof line.sku === "string" && Number.isSafeInteger(line.quantity) && Number(line.quantity) > 0)
+    && Array.isArray(value.adjustments) && value.adjustments.every((line) => isRecord(line)
+      && typeof line.sku === "string" && reorderAdjustmentReasons.includes(line.reason as ReorderAdjustmentReason))
+    && (value.added.length > 0 || value.adjustments.length > 0);
+}
+
+export async function reorderOrder(orderId: string, idempotencyKey: string): Promise<ReorderResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/reorder`, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Idempotency-Key": idempotencyKey },
+    });
+  } catch {
+    throw new OrdersRequestError(
+      "REORDER_UNAVAILABLE",
+      "No pudimos confirmar el resultado. Revisa el carrito antes de volver a intentarlo.",
+    );
+  }
+  const payload: unknown = await response.json();
+  if (!response.ok) {
+    const error = isRecord(payload) && isRecord(payload.error) ? payload.error : payload;
+    const code = isRecord(error) && typeof error.code === "string" ? error.code : "REORDER_UNAVAILABLE";
+    const message = code === "UNAUTHENTICATED" || code === "UNAUTHORIZED"
+      ? "Inicia sesión para volver a agregar estos productos."
+      : code === "ORDER_NOT_AVAILABLE" ? "No encontramos un pedido disponible para tu cuenta."
+      : code === "CART_CONFLICT" ? "El carrito cambió. Actualízalo e inténtalo nuevamente."
+      : code === "REORDER_UNAVAILABLE" || code === "ORDERS_INTEGRATION_UNAVAILABLE"
+        || code === "COMMERCE_DATA_UNAVAILABLE"
+        ? "No pudimos confirmar el resultado. Revisa el carrito antes de volver a intentarlo."
+        : "No pudimos volver a agregar los productos. Inténtalo nuevamente.";
+    throw new OrdersRequestError(code, message);
+  }
+  const data = isRecord(payload) ? payload.data : null;
+  if (!isReorderResponse(data)) {
+    throw new OrdersRequestError("INVALID_RESPONSE", "Recibimos un resultado de recompra que no pudimos interpretar.");
+  }
+  return data;
+}
+
 export async function readOrderTracking(orderId: string, signal: AbortSignal): Promise<OrderTracking | null> {
   const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/tracking`, { signal, cache: "no-store" });
   if (response.status === 202) return null;
@@ -81,7 +143,12 @@ export async function readOrderTracking(orderId: string, signal: AbortSignal): P
   if (!response.ok) {
     const error = isRecord(payload) && isRecord(payload.error) ? payload.error : payload;
     const code = isRecord(error) && typeof error.code === "string" ? error.code : "TRACKING_UNAVAILABLE";
-    throw new OrdersRequestError(code, code === "ORDER_NOT_AVAILABLE" ? "No encontramos un pedido disponible para tu cuenta." : "No pudimos cargar el seguimiento. Inténtalo nuevamente.");
+    const message = code === "ORDER_NOT_AVAILABLE"
+      ? "No encontramos un pedido disponible para tu cuenta."
+      : code === "UNAUTHENTICATED"
+        ? "Tu sesión venció. Inicia sesión para volver a consultar tus pedidos."
+        : "No pudimos cargar el seguimiento. Inténtalo nuevamente.";
+    throw new OrdersRequestError(code, message);
   }
   const data = isRecord(payload) && isRecord(payload.data) ? payload.data : null;
   if (!data || typeof data.state !== "string" || !Array.isArray(data.milestones) || !data.milestones.every(isMilestone)
