@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { OrderDetailContainer } from "../../src/features/orders/OrderDetailContainer";
+import { OrderProgress } from "../../src/features/orders/OrderProgress";
 import { ShipmentTimeline } from "../../src/features/orders/ShipmentTimeline";
 import { ShipmentTrackingContainer } from "../../src/features/orders/ShipmentTrackingContainer";
 
@@ -20,6 +21,69 @@ describe("order detail and shipment presentation", () => {
     expect(screen.getByText("PAGADO")).toBeDefined();
     expect(screen.getByText(/139[.,]90/)).toBeDefined();
     expect(screen.getByText(/26 de noviembre de 2026/i)).toBeDefined();
+  });
+
+  it("F-030 keeps the detail snapshot through loading, error and retry without refreshing catalog", async () => {
+    let resolveFirst!: (response: Response) => void;
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveFirst = resolve; }))
+      .mockResolvedValueOnce(Response.json({
+        orderId, state: "DESPACHADO", total: { amount: 139.90, currency: "PEN" }, createdAt: "2026-11-26T15:00:00Z",
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<OrderDetailContainer orderId={orderId} />);
+
+    expect(screen.getByRole("status").textContent).toBe("Cargando detalle del pedido…");
+    expect(screen.queryByRole("link", { name: "Ver seguimiento" })).toBeNull();
+    await act(async () => {
+      resolveFirst(Response.json({ error: { code: "ORDER_UNAVAILABLE" } }, { status: 503 }));
+    });
+    expect(await screen.findByRole("heading", { name: "No pudimos cargar el pedido" })).toBeDefined();
+    expect(screen.queryByText(orderId)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByRole("heading", { name: "Resumen" })).toBeDefined();
+    expect(screen.getByText(orderId)).toBeDefined();
+    expect(screen.getByText(/139[.,]90/)).toBeDefined();
+    expect(screen.getByText(/26 de noviembre de 2026/i)).toBeDefined();
+    expect(screen.getByText("DESPACHADO")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Ver seguimiento" }).getAttribute("href"))
+      .toBe(`/mis-pedidos/${orderId}/seguimiento`);
+
+    const steps = within(screen.getByRole("list", { name: "Avance del pedido" })).getAllByRole("listitem");
+    expect(steps.map((step) => step.className)).toEqual(["is-done", "is-done", "is-current", ""]);
+    expect(within(steps[2]).getByText("Despachado")).toBeDefined();
+    expect(steps[2].getAttribute("aria-current")).toBe("step");
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      `/api/orders/${orderId}`,
+      `/api/orders/${orderId}`,
+    ]);
+  });
+
+  it.each([
+    ["CREADO", 0],
+    ["PAGADO", 0],
+    ["PREPARANDO", 1],
+    ["EN_PREPARACION", 1],
+    ["EN_TRANSITO", 2],
+    ["DESPACHADO", 2],
+    ["ENTREGADO", 3],
+  ] as const)("F-030 maps detail state %s to the matching progress step", (state, currentStep) => {
+    render(<OrderProgress state={state} />);
+    const steps = screen.getAllByRole("listitem");
+    expect(steps).toHaveLength(4);
+    expect(steps[currentStep].getAttribute("aria-current")).toBe("step");
+    if (state === "ENTREGADO") {
+      expect(steps.map((step) => step.className)).toEqual(["is-done", "is-done", "is-done", "is-done"]);
+    } else {
+      expect(steps[currentStep].className).toBe("is-current");
+    }
+  });
+
+  it("F-030 presents an annulled state without an active shipment progress", () => {
+    render(<OrderProgress state="ANULADO" />);
+    expect(screen.getByRole("note").textContent).toContain("Este pedido fue anulado");
+    expect(screen.queryByRole("list", { name: "Avance del pedido" })).toBeNull();
   });
 
   it.each([403, 404])("shows no order data or tracking link when detail returns %s", async (status) => {

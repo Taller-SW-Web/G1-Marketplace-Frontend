@@ -17,6 +17,20 @@ describe("order detail and tracking BFF routes", () => {
     expect(JSON.stringify(init)).not.toMatch(/analytics|authorization/i);
   });
 
+  it.each([403, 404])("F-030 preserves a detail owner denial without caching (%s)", async (status) => {
+    const denial = { error: { code: "ORDER_NOT_AVAILABLE" } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(denial, { status })));
+    const request = new NextRequest("http://localhost/api/orders/PED-MOCK-004", {
+      headers: { Cookie: `g1_session=${"a".repeat(43)}` },
+    });
+
+    const response = await getDetail(request, { params: Promise.resolve({ orderId: "PED-MOCK-004" }) });
+
+    expect(response.status).toBe(status);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toEqual(denial);
+  });
+
   it("forwards __Host-g1_session for tracking and preserves the backend 200 response", async () => {
     const session = "a".repeat(43);
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: { state: "DESPACHADO", milestones: [] } }), { status: 200 }));
