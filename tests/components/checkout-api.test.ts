@@ -92,6 +92,22 @@ describe("checkout Backend MOCK adapter", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ addressId: "address-1", cartVersion: 3 });
   });
 
+  it("accepts G6_REAL as the benefits source in an integrated checkout quote", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
+      quoteId: "quote-g6", expiresAt: "2026-10-15T10:05:00.000Z",
+      subtotal: { amount: 79.9, currency: "PEN" }, discount: { amount: 5, currency: "PEN" },
+      shipping: { amount: 15, currency: "PEN", estimatedDays: 2 }, total: { amount: 89.9, currency: "PEN" },
+      addressId: "address-1", cartVersion: 3,
+      sources: { pricing: "G6_REAL", shipping: "MOCK", benefits: "G6_REAL", inventoryRevalidation: "G6_REAL" },
+      lines: [{ sku: "SKU-1", quantity: 1, productId: "PROD-1", unitPrice: { amount: 79.9, currency: "PEN" }, availability: "AVAILABLE" }],
+    } }), { status: 200 })));
+
+    await expect(checkoutApi.createQuote("address-1", 3)).resolves.toMatchObject({
+      subtotal: 79.9, discount: 5, shipping: 15, total: 89.9,
+      sources: { pricing: "G6_REAL", shipping: "MOCK", benefits: "G6_REAL", inventoryRevalidation: "G6_REAL" },
+    });
+  });
+
   it("rejects a null quote line as an invalid backend response", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
       quoteId: "quote-null-line", expiresAt: "2026-10-15T10:05:00.000Z",
