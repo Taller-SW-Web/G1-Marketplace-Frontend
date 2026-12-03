@@ -249,7 +249,7 @@ type BackendQuote = {
   sources?: {
     pricing: "G6_REAL" | "G5_FIXTURE" | "MOCK";
     shipping: "G5_FIXTURE" | "MOCK" | "NOT_QUOTED";
-    benefits: "G5_FIXTURE" | "MOCK" | "NOT_QUOTED";
+    benefits: "G6_REAL" | "G5_FIXTURE" | "MOCK" | "NOT_QUOTED";
     inventoryRevalidation: "G6_REAL" | "G5_FIXTURE" | "MOCK";
   };
   selectedBenefit?: { type: string; id: string; discount: { amount: number } };
@@ -278,7 +278,7 @@ function normalizeQuote(payload: unknown): CheckoutQuote {
   const validSources = quote.sources === undefined || (isRecord(quote.sources) &&
     ["G6_REAL", "G5_FIXTURE", "MOCK"].includes(String(quote.sources.pricing)) &&
     ["G5_FIXTURE", "MOCK", "NOT_QUOTED"].includes(String(quote.sources.shipping)) &&
-    ["G5_FIXTURE", "MOCK", "NOT_QUOTED"].includes(String(quote.sources.benefits)) &&
+    ["G6_REAL", "G5_FIXTURE", "MOCK", "NOT_QUOTED"].includes(String(quote.sources.benefits)) &&
     ["G6_REAL", "G5_FIXTURE", "MOCK"].includes(String(quote.sources.inventoryRevalidation)));
   if (typeof quote.quoteId !== "string" || typeof quote.expiresAt !== "string" ||
       !validMoney(quote.subtotal) || !validMoney(quote.discount) || !validMoney(quote.shipping) ||
