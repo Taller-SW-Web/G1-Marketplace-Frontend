@@ -134,7 +134,9 @@ async function forward(request: NextRequest, context: RouteContext) {
       responseHeaders.set("X-Cart-Version", xCartVersion);
     }
 
-    return new Response(responseBody, {
+    // 204/205 no admiten cuerpo: un cuerpo vacío haría lanzar a Response y se vería como un 503 falso.
+    const noBody = upstream.status === 204 || upstream.status === 205;
+    return new Response(noBody ? null : responseBody, {
       status: upstream.status,
       headers: responseHeaders,
     });

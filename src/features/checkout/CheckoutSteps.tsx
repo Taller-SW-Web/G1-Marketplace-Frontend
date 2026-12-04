@@ -234,6 +234,7 @@ export function CheckoutOrderSummary({ quote, address, cartItems }: CheckoutOrde
     inventoryRevalidation: "UNKNOWN" as const,
   };
   const sourceLabel = (source: string) => ({
+    G2_REAL: "G2 (REAL)",
     G6_REAL: "G6 (REAL)",
     G5_FIXTURE: "fixture G5",
     MOCK: "MOCK",
@@ -267,6 +268,7 @@ export function CheckoutOrderSummary({ quote, address, cartItems }: CheckoutOrde
 
 export function CheckoutTotalsSummary({ quote }: { quote: CheckoutQuote }) {
   const sourceLabel = (source: string) => ({
+    G2_REAL: "G2 (REAL)",
     G6_REAL: "G6 (REAL)",
     G5_FIXTURE: "fixture G5",
     MOCK: "MOCK",
@@ -307,7 +309,8 @@ type CheckoutQuoteContainerProps = {
 export function CheckoutQuoteContainer({ quote, backendMockEnabled, bff, expired, invalid, stockUnavailable, children }: CheckoutQuoteContainerProps) {
   const g6ReadOnly = quote.sources?.pricing === "G6_REAL" && quote.sources.shipping === "NOT_QUOTED";
   const quoteSourceLabel = g6ReadOnly ? "Lectura comercial G6 (REAL), solo precio y disponibilidad"
-    : bff ? "Cotización de homologación" : `Cotización ${backendMockEnabled ? "Backend MOCK" : "de demostración"}`;
+    : quote.sources?.shipping === "G2_REAL" ? "Cotización de envío G2 (REAL)"
+      : bff ? "Cotización de homologación" : `Cotización ${backendMockEnabled ? "Backend MOCK" : "de demostración"}`;
   return <section className="checkout-card" aria-labelledby="summary-title">
     <h2 id="summary-title">Resumen de envío</h2>
     {children}

@@ -151,9 +151,13 @@ describe('TASK-F016-FE-001 / CMP-F016-002: AddedToCartFeedback (Overlay O-005)',
       />
     );
 
+    // Solo el aviso con dos salidas: volver al catálogo (izquierda) o ir al carrito (derecha).
     expect(screen.getByText('Producto agregado al carrito')).toBeDefined();
-    expect(screen.getByText('Camiseta Deportiva Inka Pro')).toBeDefined();
-    expect(screen.getByText(/Agregaste 1 unidad a tu carrito/i)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Ir al carrito' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Volver al catálogo' }).getAttribute('href')).toBe('/catalogo');
+    expect(screen.queryByRole('button', { name: 'Seguir comprando' })).toBe(null);
+    expect(screen.queryByText('Camiseta Deportiva Inka Pro')).toBe(null);
+    expect(screen.queryByText(/Agregaste 1 unidad/i)).toBe(null);
   });
 
   it('renderiza confirmación de cantidad incrementada (200 ITEM_INCREMENTED)', () => {
@@ -179,7 +183,7 @@ describe('TASK-F016-FE-001 / CMP-F016-002: AddedToCartFeedback (Overlay O-005)',
     );
 
     expect(screen.getByText('Producto agregado al carrito')).toBeDefined();
-    expect(screen.getByText(/Cantidad total confirmada en tu carrito: 2/i)).toBeDefined();
+    expect(screen.queryByText(/Cantidad total confirmada/i)).toBe(null);
   });
 
   it('RC-F-016-03: renderiza aviso de cantidad ajustada por límite de stock (409 STOCK_LIMIT_REACHED)', () => {
@@ -257,10 +261,10 @@ describe('TASK-F016-FE-001 / CMP-F016-002: AddedToCartFeedback (Overlay O-005)',
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ver carrito' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ir al carrito' }));
     expect(onViewCart).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Seguir comprando' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar notificación' }));
     expect(onContinue).toHaveBeenCalledTimes(1);
   });
 });

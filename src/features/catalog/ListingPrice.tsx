@@ -18,17 +18,28 @@ export function ListingPrice({ priceRef, state }: { priceRef: Ref<HTMLDivElement
       )}
       {state.kind === "ready" && (
         <>
-          <p className="listing-price-current">
-            {formatMoney(state.price.saleAmount ?? state.price.regularAmount, state.price.currency)}
-          </p>
+          <div className="listing-price-comparison">
+            <p className="listing-price-current">
+              {formatMoney(state.price.saleAmount ?? state.price.regularAmount, state.price.currency)}
+            </p>
+            {state.price.saleAmount !== null && (
+              <p className="listing-price-before">
+                <span>Antes</span>{" "}
+                <s>{formatMoney(state.price.regularAmount, state.price.currency)}</s>
+              </p>
+            )}
+          </div>
           {state.price.saleAmount !== null && (
             <div className="listing-price-offer">
-              <s>{formatMoney(state.price.regularAmount, state.price.currency)}</s>
               {state.price.discountPercent !== null && (
                 <span className="commerce-badge commerce-badge--offer">−{state.price.discountPercent} %</span>
               )}
+              <span className="listing-promotion-label">✦ Oferta vigente</span>
             </div>
           )}
+          <div className="listing-card-benefits">
+            <span>Compra online</span>
+          </div>
         </>
       )}
     </div>
