@@ -25,11 +25,13 @@ function runNext() {
 
 async function readPrice(slug: string, productId: string) {
   const { data } = await fetchProductVariants(slug, AbortSignal.timeout(8_000));
-  if (data.productId !== productId) return null;
-  const variant = data.hasVariants ? data.variants[0] : undefined;
-  if (data.hasVariants && !variant) return null;
-  const { data: result } = await fetchProductPrice(slug, variant?.sku, AbortSignal.timeout(8_000));
-  if (result.productId !== productId || (variant && result.sku !== variant.sku)) return null;
+  // Listing pricing is variant-based. Simple products do not issue a second
+  // unscoped price request from this lazy listing path.
+  if (data.productId !== productId || !data.hasVariants) return null;
+  const variant = data.variants[0];
+  if (!variant) return null;
+  const { data: result } = await fetchProductPrice(slug, variant.sku, AbortSignal.timeout(8_000));
+  if (result.productId !== productId || result.sku !== variant.sku) return null;
   return {
     price: result.price,
     ...(data.hasVariants && data.variants.length === 1 && variant ? { onlySku: variant.sku } : {}),

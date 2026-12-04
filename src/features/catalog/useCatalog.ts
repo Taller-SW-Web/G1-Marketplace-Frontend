@@ -45,7 +45,7 @@ export function useCatalog<T>(
         });
       });
     return () => controller.abort();
-  }, [path, key, validate, initial, result.key, result.state.status]);
+  }, [path, key, validate, initial, attempt]);
   return {
     state:
       path !== null && result.key === key
