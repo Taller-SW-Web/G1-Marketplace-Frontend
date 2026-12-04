@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { GET, POST, PATCH } from "../../src/app/api/cart/[...path]/route";
+import { GET, POST, PATCH, DELETE } from "../../src/app/api/cart/[...path]/route";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
@@ -51,6 +51,20 @@ describe("cart proxy with the shared Backend", () => {
     expect(upstream).toHaveBeenCalledTimes(1);
     expect(String(upstream.mock.calls[0][0])).toBe("https://marketplace.example/api/v1/carts/current/items");
     expect(upstream.mock.calls[0][1].body).toBe(body);
+  });
+
+  it("returns 204 without a body when the Backend removes an item, instead of a false 503 (F-018)", async () => {
+    vi.stubEnv("MARKETPLACE_API_URL", "https://marketplace.example");
+    const upstream = vi.fn().mockResolvedValue(new Response(null, { status: 204, headers: { "X-Cart-Version": "5" } }));
+    vi.stubGlobal("fetch", upstream);
+    const response = await DELETE(new NextRequest("https://web.example/api/cart/current/items/SKU-1", {
+      method: "DELETE", headers: { "If-Match": "4" },
+    }), { params: Promise.resolve({ path: ["current", "items", "SKU-1"] }) });
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    expect(response.headers.get("X-Cart-Version")).toBe("5");
+    expect(String(upstream.mock.calls[0][0])).toBe("https://marketplace.example/api/v1/carts/current/items/SKU-1");
+    expect(upstream.mock.calls[0][1].headers.get("If-Match")).toBe("4");
   });
 
   it("rejects arbitrary proxy paths before contacting any service", async () => {
