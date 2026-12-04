@@ -38,6 +38,29 @@ async function forward(request: NextRequest, context: RouteContext) {
       Accept: "application/json",
     });
 
+    if (request.method !== "GET") {
+      const expectedOrigin = process.env.G1_WEB_ORIGIN ??
+        (process.env.NODE_ENV !== "production" ? "http://127.0.0.1:3000" : "");
+      let validOrigin = false;
+      try {
+        const parsed = new URL(expectedOrigin);
+        validOrigin = parsed.origin === expectedOrigin &&
+          (parsed.protocol === "https:" || (process.env.NODE_ENV !== "production" &&
+            parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname)));
+      } catch {
+        validOrigin = false;
+      }
+      if (!validOrigin) {
+        return Response.json({ error: { code: "AUTH_UNAVAILABLE" } }, { status: 503 });
+      }
+      if (request.headers.get("origin") !== expectedOrigin || request.headers.get("sec-fetch-site") === "cross-site") {
+        return Response.json({ error: { code: "FORBIDDEN" } }, { status: 403 });
+      }
+      headers.set("Origin", expectedOrigin);
+      const fetchSite = request.headers.get("sec-fetch-site");
+      if (fetchSite) headers.set("Sec-Fetch-Site", fetchSite);
+    }
+
     // Preserve explicit authentication; anonymous requests use the BFF cart session.
     const authorization = request.headers.get("authorization");
     if (authorization) headers.set("Authorization", authorization);
