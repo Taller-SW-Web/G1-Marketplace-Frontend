@@ -42,10 +42,11 @@ function photoAt(fraction: number, count: number) {
   return Math.max(0, Math.min(count - 1, Math.floor(fraction * count)));
 }
 
-export function ListingCardPhotos({ product, href, children }: {
+export function ListingCardPhotos({ product, href, children, priority }: {
   product: ProductCardDTO;
   href: string;
   children: ReactNode;
+  priority?: boolean;
 }) {
   const [details, setDetails] = useState<Photo[]>();
   const [loading, setLoading] = useState(false);
@@ -119,7 +120,8 @@ export function ListingCardPhotos({ product, href, children }: {
           <img
             src={photo?.url ?? PLACEHOLDER}
             alt={photo?.alt ?? `Imagen no disponible para ${product.name}`}
-            loading="lazy"
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : undefined}
             width="280"
             height="187"
             onError={() => { if (photo) setFailed(previous => new Set(previous).add(photo.url)); }}

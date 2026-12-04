@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { marketplaceApiUrl } from "@/shared/server/marketplace-url";
+import { marketplaceApiEndpoint } from "@/shared/server/marketplace-url";
 import { ProductDetailContainer } from "@/features/catalog/components/ProductDetailContainer";
+import { isValidMedia } from "@/features/catalog/services/product-detail.service";
+import type { ProductDetailResponseDTO, ProductDetailStatus } from "@/features/catalog/types/product-detail.types";
 
 /** Patrón canónico del contrato F-011 (espejo del BFF y del proxy). */
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -13,22 +15,15 @@ interface Props {
 }
 
 /**
- * Verificación server-only del estado real contra el BFF (modo MOCK o real).
+ * Lectura server-only del detalle desde el BFF, reutilizada por la vista.
  * - slug fuera de contrato o producto inexistente → HTTP 404 (not-found).
  * - 503/504/502 o BFF inaccesible → renderiza el contenedor, que muestra el
  *   estado de error acordado con reintento.
  */
-async function resolveBffStatus(slug: string): Promise<number | null> {
-  let base: URL;
-  try {
-    base = marketplaceApiUrl();
-  } catch {
-    return null;
-  }
-
+async function loadInitialStatus(slug: string): Promise<{ status: number | null; initial?: ProductDetailStatus }> {
   try {
     const response = await fetch(
-      new URL(`/api/v1/catalog/products/${encodeURIComponent(slug)}`, base),
+      marketplaceApiEndpoint(`/catalog/products/${encodeURIComponent(slug)}`),
       {
         cache: "no-store",
         redirect: "error",
@@ -36,12 +31,25 @@ async function resolveBffStatus(slug: string): Promise<number | null> {
         signal: AbortSignal.timeout(8000),
       },
     );
-    const status = response.status;
-    await response.body?.cancel().catch(() => undefined);
-    return status;
+    if (response.status === 404) return { status: 404 };
+    if (!response.ok) {
+      const code = response.status === 504 ? "PRODUCT_CATALOG_TIMEOUT"
+        : response.status === 502 ? "PRODUCT_CATALOG_INVALID_RESPONSE"
+          : "PRODUCT_CATALOG_UNAVAILABLE";
+      return { status: response.status, initial: { kind: "error", code } };
+    }
+    const json = await response.json() as ProductDetailResponseDTO;
+    const media = json.data?.media?.filter(isValidMedia) ?? [];
+    if (!json.data?.productId || !json.data?.name || !media.length) {
+      return { status: response.status, initial: { kind: "error", code: "PRODUCT_CATALOG_INVALID_RESPONSE" } };
+    }
+    return {
+      status: response.status,
+      initial: { kind: "ready", data: { ...json.data, media }, source: json.meta?.source },
+    };
   } catch {
-    // BFF inaccesible: el contenedor gestiona el estado de error.
-    return null;
+    // BFF inaccesible: el contenedor conserva la consulta cliente como fallback.
+    return { status: null };
   }
 }
 
@@ -54,7 +62,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
     notFound();
   }
 
-  const status = await resolveBffStatus(slug);
+  const { status, initial } = await loadInitialStatus(slug);
   if (status === 404) notFound();
 
   return (
@@ -62,6 +70,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
       slug={slug}
       returnTo={typeof returnTo === "string" ? returnTo : undefined}
       showAddToCart={true}
+      initialStatus={initial}
     />
   );
 }
