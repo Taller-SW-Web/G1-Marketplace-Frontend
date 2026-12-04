@@ -39,18 +39,28 @@ describe("cart proxy with the shared Backend", () => {
     expect(upstream.mock.calls[0][1].headers.get("Authorization")).toBe("Bearer caller-provided-test-value");
   });
 
-  it("preserves POST payloads and maps the items alias to the shared cart endpoint", async () => {
+  it("forwards the browser origin and payload for signed-in cart additions", async () => {
     vi.stubEnv("MARKETPLACE_API_URL", "https://marketplace.example");
     const upstream = vi.fn().mockResolvedValue(Response.json({ data: { items: [] } }, { status: 201 }));
     vi.stubGlobal("fetch", upstream);
     const body = JSON.stringify({ sku: "fixture-sku", quantity: 1 });
     const response = await POST(new NextRequest("https://web.example/api/cart/items", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: "g1_session=fixture-session",
+        Origin: "https://web.example",
+        "Sec-Fetch-Site": "same-origin",
+      },
+      body,
     }), { params: Promise.resolve({ path: ["items"] }) });
     expect(response.status).toBe(201);
     expect(upstream).toHaveBeenCalledTimes(1);
     expect(String(upstream.mock.calls[0][0])).toBe("https://marketplace.example/api/v1/carts/current/items");
     expect(upstream.mock.calls[0][1].body).toBe(body);
+    expect(upstream.mock.calls[0][1].headers.get("Cookie")).toBe("g1_session=fixture-session");
+    expect(upstream.mock.calls[0][1].headers.get("Origin")).toBe("https://web.example");
+    expect(upstream.mock.calls[0][1].headers.get("Sec-Fetch-Site")).toBe("same-origin");
   });
 
   it("returns 204 without a body when the Backend removes an item, instead of a false 503 (F-018)", async () => {

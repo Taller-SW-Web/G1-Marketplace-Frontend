@@ -45,6 +45,14 @@ async function forward(request: NextRequest, context: RouteContext) {
     const cookie = request.headers.get("cookie");
     if (cookie) headers.set("Cookie", cookie);
 
+    // The Backend validates the browser origin for signed-in cart changes.
+    if (request.method !== "GET") {
+      for (const name of ["origin", "sec-fetch-site"]) {
+        const value = request.headers.get(name);
+        if (value) headers.set(name, value);
+      }
+    }
+
     const ifMatch = request.headers.get("if-match");
     if (ifMatch) headers.set("If-Match", ifMatch);
 
