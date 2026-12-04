@@ -641,6 +641,12 @@
   border: 1px solid #fecaca;
   color: #991b1b;
 }
+.cart-page-shell .cart-inline-alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
 .cart-page-shell .cart-inline-alert p,
 .cart-page-shell .cart-inline-status p,
 .cart-page-shell .undo-removal-message {

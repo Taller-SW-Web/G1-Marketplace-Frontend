@@ -14,6 +14,7 @@ export interface CartUnitPrice {
 
 export interface CartItemDTO {
   sku: string;
+  productId?: string;
   name?: string;
   quantity: number;
   unitPrice?: CartUnitPrice;

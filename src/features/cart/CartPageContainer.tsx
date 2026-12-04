@@ -22,7 +22,7 @@ export interface CartPageContainerProps {
   onMoveToWishlist?: (sku: string) => Promise<void> | void;
   onRequireAuth?: (returnPath: string) => void;
   onDismissError?: () => void;
-  undoItem?: { sku: string; label: string } | null;
+  undoItem?: { sku: string; label: string; quantity?: number; partialRestore?: boolean } | null;
   undoBusy?: boolean;
   onUndoRemove?: () => void;
   onDismissUndo?: () => void;
@@ -90,17 +90,30 @@ export function CartPageContainer({
       {errorMessage && (
         <div className="cart-inline-alert" role="alert">
           <p>{errorMessage}</p>
-          {onDismissError && (
-            <Button
-              type="button"
-              variant="tertiary"
-              size="sm"
-              onClick={onDismissError}
-              aria-label="Cerrar mensaje de error"
-            >
-              Cerrar
-            </Button>
-          )}
+          <div className="cart-inline-alert-actions">
+            {undoItem?.partialRestore && onUndoRemove && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={undoBusy}
+                onClick={onUndoRemove}
+              >
+                {undoBusy ? 'Restaurando…' : `Reintentar cantidad (${undoItem.quantity ?? ''})`}
+              </Button>
+            )}
+            {onDismissError && (
+              <Button
+                type="button"
+                variant="tertiary"
+                size="sm"
+                onClick={onDismissError}
+                aria-label="Cerrar mensaje de error"
+              >
+                Cerrar
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {statusMessage && (
@@ -108,7 +121,7 @@ export function CartPageContainer({
           <p>{statusMessage}</p>
         </div>
       )}
-      {undoItem && onUndoRemove && onDismissUndo && (
+      {undoItem && !undoItem.partialRestore && onUndoRemove && onDismissUndo && (
         <UndoRemovalFeedback
           key={undoItem.sku}
           label={undoItem.label}

@@ -7,8 +7,10 @@ import { CART_CHANGED_EVENT, notifyCartChanged } from './cart-events';
 
 export interface RemovedCartItemUndo {
   sku: string;
+  productId?: string;
   label: string;
   quantity: number;
+  partialRestore?: boolean;
 }
 
 function mergeCartWithPresentation(incomingCart: CartSnapshot, previousCart: CartSnapshot | null): CartSnapshot {
@@ -18,6 +20,7 @@ function mergeCartWithPresentation(incomingCart: CartSnapshot, previousCart: Car
       const existing = previousCart?.items.find((it) => it.sku === newItem.sku);
       return {
         ...newItem,
+        productId: newItem.productId ?? existing?.productId,
         name: newItem.name ?? existing?.name,
         imageUrl: newItem.imageUrl ?? existing?.imageUrl,
         variantName: newItem.variantName ?? existing?.variantName,
@@ -175,8 +178,10 @@ export function useCurrentCart(useMock: boolean = true) {
         if (removedLine) {
           setLastRemoved({
             sku: removedLine.sku,
+            ...(removedLine.productId ? { productId: removedLine.productId } : {}),
             label: removedLine.name || removedLine.sku,
             quantity: removedLine.quantity,
+            partialRestore: false,
           });
         }
         notifyCartChanged();
@@ -194,20 +199,48 @@ export function useCurrentCart(useMock: boolean = true) {
     const itemToRestore = lastRemoved;
     setUndoBusy(true);
     try {
-      const added = await addCartItemApi({ sku: itemToRestore.sku, quantity: 1 }, useMock);
-      if (!added.success) {
-        setErrorMessage(added.message || 'No pudimos restaurar el producto eliminado.');
-        setLastRemoved(null);
-        return;
-      }
-      if (itemToRestore.quantity > 1) {
-        await updateCartItemQuantityApi(
-          itemToRestore.sku,
-          itemToRestore.quantity,
-          added.cart?.version,
+      let versionForPatch = cart?.version;
+
+      if (!itemToRestore.partialRestore) {
+        const added = await addCartItemApi(
+          {
+            sku: itemToRestore.sku,
+            ...(itemToRestore.productId ? { productId: itemToRestore.productId } : {}),
+            quantity: 1,
+          },
           useMock
         );
+        if (!added.success) {
+          setErrorMessage(added.message || 'No pudimos restaurar el producto eliminado.');
+          return;
+        }
+        versionForPatch = added.cart?.version;
       }
+
+      if (itemToRestore.quantity > 1) {
+        const patched = await updateCartItemQuantityApi(
+          itemToRestore.sku,
+          itemToRestore.quantity,
+          versionForPatch,
+          useMock
+        );
+        if (!patched.success) {
+          try {
+            const partialFresh = await getCartApi(useMock);
+            setCart((prev) => mergeCartWithPresentation(partialFresh, prev));
+            setStatus(partialFresh.items.length === 0 ? 'empty' : 'ready');
+          } catch {
+            // conservar estado actual si GET falla
+          }
+          setLastRemoved({ ...itemToRestore, partialRestore: true });
+          setErrorMessage(
+            `Se restauró 1 unidad de ${itemToRestore.label}, pero no pudimos restablecer la cantidad original (${itemToRestore.quantity}). ${patched.message || 'Puedes volver a intentarlo.'}`
+          );
+          notifyCartChanged();
+          return;
+        }
+      }
+
       const fresh = await getCartApi(useMock);
       setCart((prev) => mergeCartWithPresentation(fresh, prev));
       setStatus(fresh.items.length === 0 ? 'empty' : 'ready');
@@ -216,11 +249,10 @@ export function useCurrentCart(useMock: boolean = true) {
       notifyCartChanged();
     } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : 'No pudimos restaurar el producto.');
-      setLastRemoved(null);
     } finally {
       setUndoBusy(false);
     }
-  }, [lastRemoved, undoBusy, useMock]);
+  }, [cart, lastRemoved, undoBusy, useMock]);
 
   return {
     cart,

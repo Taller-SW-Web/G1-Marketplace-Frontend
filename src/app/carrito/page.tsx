@@ -101,7 +101,16 @@ export default function CarritoPage() {
         onMoveToWishlist={handleMoveToWishlist}
         onRequireAuth={handleRequireAuth}
         onDismissError={handleDismissError}
-        undoItem={lastRemoved ? { sku: lastRemoved.sku, label: lastRemoved.label } : null}
+        undoItem={
+          lastRemoved
+            ? {
+                sku: lastRemoved.sku,
+                label: lastRemoved.label,
+                quantity: lastRemoved.quantity,
+                partialRestore: lastRemoved.partialRestore,
+              }
+            : null
+        }
         undoBusy={undoBusy}
         onUndoRemove={handleUndoRemove}
         onDismissUndo={dismissUndo}

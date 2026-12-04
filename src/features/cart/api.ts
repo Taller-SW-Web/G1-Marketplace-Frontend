@@ -195,6 +195,7 @@ export async function getCartApi(useMock: boolean = true): Promise<CartSnapshot>
     version: data?.version ?? 0,
     items: (data?.items ?? []).map((it: CartItemDTO) => ({
       sku: it.sku,
+      ...(it.productId ? { productId: it.productId } : {}),
       ...readCartPresentation(it),
       quantity: it.quantity,
       unitPrice: it.unitPrice
