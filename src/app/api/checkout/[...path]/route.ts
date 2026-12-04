@@ -65,6 +65,14 @@ async function forwardToBff(request: NextRequest, endpoint: string) {
     const raw = await request.text();
     if (raw.length > 16_384) return checkoutError("PAYLOAD_TOO_LARGE", 413);
     try { body = JSON.parse(raw); } catch { return checkoutError("INVALID_REQUEST", 400); }
+
+    // La homologación de Ventas requiere un método acordado que el formulario de QA no solicita.
+    if (endpoint === "orders" && process.env.VERCEL_ENV === "preview") {
+      const paymentMethod = process.env.CHECKOUT_QA_PAYMENT_METHOD?.trim();
+      if (paymentMethod && typeof body === "object" && body !== null && !Array.isArray(body) && !("paymentMethod" in body)) {
+        body = { ...body, paymentMethod };
+      }
+    }
   }
 
   try {

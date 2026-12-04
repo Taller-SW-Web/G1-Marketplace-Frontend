@@ -16,6 +16,8 @@ function request(path: string, init: { method?: string; headers?: Record<string,
 
 describe("checkout route in bff mode", () => {
   beforeEach(() => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("CHECKOUT_QA_PAYMENT_METHOD", "");
     vi.stubEnv("CHECKOUT_MODE", "bff");
     vi.stubEnv("NEXT_PUBLIC_CHECKOUT_MODE", "bff");
     vi.stubEnv("G1_AUTH_ENABLED", "true");
@@ -56,6 +58,27 @@ describe("checkout route in bff mode", () => {
       "Content-Type": "application/json",
     });
     expect(init.body).toBe(JSON.stringify(JSON.parse(body)));
+  });
+
+  it.each([
+    { environment: "preview", endpoint: "orders", sent: undefined, forwarded: "SIMULADO" },
+    { environment: "preview", endpoint: "orders", sent: "EXPLICIT", forwarded: "EXPLICIT" },
+    { environment: "production", endpoint: "orders", sent: undefined, forwarded: undefined },
+    { environment: "preview", endpoint: "preparations", sent: undefined, forwarded: undefined },
+  ])("scopes the QA payment method to orders in $environment ($endpoint, explicit: $sent)", async ({ environment, endpoint, sent, forwarded }) => {
+    vi.stubEnv("VERCEL_ENV", environment);
+    vi.stubEnv("CHECKOUT_QA_PAYMENT_METHOD", "SIMULADO");
+    const upstream = vi.fn().mockResolvedValue(Response.json({ data: {} }));
+    vi.stubGlobal("fetch", upstream);
+    const response = await POST(request(endpoint, {
+      method: "POST",
+      headers: { Cookie: SESSION, "Content-Type": "application/json", Origin: ORIGIN, "Idempotency-Key": "key-0001-abcdef" },
+      body: JSON.stringify({ testPayload: true, paymentMethod: sent }),
+    }), ctx(endpoint));
+    expect(response.status).toBe(200);
+    const [, init] = upstream.mock.calls[0] as [URL, RequestInit];
+    expect(init.body).toBe(JSON.stringify({ testPayload: true, paymentMethod: forwarded }));
+    expect(init.headers).toMatchObject({ "Idempotency-Key": "key-0001-abcdef" });
   });
 
   it("preserves a 429 with Retry-After and a 409 pending order without retrying", async () => {
