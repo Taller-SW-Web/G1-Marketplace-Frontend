@@ -96,10 +96,7 @@ function MarketplaceHeader({ reduced }: { reduced: boolean }) {
             <img src="/figma/favorite-menu-22.svg" alt="" width="22" height="22" />
           </button>
           <Link href="/" className="brand marketplace-brand" aria-label="Inka Athletics, inicio">
-            <picture>
-              <source srcSet="/figma/logo-header.webp" type="image/webp" />
-              <img src="/figma/logo.png" alt="" width="150" height="61" fetchPriority="high" />
-            </picture>
+            <img src="/figma/logo-optimized.webp" alt="" width="150" height="61" />
           </Link>
           {!reduced && <div id="marketplace-search" ref={searchRegion} className="marketplace-search" data-open={searchOpen}
             onKeyDown={event => { if (event.key === "Escape" && searchOpen) closeSearch(); }}>

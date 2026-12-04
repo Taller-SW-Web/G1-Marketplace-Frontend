@@ -1,5 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
+const webOrigin = "http://127.0.0.1:3101";
+
 process.env.CHECKOUT_MODE = process.env.CHECKOUT_MODE || "backend-mock";
 process.env.NEXT_PUBLIC_CHECKOUT_MODE = process.env.NEXT_PUBLIC_CHECKOUT_MODE || "backend-mock";
 process.env.MOCK_SALES_OUTCOME = process.env.MOCK_SALES_OUTCOME || "PAID";
@@ -12,7 +14,7 @@ export default defineConfig({
   timeout: 30000,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:3101",
+    baseURL: webOrigin,
     browserName: "chromium",
     channel: "msedge",
   },
@@ -23,6 +25,7 @@ export default defineConfig({
       NEXT_TELEMETRY_DISABLED: "1",
       CHECKOUT_MODE: "backend-mock",
       NEXT_PUBLIC_CHECKOUT_MODE: "backend-mock",
+      G1_WEB_ORIGIN: webOrigin,
       MOCK_SALES_OUTCOME: "PAID",
       MARKETPLACE_API_URL: "http://127.0.0.1:10000",
       MOCK_AUTH_URL: "http://127.0.0.1:4010",

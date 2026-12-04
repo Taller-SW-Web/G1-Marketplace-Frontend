@@ -70,12 +70,13 @@ type OrderCreationFormProps = {
   onContactChange: (contact: Contact, changedField: ContactField) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onBack: () => void;
+  submitLabel?: string;
 };
 
 export type ContactField = keyof Contact;
 export type ContactFieldErrors = Partial<Record<ContactField, string>>;
 
-export function OrderCreationForm({ contact, errors, busy, focusErrorRequest, onContactChange, onSubmit, onBack }: OrderCreationFormProps) {
+export function OrderCreationForm({ contact, errors, busy, focusErrorRequest, onContactChange, onSubmit, onBack, submitLabel }: OrderCreationFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const errorSummaryRef = useRef<HTMLDivElement>(null);
   const [touched, setTouched] = useState<Partial<Record<ContactField, boolean>>>({});
@@ -145,7 +146,7 @@ export function OrderCreationForm({ contact, errors, busy, focusErrorRequest, on
     <TextField id={fieldId("email")} name="email" label="Correo electrónico" type="email" autoComplete="email" required maxLength={254} value={contact.email}
       error={visibleErrors.email} onChange={change("email")} onBlur={() => setTouched((current) => ({ ...current, email: true }))} />
     <p className="checkout-muted">No te pediremos datos de tarjeta. La confirmación sólo ocurre cuando Ventas informe el estado PAGADO.</p>
-    <div className="checkout-actions"><Button variant="tertiary" onClick={onBack}>Volver al resumen</Button><Button type="submit" loading={busy}>Crear pedido</Button></div>
+    <div className="checkout-actions"><Button variant="tertiary" onClick={onBack}>Volver al resumen</Button><Button type="submit" loading={busy}>{submitLabel ?? "Crear pedido"}</Button></div>
   </form>;
 }
 

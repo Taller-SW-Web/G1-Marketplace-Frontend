@@ -38,3 +38,41 @@ No se ejecutaron Backend, CI, integración G5, pruebas en staging/producción ni
 - Suite de componentes combinada #72/#74: 16/16 aprobadas.
 - E2E focal de rangos inválidos y consultas, Edge local + fixtures: 2/2 aprobadas con `playwright.f028-qa-local.config.ts`.
 - Las validaciones son locales/MOCK. La integración real de filtros con Ventas continúa bloqueada por I-03; el resultado no cierra #74.
+
+## Revalidación focal de filtros F-029 · corte 2026-12-03
+
+**Fecha/hora Lima:** 2026-12-03 14:06 (-05:00). **Rama:** `feat/f029-qa-retest`. **Base remota verificada:** `origin/develop` en `2d2eb4a0a3d629900b0fae59651249289f28a4ba`. FE #210 ya integró la implementación y evidencia base; FE #219 es el retest separado de la ficha F-028 y no sustituye esta ficha #74.
+
+### Revisión y casos F-029
+
+- Desde el corte anterior, `OrdersHistory` recibió en #211 la prop opcional `reorderEnabled`, desactivada por defecto. La comparación no mostró cambios en `OrdersFilterForm` ni `filters.ts`; no se observó regresión local de filtros. No se cambió código de producto ni la ficha F-028.
+- **LOCAL/MOCK — PASS, filtro de estado y fechas combinados:** `F-029 applies state and date filters from page zero without shifting the selected calendar day` combina `PAGADO` con `Desde/Hasta=2026-10-10` y verifica la ruta `/mis-pedidos?page=0&state=PAGADO&from=2026-10-10&to=2026-10-10`. El día calendario se conserva en `YYYY-MM-DD`.
+- **LOCAL/MOCK — PASS, rangos inválidos:** `F-029 blocks an inverted or over-one-year range before navigation` verifica `2026-10-11` → `2026-10-10` y `2025-10-01` → `2026-10-02`; ambos muestran error, no navegan y dejan el `fetch` en la solicitud inicial, sin consulta adicional.
+- **LOCAL/MOCK — PASS, cero resultados y limpieza:** `F-029 explains empty filtered results and clears filters from the zero state` muestra el mensaje vacío para resultados filtrados y “Limpiar filtros” vuelve a `/mis-pedidos?page=0`.
+- La regla local permite hasta un año calendario y rechaza fechas iniciales posteriores a las finales. Estos tests comprueban la validación y serialización del frontend; no acreditan que Ventas/G5 acepte o aplique `from/to`.
+
+### Comandos y resultados de componente
+
+Entorno local: Windows, Node `v22.20.0`, npm `10.9.3`, Vitest `5.0.4`.
+
+```text
+node_modules\.bin\vitest.cmd run tests\components\orders-history.test.tsx -t "F-029"
+Test Files  1 passed (1)
+Tests       3 passed | 13 skipped (16)
+Exit code   0
+
+node_modules\.bin\vitest.cmd run tests\components\orders-history.test.tsx
+Test Files  1 passed (1)
+Tests       16 passed (16)
+Exit code   0
+```
+
+La segunda ejecución es la suite compartida #72/#74; aquí se registran solo sus tres casos F-029 y su conteo total, sin reasignar los casos F-028.
+
+### E2E e integración
+
+- **E2E de este corte — NOT_RUN:** el test aislado disponible está en `tests/f028-f029-qa.e2e.spec.ts` y `playwright.f028-qa-local.config.ts` usa `127.0.0.1:3218`. El checkout conserva `.next/dev/lock`; no se observó un listener disponible en `3218`, `3219` ni `3101`. Como no se pudo confirmar la titularidad del lock/servidor, no se inició otro Next, no se eliminó el lock y no se detuvo ningún proceso.
+- La evidencia **2/2 E2E del corte 2026-12-01** arriba permanece histórica; no se presenta como una corrida de este corte.
+- **REAL — NOT_RUN:** no se llamó Backend, G5 ni a servicios reales; no se usaron secretos, Docker o PostgreSQL. La integración de fechas con Ventas sigue pendiente por I-03, al igual que el despliegue y la revisión independiente. #74 permanece abierta.
+
+Este corte es LOCAL/MOCK y complementa la trazabilidad SPECS #31. No cubre integración real ni cierra #74.

@@ -8,14 +8,23 @@ import { ErrorState, MockNotice } from "@/shared/ui/Feedback";
 import { HeroCarousel } from "./HeroCarousel";
 import { BenefitsStrip, CategoryStrip, FeaturedRail, PromoBlocks } from "./HomeSections";
 import { buildCategoryTiles, buildFeatured, buildHeroSlides, buildPromos } from "./selection";
+import type { InitialCatalogData } from "@/shared/server/initial-catalog";
+import type { HomeDTO } from "@/features/catalog/types";
+import type { CatalogPageDTO } from "@/features/catalog/types";
 import "./home.css";
 
 /** Una sola página de productos reales alimenta hero, categorías y destacados. */
 const PRODUCTS_PATH = "products?page=0&pageSize=48";
 
-export function HomeLanding() {
-  const home = useCatalog("home", isHome);
-  const catalog = useCatalog(PRODUCTS_PATH, isCatalogPage);
+export function HomeLanding({
+  initialHome,
+  initialProducts,
+}: {
+  initialHome?: InitialCatalogData<HomeDTO>;
+  initialProducts?: InitialCatalogData<CatalogPageDTO>;
+}) {
+  const home = useCatalog("home", isHome, initialHome);
+  const catalog = useCatalog(PRODUCTS_PATH, isCatalogPage, initialProducts);
   const homeState = home.state;
   const catalogState = catalog.state;
   const { categories, products } = useMemo(() => ({

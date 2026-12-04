@@ -14,8 +14,13 @@ import { ErrorState, MockNotice, ProductSkeletons } from "@/shared/ui/Feedback";
 import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import "./catalog-listing.css";
+import type { InitialCatalogData } from "@/shared/server/initial-catalog";
+import type { CatalogFiltersDTO, CatalogPageDTO } from "./types";
 
-export function Catalog() {
+export function Catalog({ initialProducts, initialFilters }: {
+  initialProducts?: InitialCatalogData<CatalogPageDTO>;
+  initialFilters?: InitialCatalogData<CatalogFiltersDTO>;
+}) {
   const params = useSearchParams();
   const router = useRouter();
   const query = params.toString();
@@ -41,6 +46,8 @@ export function Catalog() {
       query={query}
       q={q}
       navigate={(path) => router.push(path, { scroll: false })}
+      initialProducts={initialProducts}
+      initialFilters={initialFilters}
     />
   );
 }
@@ -49,19 +56,24 @@ function CatalogResults({
   query,
   q,
   navigate,
+  initialProducts,
+  initialFilters,
 }: {
   query: string;
   q: string;
   navigate: (path: string) => void;
+  initialProducts?: InitialCatalogData<CatalogPageDTO>;
+  initialFilters?: InitialCatalogData<CatalogFiltersDTO>;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const focusAfterPage = useRef(false);
   const { state, retry } = useCatalog(
     `products${query ? `?${query}` : ""}`,
     isCatalogPage,
+    initialProducts,
   );
   const params = new URLSearchParams(query);
-  const filters = useCatalog("filters", isCatalogFilters);
+  const filters = useCatalog("filters", isCatalogFilters, initialFilters);
   const categories = useCatalog(filters.state.status === "error" ? "home" : null, isHome);
   const categoryLinks = filters.state.status === "ready" ? filters.state.data.categories :
     categories.state.status === "ready" ? categories.state.data.categories : [];
@@ -145,12 +157,12 @@ function CatalogResults({
             {state.source === "MOCK" && <MockNotice />}
             {state.data.data.length ? (
               <div className="product-grid">
-                {state.data.data.map((product) => (
+                {state.data.data.map((product, index) => (
                   <ProductCard
                     key={product.productId}
                     product={product}
                     returnPath={returnPath}
-                    listing={{ brand: brands.find((brand) => brand.brandId === product.brandId)?.name }}
+                    listing={{ brand: brands.find((brand) => brand.brandId === product.brandId)?.name, priority: index === 0 }}
                   />
                 ))}
               </div>

@@ -135,6 +135,8 @@
 .hero-slide.is-active .hero-slide__subtitle,
 .hero-slide.is-active .hero-slide__cta { animation: hero-rise 700ms cubic-bezier(.2, .8, .2, 1) both; }
 .hero-slide.is-active .hero-slide__title { animation-delay: 90ms; }
+/* Keep the first heading visible immediately for the mobile LCP. */
+.hero-slide.is-active:first-of-type .hero-slide__title { animation: none; }
 .hero-slide.is-active .hero-slide__subtitle { animation-delay: 180ms; }
 .hero-slide.is-active .hero-slide__cta { animation-delay: 270ms; }
 @keyframes hero-rise {

@@ -1,0 +1,96 @@
+name: F-031 idempotency conformance
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'src/app/api/orders/**'
+      - 'src/features/orders/**'
+      - 'tests/server/**'
+      - '.github/workflows/f031-reorder-contract.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  f031-reorder-conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: f031_test
+          POSTGRES_PASSWORD: f031_ci_only
+          POSTGRES_DB: marketplace_h3_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U f031_test -d marketplace_h3_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://f031_test:f031_ci_only@127.0.0.1:5432/marketplace_h3_test?schema=public
+      TEST_DATABASE_URL: postgresql://f031_test:f031_ci_only@127.0.0.1:5432/marketplace_h3_test?schema=public
+      H3_ALLOW_TEST_DATABASE_WRITES: 'true'
+      F031_REORDER_CONTRACT_TEST_SERVER: 'true'
+      PORT: '4317'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout Backend #468 implementation
+        uses: actions/checkout@v4
+        with:
+          repository: Taller-SW-Web/G1-Marketplace-Backend
+          ref: develop
+          path: backend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+      - name: Install and migrate isolated Backend test database
+        working-directory: backend
+        run: |
+          npm ci
+          npm run prisma:generate
+          npm run prisma:deploy
+      - name: Install Frontend dependencies
+        run: npm ci
+      - name: Exercise Frontend, BFF, and Backend contract with PostgreSQL
+        working-directory: ${{ github.workspace }}
+        env:
+          F031_BACKEND_ORIGIN: http://127.0.0.1:4317
+        run: |
+          set -euo pipefail
+          (cd backend && exec ./node_modules/.bin/ts-node scripts/f031-reorder-contract-test-server.ts) \
+            > "$RUNNER_TEMP/f031-backend.log" 2>&1 &
+          backend_pid=$!
+          cleanup() {
+            kill "$backend_pid" 2>/dev/null || true
+            wait "$backend_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          ready=false
+          for attempt in $(seq 1 60); do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' \
+              -X POST \
+              -H 'Cookie: g1_session=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' \
+              -H 'Idempotency-Key: invalid' \
+              http://127.0.0.1:4317/api/v1/orders/PED-F031-CONTRACT-001/reorder || true)
+            if [ "$status" = '400' ]; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then
+            cat "$RUNNER_TEMP/f031-backend.log"
+            exit 1
+          fi
+          npm run test:server -- tests/server/f031-reorder-contract.test.ts

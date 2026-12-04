@@ -38,6 +38,29 @@ async function forward(request: NextRequest, context: RouteContext) {
       Accept: "application/json",
     });
 
+    if (request.method !== "GET") {
+      const expectedOrigin = process.env.G1_WEB_ORIGIN ??
+        (process.env.NODE_ENV !== "production" ? "http://127.0.0.1:3000" : "");
+      let validOrigin = false;
+      try {
+        const parsed = new URL(expectedOrigin);
+        validOrigin = parsed.origin === expectedOrigin &&
+          (parsed.protocol === "https:" || (process.env.NODE_ENV !== "production" &&
+            parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname)));
+      } catch {
+        validOrigin = false;
+      }
+      if (!validOrigin) {
+        return Response.json({ error: { code: "AUTH_UNAVAILABLE" } }, { status: 503 });
+      }
+      if (request.headers.get("origin") !== expectedOrigin || request.headers.get("sec-fetch-site") === "cross-site") {
+        return Response.json({ error: { code: "FORBIDDEN" } }, { status: 403 });
+      }
+      headers.set("Origin", expectedOrigin);
+      const fetchSite = request.headers.get("sec-fetch-site");
+      if (fetchSite) headers.set("Sec-Fetch-Site", fetchSite);
+    }
+
     // Preserve explicit authentication; anonymous requests use the BFF cart session.
     const authorization = request.headers.get("authorization");
     if (authorization) headers.set("Authorization", authorization);
@@ -111,7 +134,9 @@ async function forward(request: NextRequest, context: RouteContext) {
       responseHeaders.set("X-Cart-Version", xCartVersion);
     }
 
-    return new Response(responseBody, {
+    // 204/205 no admiten cuerpo: un cuerpo vacío haría lanzar a Response y se vería como un 503 falso.
+    const noBody = upstream.status === 204 || upstream.status === 205;
+    return new Response(noBody ? null : responseBody, {
       status: upstream.status,
       headers: responseHeaders,
     });

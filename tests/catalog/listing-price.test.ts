@@ -68,11 +68,12 @@ describe("precio del listado", () => {
     expect(fetchProductPrice).toHaveBeenCalledWith("multi", "SKU-S", expect.any(AbortSignal));
   });
 
-  it("muestra el pendiente cuando no hay SKU y evita una segunda petición", async () => {
+  it("muestra el pendiente en productos simples y no solicita un precio sin SKU", async () => {
     vi.mocked(fetchProductVariants).mockResolvedValue({ data: {
       productId: "no-variant", hasVariants: false, attributes: [], variants: [],
     } });
     await expect(loadListingPrice("no-variant", "no-variant")).resolves.toBeNull();
+    expect(fetchProductVariants).toHaveBeenCalledTimes(1);
     expect(fetchProductPrice).not.toHaveBeenCalled();
   });
 });
