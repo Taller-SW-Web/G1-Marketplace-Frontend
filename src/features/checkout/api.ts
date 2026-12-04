@@ -416,6 +416,7 @@ export const checkoutApi = {
     return parseOperation(await request("orders", "POST", {
       checkoutOperationId: operationId,
       contact,
+      paymentMethod: "TARJETA_CREDITO",
       ...(shippingQuoteConfirmedAt ? { shippingQuoteConfirmedAt } : {}),
     }, idempotencyKey));
   },
