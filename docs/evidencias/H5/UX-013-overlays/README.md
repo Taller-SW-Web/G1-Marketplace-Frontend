@@ -2,6 +2,17 @@
 
 Base de código: Catálogo H5 `073b3b0`; rama de entrega `feat/h5-153-overlays-pr`. Las capturas locales usan Chrome con datos y respuestas sintéticos en 1280 × 900 y 390 × 844. Esta evidencia cubre los estados observables de los overlays; no acredita proveedores reales ni aceptación visual independiente.
 
+## Retest del 4/12/2026
+
+**12 de 12 casos `MOCK` aprobados** en Chrome 158 con el merge de `develop` `fe515e3`. El retest inicial detectó un fixture anterior a las consultas de variantes y precio por SKU, además de un selector de la evaluación que se trababa en escritorio. Se actualizó el fixture de catálogo y se verificó la selección de «Regular» por teclado. La suite completa volvió a pasar con `npm exec -- playwright test --config playwright.h5-overlays.config.ts --timeout 60000`.
+
+| Caso | Escritorio | Móvil |
+| --- | --- | --- |
+| O-005/O-010 · 409 de stock; se conserva el acceso a la ficha y se muestra el aviso | [Captura](retest-2026-12-04/desktop-o005-stock-rechazado.png) | [Captura](retest-2026-12-04/mobile-o005-stock-rechazado.png) |
+| O-009/O-010 · 503 conserva borrador, reenvío controlado devuelve 201 | [Error](retest-2026-12-04/desktop-o009-error-con-borrador.png) · [Confirmación](retest-2026-12-04/desktop-o009-confirmacion.png) | [Error](retest-2026-12-04/mobile-o009-error-con-borrador.png) · [Confirmación](retest-2026-12-04/mobile-o009-confirmacion.png) |
+
+Quedan en revisión el retest integrado de O-004, las decisiones de producto de O-006/O-007/O-009 y la conformidad visual de #184.
+
 ## Evidencia por overlay
 
 | Overlay | Capturas o evidencia | Alcance demostrado |

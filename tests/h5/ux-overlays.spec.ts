@@ -17,14 +17,19 @@ async function catalog(page: Page) {
   await page.route(url => url.pathname === "/api/catalog/products", route => route.fulfill({ json: {
     data: [product], page: { number: 0, size: 24, totalElements: 1, totalPages: 1 },
   } }));
-  await page.route("**/api/catalog/products/polo-qa/price", route => route.fulfill({ json: {
+  await page.route("**/api/catalog/products/polo-qa/variants", route => route.fulfill({ json: { data: {
+    productId: product.productId, hasVariants: true,
+    attributes: [{ id: "size", label: "Talla", values: [{ id: "m", label: "M" }] }],
+    variants: [{ variantId: "qa-m", sku: "SKU-QA", status: "ACTIVE", attributes: { size: "m" }, image: null }],
+  } } }));
+  await page.route(url => url.pathname === "/api/catalog/products/polo-qa/price" && url.searchParams.get("sku") === "SKU-QA", route => route.fulfill({ json: {
     data: { productId: product.productId, sku: "SKU-QA", price: {
       currency: "PEN", regularAmount: 79.90, saleAmount: null, discountPercent: null,
       validFrom: stamp, validUntil: null, priceVersion: 1,
     } },
     meta: { channel: "MARKETPLACE", retrievedAt: stamp },
   } }));
-  await page.route("**/api/catalog/products/polo-qa/availability", route => route.fulfill({ json: {
+  await page.route(url => url.pathname === "/api/catalog/products/polo-qa/availability" && url.searchParams.get("sku") === "SKU-QA", route => route.fulfill({ json: {
     data: { productId: product.productId, sku: "SKU-QA", availability: "AVAILABLE", checkedAt: stamp },
   } }));
 }
@@ -70,13 +75,15 @@ for (const width of [1280, 390]) {
       const posted: unknown[] = [];
       await page.route("**/api/cart/current/items", route => {
         posted.push(route.request().postDataJSON());
-        return route.fulfill({ status: 409, json: { code: "STOCK_LIMIT_REACHED" } });
+        return route.fulfill({ status: 409, json: {
+          error: { code: "STOCK_LIMIT_REACHED", message: "La disponibilidad cambió. Consulta la ficha del producto." },
+        } });
       });
       await page.goto("/catalogo");
       const card = page.locator(".product-card--listing");
       await card.getByRole("button", { name: "Agregar al carrito" }).click();
       await expect(card.getByRole("alert")).toHaveText("La disponibilidad cambió. Consulta la ficha del producto.");
-      await expect(card.getByRole("link", { name: "Ver opciones de Polo de prueba" })).toBeVisible();
+      await expect(card.getByRole("link", { name: /Polo de prueba/ })).toHaveAttribute("href", /\/productos\/polo-qa/);
       await expect(card.getByText("Producto agregado al carrito")).toHaveCount(0);
       expect(posted).toEqual([{ productId: product.productId, sku: "SKU-QA", quantity: 1 }]);
       await capture(page, info, "o005-stock-rechazado");
@@ -125,7 +132,9 @@ for (const width of [1280, 390]) {
       await page.getByRole("button", { name: "Evaluar entrega" }).click();
       const dialog = page.getByRole("dialog", { name: "¿Cómo fue tu entrega?" });
       await expect(dialog.getByRole("heading")).toBeFocused();
-      await dialog.getByRole("radio", { name: "Regular" }).check();
+      const regular = dialog.getByRole("radio", { name: "Regular" });
+      await regular.press("Space");
+      await expect(regular).toBeChecked();
       await dialog.getByRole("textbox").fill("Comentario sintético de QA");
       const send = dialog.getByRole("button", { name: "Enviar evaluación" });
       await send.click();
