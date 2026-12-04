@@ -25,8 +25,9 @@ import {
   removeFixtureCoupon,
   type CheckoutAddress,
   type CheckoutQuote,
+  formatCheckoutMoney,
 } from "./fixtures";
-import { backendMockEnabled, checkoutApi, checkoutErrorMessage, CheckoutApiError, isVerifiedPaidOperation, type CheckoutCartSnapshot, type CheckoutOperation, type Contact } from "./api";
+import { backendMockEnabled, checkoutApi, checkoutErrorMessage, CheckoutApiError, isVerifiedPaidOperation, type CheckoutCartSnapshot, type CheckoutOperation, type Contact, type ShippingPriceChange } from "./api";
 import { checkoutOperationReducer, initialCheckoutOperationState } from "./checkout-operation-state";
 import { CheckoutProgress, CheckoutSummaryAside, OrderConfirmationContainer, OrderCreationForm, OrderSubmissionStatus, PreparationOutcome, type ContactField, type ContactFieldErrors } from "./CheckoutComponents";
 import "./checkout.css";
@@ -118,6 +119,7 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
   const [verifiedOrder, setVerifiedOrder] = useState<CheckoutOperation | null>(null);
   const [copyMessage, setCopyMessage] = useState("");
   const [orderSubmission, setOrderSubmission] = useState<"READY" | "UNCERTAIN" | "REJECTED">("READY");
+  const [shippingPriceChange, setShippingPriceChange] = useState<ShippingPriceChange | null>(null);
   const orderKey = useRef<string | null>(null);
   const preparationKey = useRef<{ quoteId: string; cartVersion: number; key: string } | null>(null);
   const benefitRequest = useRef(0);
@@ -164,6 +166,7 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
     setCouponMessage("");
     setQuoteInvalid(false);
     setStockUnavailable(false);
+    setShippingPriceChange(null);
     setOperationId("");
     setConsented(false);
     preparationKey.current = null;
@@ -315,6 +318,7 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
       const nextQuote = await quoteCurrentCart(addressId);
       if (requestId !== quoteRequest.current || selectedId !== addressId) return;
       replaceQuote(nextQuote as CheckoutQuote);
+      setShippingPriceChange(null);
       setQuoteInvalid(false);
       setStockUnavailable(false);
       preparationKey.current = null;
@@ -342,6 +346,7 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
       const next = await quoteCurrentCart(addressId);
       if (requestId !== quoteRequest.current || selectedId !== addressId) return;
       replaceQuote(next);
+      setShippingPriceChange(null);
       setQuoteInvalid(false);
       setStockUnavailable(false);
       preparationKey.current = null;
@@ -579,9 +584,29 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
 
   function submitBackendOrder(): Promise<void> {
     if (!operationId || !contactRef.current || !orderKey.current) return Promise.resolve();
-    return checkoutApi.createOrder(operationId, contactRef.current, orderKey.current)
+    return checkoutApi.createOrder(operationId, contactRef.current, orderKey.current, shippingPriceChange?.shippingQuote.quotedAt)
       .then((operation) => { finishVerifiedOrder(operation); })
       .catch((error: unknown) => {
+        if (error instanceof CheckoutApiError && error.code === "SHIPPING_PRICE_CHANGED") {
+          setOrderSubmission("READY");
+          if (error.shippingPriceChange) {
+            setShippingPriceChange(error.shippingPriceChange);
+            const currentQuote = quoteRef.current;
+            if (currentQuote) replaceQuote({
+              ...currentQuote,
+              shipping: error.shippingPriceChange.shippingQuote.amount,
+              estimatedDays: error.shippingPriceChange.shippingQuote.estimatedDays,
+              total: error.shippingPriceChange.total.amount,
+            });
+            setNotice("");
+          } else {
+            setShippingPriceChange(null);
+            setQuoteInvalid(true);
+            setStep("summary");
+            setNotice("La tarifa cambió. Actualiza el resumen para revisar el nuevo total antes de continuar.");
+          }
+          return;
+        }
         if (error instanceof CheckoutApiError && error.status === 400 && error.code === "CONTACT_VALIDATION_ERROR") {
           setOrderSubmission("READY");
           const fieldErrors = mapContactFieldErrors(error.fields);
@@ -805,13 +830,19 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
         <section className="checkout-card" aria-labelledby="order-title">
           <h2 id="order-title">Datos de contacto</h2>
           <p>La simulación de pago ocurrirá después de crear el pedido. No habrá cobro real.</p>
+          {shippingPriceChange && <p role="alert" className="checkout-error checkout-error-box">
+            El costo de envío cambió{shippingPriceChange.previousShippingAmount === undefined ? "" :
+              ` de ${formatCheckoutMoney(shippingPriceChange.previousShippingAmount)}`} a {formatCheckoutMoney(shippingPriceChange.shippingQuote.amount)}.
+            Nuevo total: {formatCheckoutMoney(shippingPriceChange.total.amount)}. No se envió el pedido a Ventas; confirma el nuevo total para continuar.
+          </p>}
           {orderSubmission === "UNCERTAIN" || orderSubmission === "REJECTED"
              ? <OrderSubmissionStatus state={orderSubmission} message={notice} busy={busy} onVerify={verifyOriginalOperation} onContinue={() => window.location.assign("/catalogo")} onRecover={checkoutBffEnabled && recoveryOffered ? recoverOriginalOperation : undefined} />
             : <>
               {notice && <p role="status" className="checkout-notice">{notice}</p>}
               <OrderCreationForm contact={contact} errors={contactFieldErrors} busy={busy}
                 focusErrorRequest={contactErrorFocusRequest} onContactChange={updateContact}
-                onSubmit={createOrder} onBack={() => setStep("summary")} />
+                onSubmit={createOrder} onBack={() => { setShippingPriceChange(null); setStep("summary"); }}
+                submitLabel={shippingPriceChange ? "Confirmar nuevo total y crear pedido" : undefined} />
             </>}
         </section>
         <CheckoutSummaryAside quote={quote} address={selectedAddress} cartItems={cartSnapshot?.items ?? []} />

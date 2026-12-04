@@ -17,6 +17,11 @@ export type CheckoutOperation = {
   revalidatedAt?: string;
   revalidationSource?: "G6_REAL" | "G5_FIXTURE" | "MOCK" | "UNKNOWN";
 };
+export type ShippingPriceChange = {
+  previousShippingAmount?: number;
+  shippingQuote: { amount: number; currency: "PEN"; estimatedDays: number; quotedAt: string };
+  total: { amount: number; currency: "PEN" };
+};
 export type Contact = {
   fullName: string;
   documentType: "DNI" | "RUC" | "CE" | "PASAPORTE";
@@ -123,7 +128,13 @@ function parseOperation(value: unknown, operationId?: string): CheckoutOperation
 }
 
 export class CheckoutApiError extends Error {
-  constructor(readonly status: number, readonly code: string, readonly fields?: string[], readonly retryAfterSeconds?: number) {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly fields?: string[],
+    readonly retryAfterSeconds?: number,
+    readonly shippingPriceChange?: ShippingPriceChange,
+  ) {
     super(code);
   }
 }
@@ -136,6 +147,25 @@ function parseValidationFields(payload: unknown): string[] | undefined {
     typeof field === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(field),
   ))].slice(0, 32);
   return fields.length > 0 ? fields : undefined;
+}
+
+function parseShippingPriceChange(error: unknown): ShippingPriceChange | undefined {
+  if (!isRecord(error) || !isRecord(error.shippingQuote) || !isRecord(error.total)) return undefined;
+  const quote = error.shippingQuote;
+  const total = error.total;
+  if (typeof quote.amount !== "number" || !Number.isFinite(quote.amount) || quote.amount < 0 || quote.currency !== "PEN" ||
+      typeof quote.estimatedDays !== "number" || !Number.isFinite(quote.estimatedDays) || quote.estimatedDays < 0 ||
+      typeof quote.quotedAt !== "string" || !Number.isFinite(Date.parse(quote.quotedAt)) ||
+      typeof total.amount !== "number" || !Number.isFinite(total.amount) || total.amount < 0 || total.currency !== "PEN" ||
+      (error.previousShippingAmount !== undefined &&
+        (typeof error.previousShippingAmount !== "number" || !Number.isFinite(error.previousShippingAmount) || error.previousShippingAmount < 0))) {
+    return undefined;
+  }
+  return {
+    ...(typeof error.previousShippingAmount === "number" ? { previousShippingAmount: error.previousShippingAmount } : {}),
+    shippingQuote: { amount: quote.amount, currency: "PEN", estimatedDays: quote.estimatedDays, quotedAt: quote.quotedAt },
+    total: { amount: total.amount, currency: "PEN" },
+  };
 }
 
 const publicErrorMessages: Record<string, string> = {
@@ -160,6 +190,11 @@ const publicErrorMessages: Record<string, string> = {
   NO_SHIPPING_COVERAGE: "No hay cobertura de envío para esta dirección.",
   OPERATION_NOT_PREPARED: "No pudimos continuar con esta operación. Revisa el resumen.",
   ORDER_CREATION_PENDING: "Tu pedido sigue en proceso de verificación.",
+  SHIPPING_ADDRESS_CHANGED: "La dirección de entrega cambió. Actualiza el resumen antes de crear el pedido.",
+  SHIPPING_PRICE_CHANGED: "El costo de envío se actualizó. Revisa el nuevo total y confírmalo para continuar.",
+  SHIPPING_QUOTE_NOT_EXACT: "No se pudo obtener una tarifa exacta para esta dirección.",
+  SHIPPING_QUOTE_CONTEXT_UNAVAILABLE: "No pudimos verificar la tarifa de envío. Actualiza el resumen e inténtalo de nuevo.",
+  SHIPPING_RATE_UNAVAILABLE: "No pudimos revalidar el envío. Inténtalo de nuevo más tarde.",
   QUOTE_EXPIRED: "La cotización venció. Actualiza el resumen para continuar.",
   QUOTE_UNAVAILABLE: "No pudimos calcular el envío. Inténtalo más tarde.",
   REVALIDATION_UNAVAILABLE: "No pudimos verificar la disponibilidad. Inténtalo más tarde.",
@@ -198,7 +233,11 @@ async function request<T>(path: string, method: "GET" | "POST", body?: unknown, 
   if (!response.ok) {
     const error = isRecord(payload) ? payload.error : undefined;
     const code = isRecord(error) && typeof error.code === "string" ? error.code : "CHECKOUT_REQUEST_FAILED";
-    throw new CheckoutApiError(response.status, code, parseValidationFields(payload), retryAfterSeconds);
+    const shippingPriceChange = code === "SHIPPING_PRICE_CHANGED" ? parseShippingPriceChange(error) : undefined;
+    if (code === "SHIPPING_PRICE_CHANGED" && !shippingPriceChange) {
+      throw new CheckoutApiError(502, "INVALID_BACKEND_RESPONSE", undefined, retryAfterSeconds);
+    }
+    throw new CheckoutApiError(response.status, code, parseValidationFields(payload), retryAfterSeconds, shippingPriceChange);
   }
   if (typeof payload !== "object" || payload === null || !("data" in payload)) throw new CheckoutApiError(502, "INVALID_BACKEND_RESPONSE");
   const data = (payload as Envelope<T>).data;
@@ -248,8 +287,8 @@ type BackendQuote = {
   lines: Array<{ sku: string; quantity: number; productId?: string; unitPrice?: { amount: number; currency: string }; availability?: "AVAILABLE" | "STOCK_LOW" | "OUT_OF_STOCK" | "UNDETERMINED" }>;
   sources?: {
     pricing: "G6_REAL" | "G5_FIXTURE" | "MOCK";
-    shipping: "G5_FIXTURE" | "MOCK" | "NOT_QUOTED";
-    benefits: "G5_FIXTURE" | "MOCK" | "NOT_QUOTED";
+    shipping: "G2_REAL" | "G5_FIXTURE" | "MOCK" | "NOT_QUOTED";
+    benefits: "G6_REAL" | "G5_FIXTURE" | "MOCK" | "NOT_QUOTED";
     inventoryRevalidation: "G6_REAL" | "G5_FIXTURE" | "MOCK";
   };
   selectedBenefit?: { type: string; id: string; discount: { amount: number } };
@@ -277,8 +316,8 @@ function normalizeQuote(payload: unknown): CheckoutQuote {
   });
   const validSources = quote.sources === undefined || (isRecord(quote.sources) &&
     ["G6_REAL", "G5_FIXTURE", "MOCK"].includes(String(quote.sources.pricing)) &&
-    ["G5_FIXTURE", "MOCK", "NOT_QUOTED"].includes(String(quote.sources.shipping)) &&
-    ["G5_FIXTURE", "MOCK", "NOT_QUOTED"].includes(String(quote.sources.benefits)) &&
+    ["G2_REAL", "G5_FIXTURE", "MOCK", "NOT_QUOTED"].includes(String(quote.sources.shipping)) &&
+    ["G6_REAL", "G5_FIXTURE", "MOCK", "NOT_QUOTED"].includes(String(quote.sources.benefits)) &&
     ["G6_REAL", "G5_FIXTURE", "MOCK"].includes(String(quote.sources.inventoryRevalidation)));
   if (typeof quote.quoteId !== "string" || typeof quote.expiresAt !== "string" ||
       !validMoney(quote.subtotal) || !validMoney(quote.discount) || !validMoney(quote.shipping) ||
@@ -373,8 +412,12 @@ export const checkoutApi = {
   async prepare(quoteId: string, cartVersion: number, idempotencyKey: string) {
     return parseOperation(await request("preparations", "POST", { quoteId, cartVersion, simulationConfirmed: true }, idempotencyKey));
   },
-  async createOrder(operationId: string, contact: Contact, idempotencyKey: string) {
-    return parseOperation(await request("orders", "POST", { checkoutOperationId: operationId, contact }, idempotencyKey));
+  async createOrder(operationId: string, contact: Contact, idempotencyKey: string, shippingQuoteConfirmedAt?: string) {
+    return parseOperation(await request("orders", "POST", {
+      checkoutOperationId: operationId,
+      contact,
+      ...(shippingQuoteConfirmedAt ? { shippingQuoteConfirmedAt } : {}),
+    }, idempotencyKey));
   },
   async getOperation(operationId: string) {
     return parseOperation(await request(`operations/${encodeURIComponent(operationId)}`, "GET"), operationId);
