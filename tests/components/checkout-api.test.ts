@@ -276,6 +276,29 @@ describe("checkout Backend MOCK adapter", () => {
     });
   });
 
+  it("parses the updated G2 shipping quote and total from a price-change response", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: {
+      code: "SHIPPING_PRICE_CHANGED",
+      previousShippingAmount: 10,
+      shippingQuote: { amount: 12.5, currency: "PEN", estimatedDays: 3, quotedAt: "2026-12-01T15:05:00.000Z" },
+      total: { amount: 92.4, currency: "PEN" },
+    } }), { status: 409 })));
+
+    await expect(checkoutApi.createOrder("op-1", {
+      fullName: "Test Person", documentType: "DNI", documentNumber: "12345678", phone: "999999999", email: "test@example.test",
+    }, "stable-key")).rejects.toMatchObject({
+      status: 409,
+      code: "SHIPPING_PRICE_CHANGED",
+      shippingPriceChange: {
+        previousShippingAmount: 10,
+        shippingQuote: { amount: 12.5, currency: "PEN", estimatedDays: 3, quotedAt: "2026-12-01T15:05:00.000Z" },
+        total: { amount: 92.4, currency: "PEN" },
+      },
+    });
+    expect(checkoutErrorMessage(new CheckoutApiError(409, "SHIPPING_PRICE_CHANGED"), "fallback"))
+      .toContain("Revisa el nuevo total");
+  });
+
   it("normalizes the flat F-026 result and retains Ventas-authoritative fields", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
       checkoutOperationId: "op-1", state: "SUCCEEDED", orderId: "PED-2026-00012", orderState: "PAGADO",
