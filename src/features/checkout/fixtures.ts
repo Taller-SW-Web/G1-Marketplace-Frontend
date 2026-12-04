@@ -38,7 +38,7 @@ export type CheckoutQuote = {
   sources?: {
     pricing: "G6_REAL" | "G5_FIXTURE" | "MOCK" | "UNKNOWN";
     shipping: "G5_FIXTURE" | "MOCK" | "NOT_QUOTED" | "UNKNOWN";
-    benefits: "G5_FIXTURE" | "MOCK" | "NOT_QUOTED" | "UNKNOWN";
+    benefits: "G6_REAL" | "G5_FIXTURE" | "MOCK" | "NOT_QUOTED" | "UNKNOWN";
     inventoryRevalidation: "G6_REAL" | "G5_FIXTURE" | "MOCK" | "UNKNOWN";
   };
   selectedBenefit?: { type: string; id: string; discount: number };
