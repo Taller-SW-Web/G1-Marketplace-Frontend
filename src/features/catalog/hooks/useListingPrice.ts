@@ -25,11 +25,15 @@ function runNext() {
 
 async function readPrice(slug: string, productId: string) {
   const { data } = await fetchProductVariants(slug, AbortSignal.timeout(8_000));
+  if (data.productId !== productId) return null;
   const variant = data.hasVariants ? data.variants[0] : undefined;
-  if (!variant || data.productId !== productId) return null;
-  const { data: result } = await fetchProductPrice(slug, variant.sku, AbortSignal.timeout(8_000));
-  if (result.productId !== productId || result.sku !== variant.sku) return null;
-  return { price: result.price, ...(data.variants.length === 1 ? { onlySku: variant.sku } : {}) };
+  if (data.hasVariants && !variant) return null;
+  const { data: result } = await fetchProductPrice(slug, variant?.sku, AbortSignal.timeout(8_000));
+  if (result.productId !== productId || (variant && result.sku !== variant.sku)) return null;
+  return {
+    price: result.price,
+    ...(data.hasVariants && data.variants.length === 1 && variant ? { onlySku: variant.sku } : {}),
+  };
 }
 
 /** Una lectura en curso por producto. Cada trabajo tiene una sola petición activa. */

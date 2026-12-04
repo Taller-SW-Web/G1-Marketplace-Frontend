@@ -7,6 +7,7 @@ import { withVariantImage } from "../galleryMedia";
 import { useProductDetail } from "../hooks/useProductDetail";
 import { sanitizeCatalogReturnTo, sanitizeReturnTo } from "../returnTo";
 import type { ProductMediaDTO } from "../types/product-detail.types";
+import type { ProductDetailStatus } from "../types/product-detail.types";
 import type { VariantImageDTO } from "../types/product-variants.types";
 import { GalleryViewer } from "./GalleryViewer";
 import { ProductCommerce } from "./ProductCommerce";
@@ -23,6 +24,7 @@ interface Props {
    * como InternalPath antes de usarse (ELEMENTOS-COMPARTIDOS §4). */
   returnTo?: string;
   showAddToCart?: boolean;
+  initialStatus?: ProductDetailStatus;
 }
 
 /** Identidad estable mientras la ficha no está lista (no reinicia la galería). */
@@ -31,12 +33,12 @@ const EMPTY_MEDIA: ProductMediaDTO[] = [];
 /**
  * Ficha de producto con acción interactiva de carrito (habilitada en runtime/E2E).
  */
-export function ProductDetailContainer({ slug, returnTo, showAddToCart }: Props) {
+export function ProductDetailContainer({ slug, returnTo, showAddToCart, initialStatus }: Props) {
   // Retorno validado: ruta interna o /catalogo por defecto (F-011 UI §97).
   const backHref = sanitizeReturnTo(returnTo);
   // Migra "Catálogo": criterios previos si existen, si no general (V-007).
   const catalogCrumbHref = sanitizeCatalogReturnTo(returnTo);
-  const { state, retry } = useProductDetail(slug);
+  const { state, retry } = useProductDetail(slug, initialStatus);
   
   const showCart = process.env.NODE_ENV !== "test" || Boolean(showAddToCart);
   const { isBusy, lastResult, feedbackOpen, addItem, closeFeedback } = useAddCartItem({
