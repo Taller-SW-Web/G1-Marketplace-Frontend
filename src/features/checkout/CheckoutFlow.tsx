@@ -42,6 +42,8 @@ const contextFailureCodes = new Set([
   "OPERATION_NOT_PREPARED",
   "PREPARATION_CONTEXT_UNAVAILABLE",
   "PREPARATION_FAILED",
+  "SHIPPING_ADDRESS_CHANGED",
+  "SHIPPING_QUOTE_CONTEXT_UNAVAILABLE",
 ]);
 const addressFormFields = new Set<DeliveryAddressField>([
   "label", "street", "district", "province", "department", "reference", "phone",
@@ -544,6 +546,21 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
     setStep("summary");
   }
 
+  function returnToSummaryWithInvalidQuote(failureCode: string, message: string) {
+    preparationKey.current = null;
+    setHasPreparationAttempt(false);
+    setOperationId("");
+    setConsented(false);
+    orderKey.current = null;
+    contactRef.current = null;
+    setQuoteInvalid(true);
+    setStockUnavailable(failureCode === "STOCK_NOT_AVAILABLE");
+    setShippingPriceChange(null);
+    setStep("summary");
+    setOrderSubmission("READY");
+    setNotice(message);
+  }
+
   function finishVerifiedOrder(operation: CheckoutOperation) {
     if (isVerifiedPaidOperation(operation)) {
       setOrderId(operation.orderId);
@@ -554,17 +571,7 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
       return true;
     }
     if (operation.state === "FAILED" && operation.failureCode && contextFailureCodes.has(operation.failureCode)) {
-      preparationKey.current = null;
-      setHasPreparationAttempt(false);
-      setOperationId("");
-      setConsented(false);
-      orderKey.current = null;
-      contactRef.current = null;
-      setQuoteInvalid(true);
-      setStockUnavailable(operation.failureCode === "STOCK_NOT_AVAILABLE");
-      setStep("summary");
-      setOrderSubmission("READY");
-      setNotice("");
+      returnToSummaryWithInvalidQuote(operation.failureCode, "");
       return true;
     }
     if (operation.orderState === "ANULADO" || operation.failureCode === "PAGO_NO_COMPLETADO") {
@@ -605,6 +612,12 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
             setStep("summary");
             setNotice("La tarifa cambió. Actualiza el resumen para revisar el nuevo total antes de continuar.");
           }
+          return;
+        }
+        if (error instanceof CheckoutApiError &&
+            (error.code === "SHIPPING_ADDRESS_CHANGED" || error.code === "SHIPPING_QUOTE_CONTEXT_UNAVAILABLE")) {
+          returnToSummaryWithInvalidQuote(error.code,
+            checkoutErrorMessage(error, "La cotización dejó de ser válida. Actualiza el resumen antes de continuar."));
           return;
         }
         if (error instanceof CheckoutApiError && error.status === 400 && error.code === "CONTACT_VALIDATION_ERROR") {
@@ -830,7 +843,7 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
         <section className="checkout-card" aria-labelledby="order-title">
           <h2 id="order-title">Datos de contacto</h2>
           <p>La simulación de pago ocurrirá después de crear el pedido. No habrá cobro real.</p>
-          {shippingPriceChange && <p role="alert" className="checkout-error checkout-error-box">
+          {shippingPriceChange && orderSubmission === "READY" && <p role="alert" className="checkout-error checkout-error-box">
             El costo de envío cambió{shippingPriceChange.previousShippingAmount === undefined ? "" :
               ` de ${formatCheckoutMoney(shippingPriceChange.previousShippingAmount)}`} a {formatCheckoutMoney(shippingPriceChange.shippingQuote.amount)}.
             Nuevo total: {formatCheckoutMoney(shippingPriceChange.total.amount)}. No se envió el pedido a Ventas; confirma el nuevo total para continuar.
