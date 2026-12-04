@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { getCartApi } from "@/features/cart/api";
+import { CART_CHANGED_EVENT } from "@/features/cart/cart-events";
 import { httpFavorites } from "@/features/wishlist/transport";
 import { useWishlist } from "@/features/wishlist/WishlistProvider";
 
@@ -36,9 +37,11 @@ export function ShellCounters() {
     void refresh();
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
+    window.addEventListener(CART_CHANGED_EVENT, refresh);
     const interval = window.setInterval(refresh, refreshCartEveryMs);
     return () => {
       active = false;
+      window.removeEventListener(CART_CHANGED_EVENT, refresh);
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
       window.clearInterval(interval);

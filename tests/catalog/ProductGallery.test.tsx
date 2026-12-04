@@ -11,16 +11,13 @@ const thumbs = () =>
   });
 
 describe("ProductGallery (F-011)", () => {
-  it("RC-F-011-01: deshabilita Anterior en la primera e Siguiente en la última imagen", () => {
+  it("muestra una imagen principal ampliable y miniaturas para elegir", () => {
     render(<ProductGallery media={MOCK_MEDIA} onOpenViewer={vi.fn()} />);
 
-    expect(button("Imagen anterior").disabled).toBe(true);
-    expect(button("Imagen siguiente").disabled).toBe(false);
-
-    fireEvent.click(button("Imagen siguiente"));
-    expect(button("Imagen anterior").disabled).toBe(false);
-    expect(button("Imagen siguiente").disabled).toBe(true);
-    expect(screen.getByRole("status").textContent).toContain("2 de 2");
+    expect(button("Ampliar imagen").disabled).toBe(false);
+    expect(screen.getByRole("img", { name: MOCK_MEDIA[0].alt })).toBeTruthy();
+    expect(thumbs()).toHaveLength(2);
+    expect(thumbs()[0].getAttribute("aria-pressed")).toBe("true");
   });
 
   it("marca la miniatura seleccionada con aria-pressed y la navega", () => {
@@ -42,13 +39,14 @@ describe("ProductGallery (F-011)", () => {
     fireEvent.click(button("Ampliar imagen"));
     expect(onOpenViewer).toHaveBeenCalledWith(0);
 
-    fireEvent.click(button("Imagen siguiente"));
+    fireEvent.click(thumbs()[1]);
     fireEvent.click(button("Ampliar imagen"));
     expect(onOpenViewer).toHaveBeenLastCalledWith(1);
   });
 
   it("RC-F-011-02: la imagen fallida muestra respaldo y mantiene los controles", () => {
-    render(<ProductGallery media={MOCK_MEDIA} onOpenViewer={vi.fn()} />);
+    const onOpenViewer = vi.fn();
+    render(<ProductGallery media={MOCK_MEDIA} onOpenViewer={onOpenViewer} />);
 
     fireEvent.error(screen.getByRole("img"));
 
@@ -57,7 +55,8 @@ describe("ProductGallery (F-011)", () => {
     ).toBeGreaterThan(0);
     expect(document.querySelector(".gallery-main img")).toBeNull();
     expect(button("Ampliar imagen").disabled).toBe(false);
-    expect(button("Imagen siguiente").disabled).toBe(false);
+    fireEvent.click(button("Ampliar imagen"));
+    expect(onOpenViewer).toHaveBeenCalledWith(0);
   });
 
   it("conserva las miniaturas fallidas visibles y marcadas como no disponibles", () => {

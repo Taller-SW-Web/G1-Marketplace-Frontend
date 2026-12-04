@@ -121,8 +121,26 @@ describe("CheckoutFlow in bff mode: verification is read-only", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
     await screen.findByRole("heading", { name: "Resumen de envío" });
 
-    expect((screen.getByRole("button", { name: "Compra deshabilitada en esta prueba" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Consulta solo lectura; compra deshabilitada" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByLabelText("Código promocional")).toBeNull();
+  });
+
+  it("keeps a G6 quote with unquoted shipping read-only when benefits have another source", async () => {
+    api.createQuote.mockResolvedValueOnce({
+      ...quote,
+      sources: { pricing: "G6_REAL", shipping: "NOT_QUOTED", benefits: "G5_FIXTURE", inventoryRevalidation: "G6_REAL" },
+    });
+
+    render(<CheckoutFlow />);
+    await screen.findByText(/Se encontraron 2 productos/);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
+    await screen.findByRole("heading", { name: "Resumen de envío" });
+
+    expect(screen.getByRole("heading", { name: "Precio y disponibilidad" })).toBeDefined();
+    expect(screen.getByLabelText("Código promocional")).toBeDefined();
+    expect((screen.getByRole("button", { name: "Consulta solo lectura; compra deshabilitada" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/no es un total de compra/)).toBeDefined();
+    expect(api.prepare).not.toHaveBeenCalled();
   });
 
   it("shows the bff labels and never resends the order while verifying a SUBMITTED operation that needs recovery", async () => {

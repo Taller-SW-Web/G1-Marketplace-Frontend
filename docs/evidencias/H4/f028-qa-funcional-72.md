@@ -53,3 +53,38 @@ Revisión independiente de los casos y esta ficha; revisión visual/accesibilida
 - Suite de componentes combinada #72/#74: 16/16 aprobadas.
 - E2E focal de historial y filtros, Edge local + fixtures: 2/2 aprobadas con `playwright.f028-qa-local.config.ts`.
 - También se intentó la E2E general `tests/orders.e2e.spec.ts`: 2/3 pasaron. El caso combinado que continúa desde detalle hasta seguimiento no encontró el encabezado de seguimiento después del clic. Ese escenario cruza a F-032/#80, cuya PR #209 está en revisión; no se modificó aquí. La PR usa el spec focal para #72/#74 y no presenta ese caso como aprobado.
+
+## Revalidación focal sobre `origin/develop` · corte 2026-12-03
+
+**Fecha/hora Lima:** 2026-12-03 13:56 (-05:00). **Rama:** `feat/f028-qa-retest`. **SHA base local:** `2d2eb4a0a3d629900b0fae59651249289f28a4ba`, el mismo corte de `origin/develop` indicado para esta revalidación. `git fetch origin develop` no pudo refrescar la referencia por falta de resolución DNS (`Could not resolve host: github.com`); la rama de trabajo se creó desde la referencia local `origin/develop` que ya apuntaba a ese SHA.
+
+### Revisión de F-028 desde la evidencia anterior
+
+- La implementación base ya está integrada por la PR #210 (`f87705c`). Desde el corte anterior, la PR #211 añadió controles opcionales de recompra a `OrderList`; `OrdersHistory` los mantiene desactivados por defecto (`reorderEnabled = false`). La comparación de `OrdersHistory`, `OrderList` y las pruebas focales no mostró regresión local de F-028. No fue necesario cambiar código de producto.
+- La suite `tests/components/orders-history.test.tsx` verifica F-028 junto con tres casos etiquetados F-029. El resultado total se conserva como resultado de la suite compartida; los tres casos F-029 no se asignan ni se reportan como parte de esta revalidación.
+- **MOCK — PASS:** carga/lista y aviso de fuente MOCK, carga pendiente, ausencia de identidad del cliente en la solicitud del navegador, enlaces de detalle, estado vacío, metadatos y navegación, limpieza de la lista anterior ante 401, página fuera de rango, 503/reintento y respuesta inválida. Las pruebas interceptan `fetch` con `vi.stubGlobal` y respuestas `Response` sintéticas.
+
+### Comando y resultado de componente
+
+Entorno local: Windows, Node `v22.20.0`, npm `10.9.3`, Vitest `5.0.4`. `npm ci --offline --no-audit --no-fund` no pudo resolver desde caché `zod-validation-error@4.0.2` (`ENOTCACHED`); la ejecución focal se hizo con Vitest disponible localmente en `node_modules`.
+
+```text
+node_modules\.bin\vitest.cmd run tests\components\orders-history.test.tsx
+Test Files  1 passed (1)
+Tests       16 passed (16)
+Exit code   0
+```
+
+### E2E e integración
+
+- **E2E focal — NOT_RUN:** la E2E dedicada `tests/f028-f029-qa.e2e.spec.ts` usa fixture sintético y fue filtrada al título único F-028. La configuración temporal no versionada en `test-results/f028-qa-retest/` probó el puerto alternativo `3219`; Next rechazó iniciar un segundo servidor de desarrollo para el mismo checkout porque ya veía el `.next/dev` activo en `3218` (PID `6640`). La repetición en `3218` falló con `EADDRINUSE`. No se cuenta como aprobado ni se atribuye a una regresión del historial. No se detuvo ningún proceso.
+- El primer filtro `F-028` también coincidió con el título compartido del grupo F-028/F-029: seleccionó ambos casos y la salida inicial los marcó `x`, pero quedó sin detalle de fallo. Ese intento compartido es inconcluso y no se cuenta como validación de F-028. El único comando focal aislado fue:
+
+```text
+node_modules\.bin\playwright.cmd test --config=test-results\f028-qa-retest\playwright.config.ts tests\f028-f029-qa.e2e.spec.ts --grep "F-028 muestra el historial sintético sin enviar identidad del cliente$"
+Resultado: NOT_RUN; Next no pudo iniciar por conflicto local del servidor de desarrollo/puerto.
+```
+
+- **REAL — NOT_RUN:** no se llamó al Backend, G5, ni a servicios reales; no se usaron credenciales, pedidos reales, Docker o PostgreSQL. La integración G5, el despliegue/revisión independiente y cualquier comprobación visual/accesible siguen pendientes.
+
+La PR #210 ya integró la implementación base. Este corte actualiza la evidencia funcional local y se vincula con FE #72 y SPECS #31 por trazabilidad; no cubre integración G5 ni cierra FE #72. La issue permanece abierta.
