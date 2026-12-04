@@ -4,6 +4,7 @@ import { useState, useCallback, useRef } from 'react';
 import type { AddCartFlowState, AddToCartPayload, CartItemPresentation, CartMutationResult } from './types';
 import { addCartItemApi } from './api';
 import { rememberCartPresentation } from './cart-presentation';
+import { notifyCartChanged } from './cart-events';
 
 export interface UseAddCartItemOptions {
   useMock?: boolean;
@@ -44,6 +45,7 @@ export function useAddCartItem(options: UseAddCartItemOptions = {}) {
             setState('ADDED');
           }
           setFeedbackOpen(true);
+          if (!useMock) notifyCartChanged();
           onSuccess?.(result);
         } else {
           setState('ERROR');
