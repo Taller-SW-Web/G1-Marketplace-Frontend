@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { ordersBackendTimeout } from "../../request-timeout";
+import { marketplaceApiEndpoint, marketplaceApiFetch } from "@/shared/server/marketplace-url";
 
 export const dynamic = "force-dynamic";
 
@@ -23,17 +24,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ or
     if ((await request.text()).length > 0) {
       return Response.json({ error: { code: "EMPTY_BODY_REQUIRED" } }, { status: 400, headers: { "Cache-Control": "no-store" } });
     }
-    const base = new URL(process.env.MARKETPLACE_API_URL || "http://127.0.0.1:10000");
-    const localHttp = process.env.NODE_ENV !== "production" && base.protocol === "http:"
-      && ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
-    if ((base.protocol !== "https:" && !localHttp) || base.username || base.password
-      || base.pathname !== "/" || base.search || base.hash) {
-      throw new Error("Invalid BFF origin");
-    }
-    const url = new URL(`/api/v1/orders/${encodeURIComponent(orderId)}/reorder`, base);
+    const url = marketplaceApiEndpoint(`/api/v1/orders/${encodeURIComponent(orderId)}/reorder`);
     const sessionCookie = request.cookies.get("__Host-g1_session")?.value ?? request.cookies.get("g1_session")?.value;
     const cookieName = request.cookies.has("__Host-g1_session") ? "__Host-g1_session" : "g1_session";
-    const response = await fetch(url, {
+    const response = await marketplaceApiFetch(url, {
       method: "POST",
       cache: "no-store",
       redirect: "error",
