@@ -9,9 +9,24 @@ import { CartItemThumbnail, useCartItemPresentation } from './CartItemThumbnail'
 export interface CartLineProps {
   line: CartItemDTO;
   busy?: boolean;
+  authenticated?: boolean;
   onQuantityChange?: (sku: string, qty: number) => void;
   onRemove?: (sku: string) => void;
-  onMoveToWishlist?: (sku: string) => void;
+  onMoveToWishlist?: (sku: string) => Promise<void> | void;
+  onRequireAuth?: (returnPath: string) => void;
+}
+
+function formatAttentionMessage(attention: string): string {
+  switch (attention) {
+    case 'PRECIO_PENDIENTE':
+      return 'Precio pendiente de confirmación';
+    case 'SIN_STOCK':
+      return 'Producto sin stock disponible. Quítalo o guárdalo en favoritos para continuar.';
+    case 'DISPONIBILIDAD_PENDIENTE':
+      return 'No pudimos confirmar la disponibilidad en este momento.';
+    default:
+      return attention;
+  }
 }
 
 /**
@@ -23,9 +38,11 @@ export interface CartLineProps {
 export function CartLine({
   line,
   busy = false,
+  authenticated = true,
   onQuantityChange,
   onRemove,
   onMoveToWishlist,
+  onRequireAuth,
 }: CartLineProps) {
   const [prevQuantity, setPrevQuantity] = useState(line.quantity);
   const [draftQuantity, setDraftQuantity] = useState(String(line.quantity));
@@ -103,7 +120,7 @@ export function CartLine({
           {line.attention && (
             <div className="cart-line-attention" role="status">
               <span className="cart-line-attention-icon" aria-hidden="true">i</span>
-              <span>{line.attention === 'PRECIO_PENDIENTE' ? 'Precio pendiente de confirmación' : line.attention}</span>
+              <span>{formatAttentionMessage(line.attention)}</span>
             </div>
           )}
         </div>
@@ -138,7 +155,7 @@ export function CartLine({
             type="button"
             variant="secondary"
             size="sm"
-            disabled={busy || line.quantity >= 99}
+            disabled={busy || line.quantity >= 99 || line.availability === 'OUT_OF_STOCK'}
             onClick={() => onQuantityChange?.(line.sku, line.quantity + 1)}
             aria-label="Aumentar cantidad"
             className="cart-quantity-btn"
@@ -151,8 +168,10 @@ export function CartLine({
           {onMoveToWishlist && (
             <MoveCartToWishlistAction
               sku={line.sku}
+              authenticated={authenticated}
               busy={busy}
               onMove={onMoveToWishlist}
+              onRequireAuth={onRequireAuth}
             />
           )}
           {onRemove && (

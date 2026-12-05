@@ -4,6 +4,7 @@
  */
 
 export type AvailabilityState = 'UNSELECTED' | 'UNAVAILABLE' | 'AVAILABLE' | 'STOCK_LOW';
+export type CartItemAvailability = AvailabilityState | 'OUT_OF_STOCK';
 
 export interface CartUnitPrice {
   amount: number;
@@ -13,12 +14,13 @@ export interface CartUnitPrice {
 
 export interface CartItemDTO {
   sku: string;
+  productId?: string;
   name?: string;
   quantity: number;
   unitPrice?: CartUnitPrice;
   imageUrl?: string;
   variantName?: string;
-  availability?: AvailabilityState;
+  availability?: CartItemAvailability;
   attention?: string | null;
 }
 
@@ -118,6 +120,7 @@ export type MergeStatus = 'IDLE' | 'MERGING' | 'MERGED' | 'NO_SOURCE' | 'FAILED'
 
 export interface CartMergeCoordinatorProps {
   sessionReady: boolean;
+  useMock?: boolean;
   returnPath?: string;
   onMerged?: (result: CartMergeResult) => void;
   onFailed?: () => void;
