@@ -57,7 +57,7 @@
 }
 
 /* The existing logo export includes clear space around the mark. */
-.marketplace-brand img {
+.marketplace-header-row .marketplace-brand img {
   width: 100%;
   height: auto;
   inset: 50% auto auto 50%;

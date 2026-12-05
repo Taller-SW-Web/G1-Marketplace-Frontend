@@ -1,11 +1,13 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { GET, POST, PATCH } from "../../src/app/api/cart/[...path]/route";
+import { GET, POST, PATCH, DELETE } from "../../src/app/api/cart/[...path]/route";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("cart proxy with the shared Backend", () => {
+  beforeEach(() => { vi.stubEnv("G1_WEB_ORIGIN", "https://web.example"); });
+
   it("uses an anonymous cart in production and never requests a default mock identity", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("MARKETPLACE_API_URL", "https://marketplace.example");
@@ -45,12 +47,51 @@ describe("cart proxy with the shared Backend", () => {
     vi.stubGlobal("fetch", upstream);
     const body = JSON.stringify({ sku: "fixture-sku", quantity: 1 });
     const response = await POST(new NextRequest("https://web.example/api/cart/items", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body,
+      method: "POST", headers: { "Content-Type": "application/json", Origin: "https://web.example", "Sec-Fetch-Site": "same-origin" }, body,
     }), { params: Promise.resolve({ path: ["items"] }) });
     expect(response.status).toBe(201);
     expect(upstream).toHaveBeenCalledTimes(1);
     expect(String(upstream.mock.calls[0][0])).toBe("https://marketplace.example/api/v1/carts/current/items");
     expect(upstream.mock.calls[0][1].body).toBe(body);
+    expect(upstream.mock.calls[0][1].headers.get("Origin")).toBe("https://web.example");
+    expect(upstream.mock.calls[0][1].headers.get("Sec-Fetch-Site")).toBe("same-origin");
+  });
+
+  it("rejects missing, foreign, or cross-site Origins before contacting the Backend", async () => {
+    const upstream = vi.fn();
+    vi.stubGlobal("fetch", upstream);
+    const originHeaders: Array<Record<string, string>> = [
+      {},
+      { Origin: "https://evil.example" },
+      { Origin: "https://web.example", "Sec-Fetch-Site": "cross-site" },
+    ];
+
+    for (const headers of originHeaders) {
+      const response = await POST(new NextRequest("https://web.example/api/cart/current/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify({ sku: "fixture-sku", quantity: 1 }),
+      }), { params: Promise.resolve({ path: ["current", "items"] }) });
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: { code: "FORBIDDEN" } });
+    }
+
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("returns 204 without a body when the Backend removes an item, instead of a false 503 (F-018)", async () => {
+    vi.stubEnv("MARKETPLACE_API_URL", "https://marketplace.example");
+    const upstream = vi.fn().mockResolvedValue(new Response(null, { status: 204, headers: { "X-Cart-Version": "5" } }));
+    vi.stubGlobal("fetch", upstream);
+    const response = await DELETE(new NextRequest("https://web.example/api/cart/current/items/SKU-1", {
+      method: "DELETE", headers: { "If-Match": "4", Origin: "https://web.example", "Sec-Fetch-Site": "same-origin" },
+    }), { params: Promise.resolve({ path: ["current", "items", "SKU-1"] }) });
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    expect(response.headers.get("X-Cart-Version")).toBe("5");
+    expect(String(upstream.mock.calls[0][0])).toBe("https://marketplace.example/api/v1/carts/current/items/SKU-1");
+    expect(upstream.mock.calls[0][1].headers.get("If-Match")).toBe("4");
+    expect(upstream.mock.calls[0][1].headers.get("Origin")).toBe("https://web.example");
   });
 
   it("rejects arbitrary proxy paths before contacting any service", async () => {
@@ -73,7 +114,7 @@ describe("cart proxy with the shared Backend", () => {
     const response = await PATCH(
       new NextRequest("https://web.example/api/cart/current/items/INKA-PRO-M", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", "If-Match": "1" },
+        headers: { "Content-Type": "application/json", "If-Match": "1", Origin: "https://web.example" },
         body,
       }),
       { params: Promise.resolve({ path: ["current", "items", "INKA-PRO-M"] }) }
@@ -161,6 +202,7 @@ describe("cart proxy with the shared Backend", () => {
         headers: {
           Authorization: 'Bearer test-jwt',
           Cookie: 'cart_session=anon-to-merge',
+          Origin: 'https://web.example',
         },
       }),
       { params: Promise.resolve({ path: ['current', 'merge-anonymous'] }) }
@@ -195,6 +237,7 @@ describe("cart proxy with the shared Backend", () => {
         method: 'POST',
         headers: {
           Authorization: 'Bearer test-jwt-token',
+          Origin: 'https://web.example',
         },
       }),
       { params: Promise.resolve({ path: ['current', 'items', 'INKA-PRO-M', 'move-to-wishlist'] }) }

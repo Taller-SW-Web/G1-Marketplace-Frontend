@@ -184,4 +184,17 @@ describe("CheckoutFlow local fixtures", () => {
     expect(screen.getAllByText(/Subtotal de productos/).length).toBeGreaterThan(0);
     expect(screen.queryByText("Total estimado")).toBeNull();
   });
+
+  it("does not present a mixed-source G6 price check as a purchase total", () => {
+    const base = createFixtureQuote("ADR-MOCK-0001");
+    const quote: CheckoutQuote = {
+      ...base,
+      sources: { pricing: "G6_REAL", shipping: "NOT_QUOTED", benefits: "G5_FIXTURE", inventoryRevalidation: "G6_REAL" },
+    };
+    render(<CheckoutTotalsSummary quote={quote} />);
+
+    expect(screen.getByText("Importe parcial")).toBeDefined();
+    expect(screen.getByText(/Envío no cotizado; no es un total de compra/)).toBeDefined();
+    expect(screen.queryByText("Total estimado")).toBeNull();
+  });
 });

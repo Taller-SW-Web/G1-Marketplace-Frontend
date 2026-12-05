@@ -2298,6 +2298,26 @@ body:has(.viewer-backdrop) {
 .order-detail-page { width: min(100% - 2rem, 72rem); margin: 0 auto; padding: 1.5rem 0 4rem; }
 .order-detail-section { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid var(--color-border, #d7dce2); border-radius: 1rem; background: var(--color-surface, #fff); }
 .order-detail-section h2 { margin: 0 0 1rem; font-size: 1.2rem; }
+.reorder-action { display: grid; justify-items: start; gap: .75rem; }
+.reorder-action h2 { margin: 0; }
+.reorder-action p { max-width: 44rem; margin: 0; color: var(--text-secondary, #52606d); line-height: 1.5; }
+.reorder-action .button { min-height: 44px; }
+.reorder-action--compact .button { min-height: 44px; white-space: nowrap; }
+.reorder-error { margin: 1rem 0 0; color: var(--color-danger, #a52622); }
+.orders-table-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.reorder-dialog-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 1rem; background: rgb(16 24 40 / 55%); }
+.reorder-dialog { width: min(100%, 38rem); max-height: min(85dvh, 48rem); overflow: auto; padding: 1.5rem; border-radius: 1rem; background: var(--surface-white, #fff); box-shadow: 0 1rem 3rem rgb(0 0 0 / 22%); }
+.reorder-dialog h2 { margin: 0 0 1rem; }
+.reorder-dialog section { margin-top: 1.25rem; }
+.reorder-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
+.reorder-dialog-actions > .button { min-height: 44px; }
+@media (max-width: 40rem) {
+  .reorder-dialog-backdrop { align-items: end; padding: 0; }
+  .reorder-dialog { width: 100%; max-height: 90dvh; padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom)); border-radius: 1rem 1rem 0 0; }
+  .reorder-dialog-actions > .button { flex: 1 1 auto; }
+  .order-card__actions .reorder-action--compact .button { width: 100%; }
+  .order-card__actions .reorder-action--compact { flex: 1 1 100%; }
+}
 .order-detail-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; margin: 0; }
 .order-detail-summary div { min-width: 0; }
 .order-detail-summary dt { color: var(--color-muted, #52606d); font-size: .9rem; }
