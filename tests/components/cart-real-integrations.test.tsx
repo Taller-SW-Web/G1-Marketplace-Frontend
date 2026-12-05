@@ -303,6 +303,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
         label: 'Short Runner',
         quantity: 2,
         partialRestore: false,
+        restoreStage: 'initial',
       });
 
       await act(async () => {
@@ -406,7 +407,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
         await result.current.handleUndoRemove();
       });
 
-      // Fallo parcial: NO borra lastRemoved ni el error, marca partialRestore=true
+      // Fallo parcial: NO borra lastRemoved ni el error, marca partialRestore=true y restoreStage=needs_patch
       expect(result.current.errorMessage).toContain('Se restauró 1 unidad de Casaca Trail');
       expect(result.current.errorMessage).toContain('cantidad original (3)');
       expect(result.current.lastRemoved).toMatchObject({
@@ -414,6 +415,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
         productId: productUuid,
         quantity: 3,
         partialRestore: true,
+        restoreStage: 'needs_patch',
       });
       expect(addSpy).toHaveBeenCalledTimes(1);
       expect(patchSpy).toHaveBeenCalledTimes(1);
@@ -428,6 +430,145 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       expect(patchSpy).toHaveBeenLastCalledWith('SKU-PARTIAL', 3, 4, false);
       expect(result.current.errorMessage).toBeUndefined();
       expect(result.current.lastRemoved).toBeNull();
+    });
+
+    it('handleUndoRemove es idempotente si POST de cantidad 1 tiene éxito y GET final falla (reintento no repite POST ni duplica unidad)', async () => {
+      const productUuid = '32a4172c-81b2-b643-1d0f-ae66f627f2ef';
+      let serverQty = 1;
+      let serverVersion = 2;
+      let failNextGet = false;
+
+      const buildServerCart = (): CartSnapshot => ({
+        cartId: 'CART-IDEMPOTENT',
+        version: serverVersion,
+        items:
+          serverQty > 0
+            ? [
+                {
+                  sku: 'SKU-QTY1',
+                  productId: productUuid,
+                  name: 'Medias Running',
+                  quantity: serverQty,
+                  unitPrice: { amount: 45, currency: 'PEN' },
+                },
+              ]
+            : [],
+        subtotal: serverQty > 0 ? { amount: 45 * serverQty, currency: 'PEN' } : null,
+      });
+
+      const getSpy = vi.spyOn(cartApi, 'getCartApi').mockImplementation(async () => {
+        if (failNextGet) {
+          failNextGet = false;
+          throw new Error('Error temporal al sincronizar el carrito.');
+        }
+        return buildServerCart();
+      });
+      vi.spyOn(cartApi, 'removeCartItemApi').mockImplementationOnce(async () => {
+        serverQty = 0;
+        serverVersion = 3;
+        return {
+          success: true,
+          status: 200,
+          code: 'ITEM_REMOVED',
+          message: 'Eliminado',
+          cart: buildServerCart(),
+        };
+      });
+      // Simula comportamiento real del backend: cada POST incrementa en +1 la línea existente
+      const addSpy = vi.spyOn(cartApi, 'addCartItemApi').mockImplementation(async () => {
+        serverQty += 1;
+        serverVersion += 1;
+        return {
+          success: true,
+          status: 201,
+          code: 'ITEM_CREATED',
+          message: 'Agregado',
+          cart: buildServerCart(),
+        };
+      });
+      const patchSpy = vi.spyOn(cartApi, 'updateCartItemQuantityApi');
+
+      const { result } = renderHook(() => useCurrentCart(false));
+
+      await waitFor(() => {
+        expect(result.current.status).toBe('ready');
+      });
+
+      await act(async () => {
+        await result.current.handleRemove('SKU-QTY1');
+      });
+      expect(serverQty).toBe(0);
+
+      // El POST de Undo tendrá éxito (qty -> 1), pero el GET final fallará
+      failNextGet = true;
+      await act(async () => {
+        await result.current.handleUndoRemove();
+      });
+
+      expect(addSpy).toHaveBeenCalledTimes(1);
+      expect(patchSpy).not.toHaveBeenCalled();
+      expect(serverQty).toBe(1);
+      expect(result.current.errorMessage).toContain('Se restauró Medias Running');
+      expect(result.current.lastRemoved).toMatchObject({
+        sku: 'SKU-QTY1',
+        productId: productUuid,
+        quantity: 1,
+        partialRestore: false,
+        restoreStage: 'needs_refresh',
+      });
+
+      // Reintentar Undo solo debe re-ejecutar GET (nunca repetir POST ni subir cantidad a 2)
+      const getCallsBeforeRetry = getSpy.mock.calls.length;
+      await act(async () => {
+        await result.current.handleUndoRemove();
+      });
+
+      expect(addSpy).toHaveBeenCalledTimes(1);
+      expect(patchSpy).not.toHaveBeenCalled();
+      expect(getSpy.mock.calls.length).toBeGreaterThan(getCallsBeforeRetry);
+      expect(serverQty).toBe(1);
+      expect(result.current.cart?.items).toHaveLength(1);
+      expect(result.current.cart?.items[0]?.quantity).toBe(1);
+      expect(result.current.errorMessage).toBeUndefined();
+      expect(result.current.lastRemoved).toBeNull();
+    });
+
+    it('CartPageContainer ofrece Reintentar sincronización cuando restoreStage es needs_refresh sin mostrar toast duplicado', () => {
+      const onUndoRemove = vi.fn();
+
+      render(
+        <CartPageContainer
+          cart={{
+            cartId: 'CART-SYNC',
+            version: 4,
+            items: [
+              {
+                sku: 'SKU-QTY1',
+                name: 'Medias Running',
+                quantity: 1,
+                unitPrice: { amount: 45, currency: 'PEN' },
+              },
+            ],
+            subtotal: { amount: 45, currency: 'PEN' },
+          }}
+          status="ready"
+          errorMessage="Se restauró Medias Running, pero no pudimos sincronizar la vista del carrito."
+          undoItem={{
+            sku: 'SKU-QTY1',
+            label: 'Medias Running',
+            quantity: 1,
+            partialRestore: false,
+            restoreStage: 'needs_refresh',
+          }}
+          onUndoRemove={onUndoRemove}
+          onDismissUndo={vi.fn()}
+        />
+      );
+
+      expect(screen.queryByRole('button', { name: /Deshacer eliminación/i })).toBeNull();
+      const syncRetryBtn = screen.getByRole('button', { name: 'Reintentar sincronización' });
+      fireEvent.click(syncRetryBtn);
+      expect(onUndoRemove).toHaveBeenCalledTimes(1);
     });
 
     it('flujo real deshacer eliminación → mover a favoritos conserva productId de extremo a extremo', async () => {

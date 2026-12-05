@@ -108,6 +108,7 @@ export default function CarritoPage() {
                 label: lastRemoved.label,
                 quantity: lastRemoved.quantity,
                 partialRestore: lastRemoved.partialRestore,
+                restoreStage: lastRemoved.restoreStage,
               }
             : null
         }

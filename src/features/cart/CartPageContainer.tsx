@@ -22,7 +22,13 @@ export interface CartPageContainerProps {
   onMoveToWishlist?: (sku: string) => Promise<void> | void;
   onRequireAuth?: (returnPath: string) => void;
   onDismissError?: () => void;
-  undoItem?: { sku: string; label: string; quantity?: number; partialRestore?: boolean } | null;
+  undoItem?: {
+    sku: string;
+    label: string;
+    quantity?: number;
+    partialRestore?: boolean;
+    restoreStage?: 'initial' | 'needs_patch' | 'needs_refresh';
+  } | null;
   undoBusy?: boolean;
   onUndoRemove?: () => void;
   onDismissUndo?: () => void;
@@ -85,13 +91,16 @@ export function CartPageContainer({
     );
   }
 
+  const undoStage = undoItem?.restoreStage ?? (undoItem?.partialRestore ? 'needs_patch' : 'initial');
+  const isUndoRecovery = Boolean(undoItem && undoStage !== 'initial');
+
   const feedbackNotices = (
     <>
       {errorMessage && (
         <div className="cart-inline-alert" role="alert">
           <p>{errorMessage}</p>
           <div className="cart-inline-alert-actions">
-            {undoItem?.partialRestore && onUndoRemove && (
+            {isUndoRecovery && onUndoRemove && (
               <Button
                 type="button"
                 variant="secondary"
@@ -99,7 +108,13 @@ export function CartPageContainer({
                 disabled={undoBusy}
                 onClick={onUndoRemove}
               >
-                {undoBusy ? 'Restaurando…' : `Reintentar cantidad (${undoItem.quantity ?? ''})`}
+                {undoBusy
+                  ? undoStage === 'needs_refresh'
+                    ? 'Sincronizando…'
+                    : 'Restaurando…'
+                  : undoStage === 'needs_refresh'
+                    ? 'Reintentar sincronización'
+                    : `Reintentar cantidad (${undoItem?.quantity ?? ''})`}
               </Button>
             )}
             {onDismissError && (
@@ -121,7 +136,7 @@ export function CartPageContainer({
           <p>{statusMessage}</p>
         </div>
       )}
-      {undoItem && !undoItem.partialRestore && onUndoRemove && onDismissUndo && (
+      {undoItem && undoStage === 'initial' && onUndoRemove && onDismissUndo && (
         <UndoRemovalFeedback
           key={undoItem.sku}
           label={undoItem.label}
