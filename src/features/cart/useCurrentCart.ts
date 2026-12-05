@@ -146,9 +146,11 @@ export function useCurrentCart(useMock: boolean = true) {
   const handleRemove = useCallback(
     async (sku: string) => {
       const removedLine = cart?.items.find((it) => it.sku === sku);
+      if (!cart || !removedLine) return;
       setIsBusy(true);
+      setErrorMessage(undefined);
       try {
-        const result = await removeCartItemApi(sku, cart?.version, useMock);
+        const result = await removeCartItemApi(sku, cart.version, useMock);
         if (!result.success) {
           if (result.status === 409 || result.code === 'CART_CONFLICT') {
             try {
@@ -163,7 +165,6 @@ export function useCurrentCart(useMock: boolean = true) {
           return;
         }
 
-        setErrorMessage(undefined);
         setCart((prev) => {
           if (!prev) return prev;
           const updatedItems = prev.items.filter((it) => it.sku !== sku);
@@ -171,7 +172,7 @@ export function useCurrentCart(useMock: boolean = true) {
             ...prev,
             version: result.cart?.version ?? prev.version + 1,
             items: updatedItems,
-            subtotal: updatedItems.length === 0 ? null : prev.subtotal,
+            subtotal: updatedItems.length === 0 ? null : undefined,
           };
           if (updatedItems.length === 0) {
             setStatus('empty');
@@ -179,16 +180,14 @@ export function useCurrentCart(useMock: boolean = true) {
           return newCart;
         });
 
-        if (removedLine) {
-          setLastRemoved({
-            sku: removedLine.sku,
-            ...(removedLine.productId ? { productId: removedLine.productId } : {}),
-            label: removedLine.name || removedLine.sku,
-            quantity: removedLine.quantity,
-            partialRestore: false,
-            restoreStage: 'initial',
-          });
-        }
+        setLastRemoved({
+          sku: removedLine.sku,
+          ...(removedLine.productId ? { productId: removedLine.productId } : {}),
+          label: removedLine.name || removedLine.sku,
+          quantity: removedLine.quantity,
+          partialRestore: false,
+          restoreStage: 'initial',
+        });
         notifyCartChanged();
       } catch (err: unknown) {
         setErrorMessage(err instanceof Error ? err.message : 'Error al eliminar el producto.');
