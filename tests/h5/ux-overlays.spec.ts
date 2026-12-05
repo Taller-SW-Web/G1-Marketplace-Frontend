@@ -91,16 +91,23 @@ for (const width of [1280, 390]) {
 
     test("O-006 · eliminación rechazada y luego confirmada desde el carrito", async ({ page }, info) => {
       await page.route("**/api/v1/auth/session", route => route.fulfill({ json: anonymous }));
+      let removed = false;
       await page.route("**/api/cart/current", route => route.fulfill({ json: { data: {
-        cartId: "CART-QA", version: 1, items: [{ sku: "SKU-QA", name: "Polo de prueba", quantity: 1 }],
+        cartId: "CART-QA", version: removed ? 2 : 1,
+        items: removed ? [] : [{ sku: "SKU-QA", name: "Polo de prueba", quantity: 1 }],
       } } }));
       const versions: Array<string | undefined> = [];
       await page.route("**/api/cart/current/items/SKU-QA", route => {
         expect(route.request().method()).toBe("DELETE");
         versions.push(route.request().headers()["if-match"]);
-        return versions.length === 1
-          ? route.fulfill({ status: 503, json: { code: "COMMERCE_DATA_UNAVAILABLE" } })
-          : route.fulfill({ status: 204, headers: { "x-cart-version": "2" } });
+        if (versions.length === 1) {
+          return route.fulfill({ status: 503, json: {
+            code: "COMMERCE_DATA_UNAVAILABLE",
+            message: "No pudimos quitar el producto de tu carrito. Inténtalo nuevamente.",
+          } });
+        }
+        removed = true;
+        return route.fulfill({ status: 204, headers: { "x-cart-version": "2" } });
       });
       await page.goto("/carrito");
       const main = page.getByRole("main");
@@ -112,9 +119,10 @@ for (const width of [1280, 390]) {
       await capture(page, info, "o006-eliminacion-rechazada");
       await remove.click();
       await expect(main.getByRole("heading", { name: "Tu carrito está vacío" })).toBeVisible();
-      await expect(main.getByRole("status")).toHaveText("Quitaste Polo de prueba del carrito.");
+      const feedback = main.getByRole("status").filter({ hasText: "Quitaste Polo de prueba del carrito." });
+      await expect(feedback).toBeVisible();
       await expect(main.getByRole("link", { name: "Explorar catálogo" })).toBeVisible();
-      await expect(main.getByRole("button", { name: /Deshacer/ })).toHaveCount(0);
+      await expect(feedback.getByRole("button", { name: "Deshacer eliminación de Polo de prueba" })).toBeVisible();
       expect(versions).toEqual(["1", "1"]);
       await capture(page, info, "o006-eliminacion-confirmada");
     });

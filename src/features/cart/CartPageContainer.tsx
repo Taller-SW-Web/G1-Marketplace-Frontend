@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { CartSnapshot } from './types';
 import { CartLine } from './CartLine';
 import { CartSubtotal } from './CartSubtotal';
+import { UndoRemovalFeedback } from './UndoRemovalFeedback';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Button } from '@/shared/ui/Button';
 import { CartIllustration } from '@/shared/ui/Illustrations';
@@ -12,11 +13,25 @@ export interface CartPageContainerProps {
   cart: CartSnapshot | null;
   status: 'loading' | 'ready' | 'empty' | 'error';
   errorMessage?: string;
-  removedItemName?: string;
+  statusMessage?: string | null;
+  authenticated?: boolean;
   onRetry?: () => void;
   onCheckout?: () => void;
   onQuantityChange?: (sku: string, qty: number) => void;
   onRemove?: (sku: string) => void;
+  onMoveToWishlist?: (sku: string) => Promise<void> | void;
+  onRequireAuth?: (returnPath: string) => void;
+  onDismissError?: () => void;
+  undoItem?: {
+    sku: string;
+    label: string;
+    quantity?: number;
+    partialRestore?: boolean;
+    restoreStage?: 'initial' | 'needs_patch' | 'needs_refresh';
+  } | null;
+  undoBusy?: boolean;
+  onUndoRemove?: () => void;
+  onDismissUndo?: () => void;
   isBusy?: boolean;
 }
 
@@ -29,11 +44,19 @@ export function CartPageContainer({
   cart,
   status,
   errorMessage,
-  removedItemName,
+  statusMessage,
+  authenticated = true,
   onRetry,
   onCheckout = () => {},
   onQuantityChange,
   onRemove,
+  onMoveToWishlist,
+  onRequireAuth,
+  onDismissError,
+  undoItem,
+  undoBusy = false,
+  onUndoRemove,
+  onDismissUndo,
   isBusy = false,
 }: CartPageContainerProps) {
   if (status === 'loading') {
@@ -68,18 +91,71 @@ export function CartPageContainer({
     );
   }
 
+  const undoStage = undoItem?.restoreStage ?? (undoItem?.partialRestore ? 'needs_patch' : 'initial');
+  const isUndoRecovery = Boolean(undoItem && undoStage !== 'initial');
+
+  const feedbackNotices = (
+    <>
+      {errorMessage && (
+        <div className="cart-inline-alert" role="alert">
+          <p>{errorMessage}</p>
+          <div className="cart-inline-alert-actions">
+            {isUndoRecovery && onUndoRemove && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={undoBusy}
+                onClick={onUndoRemove}
+              >
+                {undoBusy
+                  ? undoStage === 'needs_refresh'
+                    ? 'Sincronizando…'
+                    : 'Restaurando…'
+                  : undoStage === 'needs_refresh'
+                    ? 'Reintentar sincronización'
+                    : `Reintentar cantidad (${undoItem?.quantity ?? ''})`}
+              </Button>
+            )}
+            {onDismissError && (
+              <Button
+                type="button"
+                variant="tertiary"
+                size="sm"
+                onClick={onDismissError}
+                aria-label="Cerrar mensaje de error"
+              >
+                Cerrar
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      {statusMessage && (
+        <div className="cart-inline-status" role="status" aria-live="polite">
+          <p>{statusMessage}</p>
+        </div>
+      )}
+      {undoItem && undoStage === 'initial' && onUndoRemove && onDismissUndo && (
+        <UndoRemovalFeedback
+          key={undoItem.sku}
+          label={undoItem.label}
+          busy={undoBusy}
+          onUndo={onUndoRemove}
+          onDismiss={onDismissUndo}
+        />
+      )}
+    </>
+  );
+
   const items = cart?.items ?? [];
   const isEmpty = status === 'empty' || items.length === 0;
-
-  const removalNotice = <p role="status" aria-live="polite" className={removedItemName ? 'cart-loading-banner' : 'sr-only'}>
-    {removedItemName && `Quitaste ${removedItemName} del carrito.`}
-  </p>;
 
   if (isEmpty) {
     return (
       <main className="cart-page-container container">
         <h1 className="cart-page-title">Carrito de compras</h1>
-        {removalNotice}
+        {feedbackNotices}
         <div className="cart-empty-wrapper">
           <EmptyState
             title="Tu carrito está vacío"
@@ -98,8 +174,8 @@ export function CartPageContainer({
     );
   }
 
-  // Calcular subtotal si todos los ítems tienen precio disponible y sin advertencias pendientes
-  const hasIncompletePrices = items.some((it) => !it.unitPrice || Boolean(it.attention));
+  // Bloquear subtotal/checkout si falta precio, hay advertencias de atención o falta stock real en G6
+  const hasIncompletePrices = items.some((it) => !it.unitPrice || Boolean(it.attention) || it.availability === 'OUT_OF_STOCK');
   const subtotal = hasIncompletePrices
     ? null
     : (cart?.subtotal !== undefined && cart.subtotal !== null
@@ -118,11 +194,8 @@ export function CartPageContainer({
         </span>
       </div>
 
-      {removalNotice}
-      {errorMessage && <div className="cart-error-state" role="alert">
-        <p>{errorMessage}</p>
-        {onRetry && <Button onClick={onRetry}>Reintentar carga</Button>}
-      </div>}
+      {feedbackNotices}
+
       <div className="cart-grid-layout">
         {/* Listado de ítems */}
         <section className="cart-lines-list" aria-label="Productos en tu carrito">
@@ -131,8 +204,11 @@ export function CartPageContainer({
               key={line.sku}
               line={line}
               busy={isBusy}
+              authenticated={authenticated}
               onQuantityChange={onQuantityChange}
               onRemove={onRemove}
+              onMoveToWishlist={onMoveToWishlist}
+              onRequireAuth={onRequireAuth}
             />
           ))}
         </section>
