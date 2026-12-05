@@ -4,9 +4,10 @@ import {
   DEFAULT_MARKETPLACE_API_BASE_PATH,
   marketplaceApiBasePath,
   marketplaceApiEndpoint,
+  marketplaceApiFetch,
   marketplaceApiUrl,
 } from "../../src/shared/server/marketplace-url";
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 it("allows only the explicitly configured Docker hostname for internal HTTP", () => {
   vi.stubEnv("MARKETPLACE_API_URL", "http://backend:10000");
@@ -33,8 +34,20 @@ it.each(["http://public.example", "https://user:password@marketplace.example", "
 describe("published API base path (FE #140)", () => {
   it("defaults to /api/v1", () => {
     vi.stubEnv("MARKETPLACE_API_BASE_PATH", "");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "");
     expect(marketplaceApiBasePath()).toBe(DEFAULT_MARKETPLACE_API_BASE_PATH);
     expect(marketplaceApiBasePath()).toBe("/api/v1");
+  });
+
+  it("defaults to the G1 APIM /v1 prefix when its subscription key is configured", () => {
+    vi.stubEnv("MARKETPLACE_API_BASE_PATH", "");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "server-only-test-key");
+    vi.stubEnv("MARKETPLACE_API_URL", "https://apim-g1-marketplace-20.azure-api.net");
+
+    expect(marketplaceApiBasePath()).toBe("/v1");
+    expect(marketplaceApiEndpoint("/api/v1/carts/current").toString()).toBe(
+      "https://apim-g1-marketplace-20.azure-api.net/v1/carts/current",
+    );
   });
 
   it.each(["/v1", "/api/v1", "/marketplace/g1/v1", "/v1.0"])(
@@ -77,5 +90,23 @@ describe("published API base path (FE #140)", () => {
     expect(url.origin).toBe("https://apim.example.com");
     expect(url.username).toBe("");
     expect(url.password).toBe("");
+  });
+
+  it("adds the server subscription key as api-key only to the configured APIM origin", async () => {
+    vi.stubEnv("MARKETPLACE_API_URL", "https://apim-g1-marketplace-20.azure-api.net");
+    vi.stubEnv("MARKETPLACE_API_BASE_PATH", "/v1");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "server-only-test-key");
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await marketplaceApiFetch(marketplaceApiEndpoint("/api/v1/wishlist"), {
+      headers: { Accept: "application/json", "api-key": "untrusted-header" },
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.toString()).toBe("https://apim-g1-marketplace-20.azure-api.net/v1/wishlist");
+    const headers = new Headers(init.headers);
+    expect(headers.get("Accept")).toBe("application/json");
+    expect(headers.get("api-key")).toBe("server-only-test-key");
   });
 });
