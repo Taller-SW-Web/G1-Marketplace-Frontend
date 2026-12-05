@@ -7,7 +7,7 @@ export function Footer() {
         <div className="marketplace-footer-main">
           <div>
             <Link className="footer-brand" href="/">
-              <img src="/brand/logo-blanco.png" width="156" height="56" alt="Inka Athletics" />
+              <img src="/brand/logo-blanco.png" width="468" height="167" alt="Inka Athletics" />
             </Link>
             <p>Deporte a tu ritmo.</p>
           </div>
