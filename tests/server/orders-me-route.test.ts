@@ -11,6 +11,7 @@ describe("GET /api/orders/me", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     if (originalBase === undefined) delete process.env.MARKETPLACE_API_URL;
     else process.env.MARKETPLACE_API_URL = originalBase;
   });
@@ -31,5 +32,27 @@ describe("GET /api/orders/me", () => {
     expect(JSON.stringify(init)).not.toMatch(/authorization|customerId/i);
     expect(response.status).toBe(200);
     expect(response.headers.get("X-Orders-Source")).toBe("MOCK");
+  });
+
+  it("forwards the session and paging to APIM without returning its subscription key", async () => {
+    vi.stubEnv("MARKETPLACE_API_URL", "https://apim-g1-marketplace-20.azure-api.net");
+    vi.stubEnv("MARKETPLACE_API_BASE_PATH", "/v1");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "server-only-test-key");
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ data: [] }, { headers: { "api-key": "not-for-browser" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const session = `__Host-g1_session=${"a".repeat(43)}`;
+
+    const response = await GET(new NextRequest("https://web.example/api/orders/me?page=2&pageSize=5", {
+      headers: { Cookie: session, "api-key": "untrusted-header" },
+    }));
+
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.toString()).toBe("https://apim-g1-marketplace-20.azure-api.net/v1/orders/me?page=2&pageSize=5");
+    const headers = new Headers(init.headers);
+    expect(headers.get("Cookie")).toBe(session);
+    expect(headers.get("api-key")).toBe("server-only-test-key");
+    expect(headers.has("Authorization")).toBe(false);
+    expect(response.status).toBe(200);
+    expect(response.headers.has("api-key")).toBe(false);
   });
 });

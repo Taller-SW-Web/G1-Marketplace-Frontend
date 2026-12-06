@@ -39,9 +39,9 @@ describe("published API base path (FE #140)", () => {
     expect(marketplaceApiBasePath()).toBe("/api/v1");
   });
 
-  it("defaults to the G1 APIM /v1 prefix when its subscription key is configured", () => {
+  it("defaults to /v1 based on the G1 APIM origin, even before its key is configured", () => {
     vi.stubEnv("MARKETPLACE_API_BASE_PATH", "");
-    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "server-only-test-key");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "");
     vi.stubEnv("MARKETPLACE_API_URL", "https://apim-g1-marketplace-20.azure-api.net");
 
     expect(marketplaceApiBasePath()).toBe("/v1");
@@ -101,6 +101,7 @@ describe("published API base path (FE #140)", () => {
 
     await marketplaceApiFetch(marketplaceApiEndpoint("/api/v1/wishlist"), {
       headers: { Accept: "application/json", "api-key": "untrusted-header" },
+      redirect: "follow",
     });
 
     const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
@@ -108,5 +109,32 @@ describe("published API base path (FE #140)", () => {
     const headers = new Headers(init.headers);
     expect(headers.get("Accept")).toBe("application/json");
     expect(headers.get("api-key")).toBe("server-only-test-key");
+    expect(init.redirect).toBe("error");
+  });
+
+  it.each(["", "invalid key"])("does not send requests to G1 APIM with a missing or invalid key", (key) => {
+    vi.stubEnv("MARKETPLACE_API_URL", "https://apim-g1-marketplace-20.azure-api.net");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", key);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(() => marketplaceApiFetch(marketplaceApiEndpoint("/orders/me"))).toThrow("Missing or invalid Marketplace APIM subscription key");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("preserves the direct backend path without forwarding any subscription key", async () => {
+    vi.stubEnv("MARKETPLACE_API_URL", "https://backend.example");
+    vi.stubEnv("MARKETPLACE_API_BASE_PATH", "");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "server-only-test-key");
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await marketplaceApiFetch(marketplaceApiEndpoint("/orders/me"), {
+      headers: new Headers({ "Api-Key": "untrusted-header" }),
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.toString()).toBe("https://backend.example/api/v1/orders/me");
+    expect(new Headers(init.headers).has("api-key")).toBe(false);
   });
 });

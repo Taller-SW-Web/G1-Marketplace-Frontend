@@ -5,7 +5,7 @@ import "server-only";
 /** Prefijo publicado por defecto del BFF de G1 (`/api/v1/catalog/...`). */
 export const DEFAULT_MARKETPLACE_API_BASE_PATH = "/api/v1";
 const APIM_MARKETPLACE_API_BASE_PATH = "/v1";
-const INTERNAL_MARKETPLACE_API_BASE_PATH = "/api/v1";
+const MARKETPLACE_APIM_ORIGIN = "https://apim-g1-marketplace-20.azure-api.net";
 
 /** Segmentos tolerados en el prefijo: sin `..`, sin barras duplicadas ni query. */
 const BASE_PATH_PATTERN = /^(?:\/[A-Za-z0-9._~-]+)+$/u;
@@ -38,11 +38,9 @@ export function marketplaceApiUrl(): URL {
  */
 export function marketplaceApiBasePath(): string {
   const configured = process.env.MARKETPLACE_API_BASE_PATH;
-  const candidate = configured === undefined || configured.trim() === ""
-    ? process.env.APIM_SUBSCRIPTION_KEY?.trim()
-      ? APIM_MARKETPLACE_API_BASE_PATH
-      : DEFAULT_MARKETPLACE_API_BASE_PATH
-    : configured.trim();
+  const candidate = configured?.trim() || (marketplaceApiUrl().origin === MARKETPLACE_APIM_ORIGIN
+    ? APIM_MARKETPLACE_API_BASE_PATH
+    : DEFAULT_MARKETPLACE_API_BASE_PATH);
   const segments = candidate.split("/");
   if (
     !BASE_PATH_PATTERN.test(candidate) ||
@@ -57,10 +55,10 @@ export function marketplaceApiBasePath(): string {
 /** Construye una URL pública sustituyendo el prefijo interno `/api/v1` si existe. */
 export function marketplaceApiEndpoint(path: string): URL {
   const normalized = path.startsWith("/") ? path : `/${path}`;
-  const suffix = normalized === INTERNAL_MARKETPLACE_API_BASE_PATH
+  const suffix = normalized === DEFAULT_MARKETPLACE_API_BASE_PATH
     ? ""
-    : normalized.startsWith(`${INTERNAL_MARKETPLACE_API_BASE_PATH}/`)
-      ? normalized.slice(INTERNAL_MARKETPLACE_API_BASE_PATH.length)
+    : normalized.startsWith(`${DEFAULT_MARKETPLACE_API_BASE_PATH}/`)
+      ? normalized.slice(DEFAULT_MARKETPLACE_API_BASE_PATH.length)
       : normalized;
   return new URL(`${marketplaceApiBasePath()}${suffix}`, marketplaceApiUrl());
 }
@@ -71,18 +69,21 @@ type MarketplaceRequestInit = Omit<RequestInit, "headers"> & {
 
 /** Envía la clave de suscripción únicamente desde el servidor al origen Marketplace configurado. */
 export function marketplaceApiFetch(url: URL, init: MarketplaceRequestInit = {}): Promise<Response> {
-  if (url.origin !== marketplaceApiUrl().origin) {
+  if (url.origin !== marketplaceApiUrl().origin || url.username || url.password) {
     throw new Error("Invalid Marketplace API destination");
   }
 
   const headers = init.headers instanceof Headers ? new Headers(init.headers) : { ...init.headers };
   if (headers instanceof Headers) headers.delete("api-key");
   else for (const name of Object.keys(headers)) if (name.toLowerCase() === "api-key") delete headers[name];
-  const subscriptionKey = process.env.APIM_SUBSCRIPTION_KEY?.trim();
-  if (subscriptionKey) {
+  if (url.origin === MARKETPLACE_APIM_ORIGIN) {
+    const subscriptionKey = process.env.APIM_SUBSCRIPTION_KEY?.trim();
+    if (!subscriptionKey || !/^[\x21-\x7E]+$/u.test(subscriptionKey)) {
+      throw new Error("Missing or invalid Marketplace APIM subscription key");
+    }
     if (headers instanceof Headers) headers.set("api-key", subscriptionKey);
     else headers["api-key"] = subscriptionKey;
   }
 
-  return fetch(url, { ...init, headers });
+  return fetch(url, { ...init, headers, redirect: "error" });
 }
