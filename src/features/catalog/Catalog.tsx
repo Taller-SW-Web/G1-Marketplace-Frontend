@@ -78,6 +78,7 @@ function CatalogResults({
   const categoryLinks = filters.state.status === "ready" ? filters.state.data.categories :
     categories.state.status === "ready" ? categories.state.data.categories : [];
   const brands = filters.state.status === "ready" ? filters.state.data.brands : [];
+  const totalProducts = state.status === "ready" ? state.data.page.totalElements : null;
   const returnPath = `/catalogo${query ? `?${query}` : ""}`;
   useEffect(() => {
     if(state.status !== "loading" && focusAfterPage.current) {
@@ -104,17 +105,15 @@ function CatalogResults({
   }
   return (
     <div className="container catalog-page catalog-listing">
-      {categoryLinks.length > 0 && (
-        <div className="catalog-hero">
-          <div className="catalog-hero-top">
-            <h1 className="catalog-hero-title" ref={heading} tabIndex={-1}>Todo el catálogo</h1>
-            {state.status === "ready" && (
-              <p className="catalog-hero-count">
-                <strong>{state.data.page.totalElements}</strong>
-                {state.data.page.totalElements === 1 ? "producto" : "productos"}
-              </p>
-            )}
-          </div>
+      <div className="catalog-hero">
+        <div className="catalog-hero-top">
+          <h1 className="catalog-hero-title" ref={heading} tabIndex={-1}>Todo el catálogo</h1>
+          <p className="catalog-hero-count" aria-hidden={totalProducts === null}>
+            <strong>{totalProducts ?? 0}</strong>
+            {totalProducts === 1 ? "producto" : "productos"}
+          </p>
+        </div>
+        {categoryLinks.length > 0 ? (
           <CategoryStrip
             onSelect={applyCriteria}
             items={categoryLinks.map((category) => ({
@@ -124,13 +123,12 @@ function CatalogResults({
               current: params.get("categoryIds") === category.categoryId,
             }))}
           />
-        </div>
-      )}
+        ) : <div className="catalog-category-strip" aria-hidden="true" />}
+      </div>
       <div className="catalog-body">
       <CatalogFilters variant="panel" query={query} options={filters.state} fallbackCategories={categories.state} retryCategories={categories.retry} retry={filters.retry} onApply={applyCriteria} />
       <section className="catalog-results" aria-label="Productos del catálogo">
         <div className="catalog-result-toolbar">
-          {categoryLinks.length === 0 && <h1 className="sr-only" ref={heading} tabIndex={-1}>Catálogo</h1>}
           <p className="result-count" role="status" aria-live="polite">
             {q && <span className="catalog-search-summary">Mostrando resultados para “{q}”</span>}
             {state.status === "ready"

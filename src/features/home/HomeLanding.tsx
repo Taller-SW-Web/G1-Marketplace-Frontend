@@ -68,7 +68,12 @@ export function HomeLanding({
                 <Link className="hero-slide__cta" href="/catalogo">Ver todo el catálogo<span aria-hidden="true">→</span></Link>
               </div>
               <div className="hero-slide__art" aria-hidden="true">
-                <span className="hero-tile hero-tile--1 hero-tile--solo"><img src="/figma/hero-shoe.png" alt="" width="580" height="387" /></span>
+                <span className="hero-tile hero-tile--1 hero-tile--solo"><img
+                  src="/figma/hero-shoe-1160.webp"
+                  srcSet="/figma/hero-shoe-768.webp 768w, /figma/hero-shoe-1160.webp 1160w"
+                  sizes="(max-width: 767px) calc(100vw - 32px), min(45vw, 580px)"
+                  alt="" width="580" height="387" fetchPriority="high"
+                /></span>
               </div>
             </div>
           </div>

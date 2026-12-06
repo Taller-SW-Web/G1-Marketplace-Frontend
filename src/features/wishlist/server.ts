@@ -1,5 +1,5 @@
 import "server-only";
-import { marketplaceApiUrl } from "@/shared/server/marketplace-url";
+import { marketplaceApiEndpoint, marketplaceApiFetch } from "@/shared/server/marketplace-url";
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
@@ -99,16 +99,15 @@ export async function mutateWishlist(request: NextRequest, method: "POST" | "DEL
     return errorResponse("INVALID_REQUEST", 400);
   }
   if (!isProductId(productId)) return errorResponse("INVALID_PRODUCT_ID", 400);
-  let base: URL;
-  try {
-    base = marketplaceApiUrl();
-  } catch { return errorResponse("INTERNAL_ERROR", 500); }
   // Dot segments cannot be represented safely as standalone URL path segments.
   // Treat them as unavailable on this transport instead of normalizing to a different endpoint.
   if (method === "DELETE" && [".", ".."].includes(productId)) return errorResponse("INVALID_PRODUCT_ID", 400);
-  const destination = new URL(`/api/v1/wishlist/items${method === "DELETE" ? `/${encodeURIComponent(productId)}` : ""}`, base);
+  const apiPath = `/api/v1/wishlist/items${method === "DELETE" ? `/${encodeURIComponent(productId)}` : ""}`;
+  let destination: URL;
+  try { destination = marketplaceApiEndpoint(apiPath); }
+  catch { return errorResponse("INTERNAL_ERROR", 500); }
   try {
-    const response = real ? await bffFetch(request, destination.pathname, method, method === "POST" ? { productId } : undefined) : await fetch(destination, { method, redirect: "error", cache: "no-store",
+    const response = real ? await bffFetch(request, apiPath, method, method === "POST" ? { productId } : undefined) : await marketplaceApiFetch(destination, { method, redirect: "error", cache: "no-store",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(method === "POST" ? { "Content-Type": "application/json" } : {}) },
       ...(method === "POST" ? { body: JSON.stringify({ productId }) } : {}),

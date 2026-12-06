@@ -7,6 +7,7 @@ import { useAddCartItem } from "@/features/cart/useAddCartItem";
 import { Button } from "@/shared/ui/Button";
 import { FavoriteControl } from "@/features/wishlist/FavoriteControl";
 import { useListingPrice } from "./hooks/useListingPrice";
+import { useProductAvailability } from "./hooks/useProductAvailability";
 import { ListingCardPhotos } from "./ListingCardPhotos";
 import { ListingPrice } from "./ListingPrice";
 import type { ProductCardDTO } from "./types";
@@ -37,6 +38,9 @@ export function ProductCard({
 function ListingCard({ product, href, brand, priority }: { product: ProductCardDTO; href: string; brand?: string; priority?: boolean }) {
   const { ref, state } = useListingPrice(product.slug, product.productId);
   const sku = state.kind === "ready" ? state.onlySku : undefined;
+  const { state: availability } = useProductAvailability(product.slug, sku, true, product.productId);
+  const canQuickAdd = sku && availability.kind === "ready" &&
+    (availability.availability === "AVAILABLE" || availability.availability === "STOCK_LOW");
   const { isBusy, lastResult, feedbackOpen, addItem, closeFeedback } = useAddCartItem({ useMock: false });
 
   return (
@@ -46,7 +50,7 @@ function ListingCard({ product, href, brand, priority }: { product: ProductCardD
           <ListingPrice priceRef={ref} state={state} />
         </CardLink>
         <div className="listing-card-actions">
-          {sku ? (
+          {canQuickAdd ? (
             <Button className="listing-card-primary" loading={isBusy} loadingLabel="Agregando al carrito…"
               onClick={() => void addItem({ productId: product.productId, sku, quantity: 1 }, { name: product.name, imageUrl: product.image?.url })}>
               Agregar al carrito

@@ -1,4 +1,4 @@
-import { marketplaceApiEndpoint } from "@/shared/server/marketplace-url";
+import { marketplaceApiEndpoint, marketplaceApiFetch } from "@/shared/server/marketplace-url";
 
 /**
  * Proxy server-only al BFF Marketplace (`/api/v1/catalog/...`).
@@ -137,7 +137,7 @@ export async function catalogProxyGet(
     const url = marketplaceApiEndpoint(`/catalog/${path.join("/")}`);
     url.search = new URL(request.url).search;
     timeoutSignal = AbortSignal.timeout(catalogBffTimeoutMs());
-    const response = await fetch(url, {
+    const response = await marketplaceApiFetch(url, {
       cache: "no-store",
       redirect: "error",
       headers: {

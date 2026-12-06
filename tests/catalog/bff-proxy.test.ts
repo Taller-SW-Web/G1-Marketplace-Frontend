@@ -41,6 +41,7 @@ async function readProblem(response: Response): Promise<Record<string, unknown>>
 describe("proxy /api/catalog — correlación y Problem Details (F-011 §3/§4)", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   it("reenvía el X-Request-Id del consumidor al BFF y lo devuelve", async () => {
@@ -56,9 +57,7 @@ describe("proxy /api/catalog — correlación y Problem Details (F-011 §3/§4)"
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [undefined, undefined];
     expect(url?.pathname).toBe("/api/v1/catalog/products/zapatillas");
-    expect(
-      (init?.headers as Record<string, string>)["X-Request-Id"],
-    ).toBe("fe-abc-1");
+    expect(new Headers(init?.headers).get("X-Request-Id")).toBe("fe-abc-1");
   });
 
   it("genera un UUID cuando falta el header y lo usa hacia el BFF", async () => {
@@ -72,9 +71,22 @@ describe("proxy /api/catalog — correlación y Problem Details (F-011 §3/§4)"
     const requestId = response.headers.get("x-request-id") ?? "";
     expect(requestId).toMatch(UUID_PATTERN);
     const [, init] = fetchMock.mock.calls[0] ?? [undefined, undefined];
-    expect((init?.headers as Record<string, string>)["X-Request-Id"]).toBe(
-      requestId,
-    );
+    expect(new Headers(init?.headers).get("X-Request-Id")).toBe(requestId);
+  });
+
+  it("envía la clave privada de APIM y usa /v1 sin devolver la clave al navegador", async () => {
+    vi.stubEnv("MARKETPLACE_API_URL", "https://apim-g1-marketplace-20.azure-api.net");
+    vi.stubEnv("MARKETPLACE_API_BASE_PATH", "");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "server-only-test-key");
+    const fetchMock = stubFetch(async () => upstream({ data: { ok: true } }));
+
+    const response = await catalogProxyGet(requestFor("products/x"), ["products", "x"]);
+
+    const [url, init] = fetchMock.mock.calls[0] ?? [undefined, undefined];
+    expect(url?.pathname).toBe("/v1/catalog/products/x");
+    expect(new Headers(init?.headers).get("api-key")).toBe("server-only-test-key");
+    expect(response.headers.get("api-key")).toBeNull();
+    expect(await response.text()).not.toContain("server-only-test-key");
   });
 
   it("sustituye un X-Request-Id inseguro por uno generado", async () => {
