@@ -38,6 +38,15 @@ export async function addCartItemApi(
   payload: AddToCartPayload,
   useMock: boolean = true
 ): Promise<CartMutationResult> {
+  if (!Number.isInteger(payload.quantity) || payload.quantity < 1 || payload.quantity > 99) {
+    return {
+      success: false,
+      status: 400,
+      code: 'INVALID_QUANTITY',
+      message: 'La cantidad debe ser un entero entre 1 y 99.',
+    };
+  }
+
   if (useMock) {
     // Simulación MOCK controlada para H3
     await new Promise((resolve) => setTimeout(resolve, 350));
@@ -55,12 +64,14 @@ export async function addCartItemApi(
 
     // Regla de simulación de límite de stock (409 STOCK_LIMIT_REACHED)
     const existingIndex = mockCart.items.findIndex((it) => it.sku === mockSku);
-    if (existingIndex >= 0 && mockCart.items[existingIndex].quantity >= 3) {
+    if (existingIndex >= 0 && mockCart.items[existingIndex].quantity + payload.quantity > 3) {
       return {
-        success: true, // El carrito existe y fue ajustado al máximo
+        success: payload.quantity === 1,
         status: 409,
         code: 'STOCK_LIMIT_REACHED',
-        message: 'Ajustamos la cantidad al máximo disponible (3 unidades).',
+        message: payload.quantity === 1
+          ? 'Ajustamos la cantidad al máximo disponible (3 unidades).'
+          : 'No pudimos restaurar la cantidad completa disponible.',
         item: { ...mockCart.items[existingIndex] },
         cart: { ...mockCart },
       };
@@ -69,7 +80,7 @@ export async function addCartItemApi(
     if (existingIndex >= 0) {
       // Línea incrementada (200)
       mockCart.version += 1;
-      mockCart.items[existingIndex].quantity += 1;
+      mockCart.items[existingIndex].quantity += payload.quantity;
       return {
         success: true,
         status: 200,
@@ -85,7 +96,7 @@ export async function addCartItemApi(
     const newItem: CartItemDTO = {
       sku: mockSku,
       name: 'Camiseta Deportiva Inka Pro',
-      quantity: 1,
+      quantity: payload.quantity,
       unitPrice: {
         amount: 89.9,
         currency: 'PEN',
@@ -145,7 +156,7 @@ export async function addCartItemApi(
       status: (res.status === 201 ? 201 : 200),
       code: res.status === 201 ? 'ITEM_CREATED' : 'ITEM_INCREMENTED',
       message: 'Operación confirmada por el servidor.',
-      item: items.find((i) => i.sku === payload.sku),
+      item: items.find((i) => i.sku === payload.sku || i.productId === payload.productId),
       cart: cartData,
     };
   } catch (err: unknown) {

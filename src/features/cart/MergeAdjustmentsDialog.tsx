@@ -19,7 +19,10 @@ export function MergeAdjustmentsDialog({
   const dismissButton = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const descriptionId = useId();
-  const visible = opened && adjustments.length > 0;
+  const quantityAdjustments = adjustments.filter(
+    (adjustment) => adjustment.confirmedQuantity < adjustment.requestedQuantity,
+  );
+  const visible = opened && quantityAdjustments.length > 0;
 
   useEffect(() => {
     const element = dialog.current;
@@ -49,17 +52,19 @@ export function MergeAdjustmentsDialog({
     >
       <h2 id={titleId}>Ajustes en tu carrito</h2>
       <p id={descriptionId}>
-        Al combinar tus productos de invitado con tu cuenta, realizamos los siguientes ajustes por disponibilidad de stock:
+        Al combinar tus productos de invitado con tu cuenta, ajustamos estas cantidades por disponibilidad o límite de unidades:
       </p>
 
       <ul className="cart-merge-adjustments">
-        {adjustments.map((adjustment) => (
+        {quantityAdjustments.map((adjustment) => (
           <li key={adjustment.sku}>
             <div>
               <strong>{adjustment.sku}</strong>
               <span>Solicitaste {adjustment.requestedQuantity} · Ajustado a {adjustment.confirmedQuantity}</span>
             </div>
-            <span className="cart-merge-stock-label">Límite de stock</span>
+            <span className="cart-merge-stock-label">
+              {adjustment.reason === 'STOCK_LIMIT' ? 'Límite de unidades' : 'Cantidad ajustada'}
+            </span>
           </li>
         ))}
       </ul>

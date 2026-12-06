@@ -18,16 +18,18 @@ export interface CartPageContainerProps {
   onRetry?: () => void;
   onCheckout?: () => void;
   onQuantityChange?: (sku: string, qty: number) => void;
-  onRemove?: (sku: string) => void;
+  onRemove?: (sku: string, productHref?: string) => void;
   onMoveToWishlist?: (sku: string) => Promise<void> | void;
   onRequireAuth?: (returnPath: string) => void;
   onDismissError?: () => void;
+  statusHref?: string;
+  onDismissStatus?: () => void;
   undoItem?: {
     sku: string;
     label: string;
     quantity?: number;
-    partialRestore?: boolean;
-    restoreStage?: 'initial' | 'needs_patch' | 'needs_refresh';
+    productHref?: string;
+    restoreStage?: 'initial' | 'needs_check' | 'needs_refresh';
   } | null;
   undoBusy?: boolean;
   onUndoRemove?: () => void;
@@ -53,6 +55,8 @@ export function CartPageContainer({
   onMoveToWishlist,
   onRequireAuth,
   onDismissError,
+  statusHref,
+  onDismissStatus,
   undoItem,
   undoBusy = false,
   onUndoRemove,
@@ -91,7 +95,7 @@ export function CartPageContainer({
     );
   }
 
-  const undoStage = undoItem?.restoreStage ?? (undoItem?.partialRestore ? 'needs_patch' : 'initial');
+  const undoStage = undoItem?.restoreStage ?? 'initial';
   const isUndoRecovery = Boolean(undoItem && undoStage !== 'initial');
 
   const feedbackNotices = (
@@ -114,10 +118,10 @@ export function CartPageContainer({
                     : 'Restaurando…'
                   : undoStage === 'needs_refresh'
                     ? 'Reintentar sincronización'
-                    : `Reintentar cantidad (${undoItem?.quantity ?? ''})`}
+                    : 'Reintentar Deshacer'}
               </Button>
             )}
-            {onDismissError && (
+            {onDismissError && !isUndoRecovery && (
               <Button
                 type="button"
                 variant="tertiary"
@@ -134,6 +138,8 @@ export function CartPageContainer({
       {statusMessage && (
         <div className="cart-inline-status" role="status" aria-live="polite">
           <p>{statusMessage}</p>
+          {statusHref && <Link href={statusHref}>Ver producto</Link>}
+          {onDismissStatus && <Button type="button" variant="tertiary" size="sm" onClick={onDismissStatus}>Cerrar</Button>}
         </div>
       )}
       {undoItem && undoStage === 'initial' && onUndoRemove && onDismissUndo && (

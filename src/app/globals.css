@@ -3099,7 +3099,7 @@ body:has(.checkout-logout-dialog[open]) { overflow: hidden; }
 .logout-dialog-close { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; background: transparent; }
 .logout-dialog-warning { padding: 16px; border: 1px solid var(--warning); border-radius: var(--radius-sm); background: var(--warning-background); font-size: 14px; line-height: 20px; }
 .logout-dialog-actions { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.logout-dialog-confirm { color: var(--error); border: 0; background: transparent; }
+.logout-dialog-confirm { color: var(--error-strong); border: 0; background: transparent; }
 
 .auth-card--wide { width: min(100%, 800px); gap: 16px; }
 .auth-page--account h1 { text-transform: none; }

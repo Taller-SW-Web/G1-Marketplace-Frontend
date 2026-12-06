@@ -13,7 +13,11 @@ Base de código: Catálogo H5 `073b3b0`; rama de entrega `feat/h5-153-overlays-p
 
 Al momento de este retest seguían pendientes la prueba integrada de O-004 y la conformidad visual de #184. Las decisiones de producto comunicadas después del retest figuran en la matriz de abajo.
 
-Al integrar `develop` `6e68619`, el carrito conservó Deshacer de F-018 (PR #229). El caso simulado de O-006 ahora contempla la acción tras un retiro confirmado y actualiza el fixture para que la siguiente consulta devuelva el carrito vacío. Pasaron las dos pruebas de O-006 en Chrome (1280 y 390 px), 28 pruebas de componentes del carrito y TypeScript. Las capturas enlazadas al retest 12/12 corresponden al corte anterior.
+En esta actualización de #184, O-006 restaura la cantidad retirada con un único `POST` de carrito; no deja una unidad parcial si G6 rechaza la mutación. Si la respuesta es incierta, el reintento consulta primero el carrito y evita duplicar el alta. Antes de retirar la línea, FE espera la resolución de Catálogo por SKU para conservar el enlace de detalle. Una respuesta de producto no disponible muestra «Ya no está disponible» y enlaza a la ficha cuando Catálogo resolvió ese SKU; si esa consulta falla, el enlace sigue pendiente de un dato de ruta confiable. Los fallos temporales conservan el reintento. El precio se compara con el valor vigente devuelto por el carrito tras la mutación y, si cambió —o el precio anterior no estaba disponible para comparar—, se muestra «Se restauró con el precio actual».
+
+O-007 abre el modal solo cuando la respuesta reduce la cantidad solicitada, y el modal lista únicamente esas líneas. Si otra línea solo cambia de precio, se conserva un aviso breve junto al modal. Una fusión exitosa sin reducción muestra un aviso breve; también se reconoce un motivo `PRICE_CHANGED`/`PRICE_UPDATED` si lo publica el BFF. El contrato backend revisado actualmente solo emite `STOCK_LIMIT` para el tope de 99 y no informa cambios exclusivos de precio; ese caso queda pendiente de señal contractual y de integración.
+
+O-004 cierra el menú de cuenta y el drawer móvil al abrir la confirmación. El diálogo se monta en el `body`, fuera de `<details>` y del drawer, y el botón «Cerrar sesión» usa `--error-strong` para cumplir el contraste AA señalado en la revisión. Estas correcciones de código todavía requieren reaceptación visual independiente. Las capturas enlazadas al retest 12/12 corresponden a un corte anterior.
 
 ## Evidencia por overlay
 
@@ -45,6 +49,15 @@ Jim comunicó estas decisiones para [FE #153](https://github.com/Taller-SW-Web/G
 | O-009 · Evaluación | Envío de la valoración | Pedir una valoración («buena», «regular» o «mala»). Para «mala», exigir al menos un motivo. El comentario es opcional y admite hasta 1000 caracteres. |
 | O-009 · Evaluación | Se descarta la invitación | Ocultar la tarjeta en esa sesión y mostrarla de nuevo en la siguiente visita a Mis pedidos. Mantener el enlace «Evaluar» en el detalle hasta que se envíe la evaluación. El descarte no requiere un endpoint nuevo. |
 
+## Avance de implementación de esta rama
+
+| Caso | Avance FE | Pendiente para declararlo validado |
+| --- | --- | --- |
+| O-004 | Contraste AA del botón, cierre del dropdown/drawer y diálogo fuera de ambos; prueba de estructura y foco. | Revisión visual independiente del nuevo head. |
+| O-006 | Alta atómica de la cantidad completa, comparación de precio vigente, resolución de la ficha por SKU antes de retirar y reintento recuperable ante error temporal; pruebas de precio, 404, 503, respuesta incierta y resolución de ficha. | Retest integrado de G6/BFF en el head final; la respuesta de agotado requiere una ficha ya resuelta por Catálogo para garantizar el enlace. |
+| O-007 | Modal solo ante reducción de cantidad y con solo esas líneas; aviso breve para fusión limpia o cambio de precio reconocido, incluso si coincide con una reducción. | El BFF actual no publica un cambio exclusivo de precio ni distingue todos los motivos; confirmar/ampliar el contrato y repetir la prueba integrada. |
+| O-009 | Decisiones registradas en esta matriz. | Catálogo de motivos de Ventas, validación 422/duplicado/titularidad y endpoint habilitado fuera del sandbox; por ahora no se integra la tarjeta en Mis pedidos ni se marca su envío como real. |
+
 ## Implementación y reproducción
 
 - O-003 distingue un 401 real de la demo local, limita el enlace de retorno a una ruta interna y devuelve el foco al control que abrió el diálogo. El usuario debe volver a elegir la acción tras iniciar sesión.
@@ -67,10 +80,10 @@ La configuración ejecuta únicamente `ux-overlays-basic.spec.ts` y `ux-overlays
 | Dirección visual TASK-H5-UX-001 / DS-001 | Definición y frames disponibles; el revisor aún debe aceptar la presentación de esta entrega. | No bloquea los cambios de comportamiento implementados aquí. |
 | O-001 / Catálogo | Implementado en la base `feat/h5-145-catalogo`; PR #167 continúa en revisión. | Este PR se apila sobre esa base y no modifica su rama. |
 | O-004-OPEN-01/02 | Jim resolvió la política de producto durante `SUBMITTED` en el [comentario de #153](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/153#issuecomment-7211249165). | La decisión está documentada aquí; sigue pendiente el retest integrado que pruebe la orden en Mis pedidos tras confirmación de Ventas, sin conservar ni reenviar el formulario. |
-| O-006-OPEN-01 | Producto definió precio vigente, restauración de la cantidad completa si hay disponibilidad y tratamiento de agotado o G6 sin respuesta. | Queda validar el contrato y los casos de restauración en el corte integrado. |
+| O-006-OPEN-01 | Jim definió precio vigente, cantidad completa si hay disponibilidad y tratamiento de agotado o G6 sin respuesta. `origin/develop` acepta `quantity` 1–99 y comprueba disponibilidad/cotización G6 antes de persistir en transacción. | La regla y el contrato están revisados; falta el retest integrado de G6/BFF en staging. El enlace requiere resolución de SKU por Catálogo. |
 | O-006-OPEN-02/03 | Backend debe confirmar el camino de favoritos; UX/UI + QA deben validar duración y pausa accesible. | La captura no se declara aprobación de esos criterios. |
-| O-007-OPEN-01/02/03 | Producto definió cuándo mostrar modal y cuándo avisar. Arquitectura mantiene la conversión de sesión web opaca HttpOnly de G7 a bearer en el BFF. | Quedan por validar el recorrido BFF/G7 y sus códigos y mensajes, y cómo identificar en la interfaz un producto si la respuesta solo entrega el SKU. |
+| O-007-OPEN-01/02/03 | Jim definió modal para líneas eliminadas/reducidas y aviso breve para cambios de precio o fusión sin ajustes. Arquitectura mantiene la conversión de sesión web opaca HttpOnly de G7 a bearer en el BFF. Catálogo resuelve el detalle por SKU para la presentación. | El umbral de producto está resuelto. Quedan el recorrido BFF/G7, los códigos/mensajes completos y el motivo de cambio de precio en el contrato; retest integrado pendiente. |
 | O-009-OPEN-01 | Ventas publicó elegibilidad `ENTREGADO` y mapeo; falta comprobar titularidad, 422 y duplicado en el corte integrado. | El retest usa respuestas simuladas y no afirma elegibilidad real. |
-| O-009-OPEN-02/03/04 | Producto definió cuándo se exige motivo, el límite del comentario, el descarte y las superficies V-016/V-017. | Quedan por confirmar el catálogo de motivos y la validación de las entradas reales desde Mis pedidos. |
+| O-009-OPEN-02/03/04 | Jim definió valoración, motivo obligatorio para «mala», comentario, descarte y superficies V-016/V-017. | Política y superficies resueltas. Falta el catálogo de motivos y validar las entradas reales desde Mis pedidos. |
 
 Las especificaciones O-004, O-006, O-007 y O-009 no se cambiaron. O-006/O-007/O-009 figuran en revisión por sus responsables. Las decisiones de Jim quedan registradas en esta matriz y los puntos de trabajo pendientes también se siguen en [SPECS](https://github.com/Taller-SW-Web/G1-Marketplace-SPECS/tree/main/SPECS/ui/overlays). La aceptación visual independiente y el retest del corte desplegado siguen pendientes antes de cerrar #153.

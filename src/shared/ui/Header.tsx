@@ -132,10 +132,13 @@ function MarketplaceHeader({ reduced }: { reduced: boolean }) {
                 <img src="/figma/auth/close.svg" alt="" width="20" height="20" />
               </button>
             </div>
-            {drawerOpen && <>
-              <div className="marketplace-drawer-account"><AccountMenu onNavigate={() => drawer.current?.close()} /></div>
+            <>
+              <div className="marketplace-drawer-account"><AccountMenu
+                onNavigate={() => drawer.current?.close()}
+                onReturnFocus={() => menuTrigger.current?.focus()}
+              /></div>
               {!reduced && <CategoryNavigation onNavigate={() => drawer.current?.close()} />}
-            </>}
+            </>
           </div>
         </dialog>
       </header>

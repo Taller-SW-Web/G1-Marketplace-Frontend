@@ -20,11 +20,15 @@ export interface CartItemDTO {
   unitPrice?: CartUnitPrice;
   imageUrl?: string;
   variantName?: string;
+  /** URL interna resuelta desde el catálogo, solo para navegación de presentación. */
+  productHref?: string;
   availability?: CartItemAvailability;
   attention?: string | null;
 }
 
-export type CartItemPresentation = Pick<CartItemDTO, 'name' | 'imageUrl' | 'variantName'>;
+export type CartItemPresentation = Pick<CartItemDTO, 'name' | 'imageUrl' | 'variantName'> & {
+  productHref?: string;
+};
 export type CartItemPreview = CartItemPresentation & Pick<CartItemDTO, 'sku' | 'quantity'>;
 
 export interface CartSnapshot {
@@ -62,7 +66,8 @@ export interface AddToCartPayload {
   /** Legacy direct-SKU callers remain supported; product detail sends productId. */
   sku?: string;
   productId?: string;
-  quantity: 1;
+  /** Contract del carrito: una mutación puede agregar entre 1 y 99 unidades. */
+  quantity: number;
 }
 
 export interface AddToCartActionProps {

@@ -83,6 +83,46 @@ describe('TASK-F020-FE-001 / TASK-F020-QA-001 / CMP-F020-001: CartMergeCoordinat
     expect(screen.getByText(/Solicitaste 110 · Ajustado a 99/i)).toBeDefined();
   });
 
+  it('O-007: una fusión sin reducciones muestra un aviso breve y no abre modal', async () => {
+    vi.spyOn(cartApi, 'mergeAnonymousCartApi').mockResolvedValueOnce({
+      cartId: 'MOCK-CART-CLEAN', version: 4, merged: true, adjustments: [],
+    });
+
+    render(<CartMergeCoordinator sessionReady />);
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Tu carrito se combinó con tu cuenta.'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('O-007: un cambio exclusivo de precio muestra un aviso breve y no abre modal', async () => {
+    vi.spyOn(cartApi, 'mergeAnonymousCartApi').mockResolvedValueOnce({
+      cartId: 'MOCK-CART-PRICE', version: 5, merged: true,
+      adjustments: [{ sku: 'SKU-PRICE', requestedQuantity: 2, confirmedQuantity: 2, reason: 'PRICE_CHANGED' }],
+    });
+
+    render(<CartMergeCoordinator sessionReady />);
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Los precios del carrito se actualizaron con la fusión.'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('O-007: con reducción y cambio de precio, el modal lista solo la reducción y conserva el aviso de precio', async () => {
+    vi.spyOn(cartApi, 'mergeAnonymousCartApi').mockResolvedValueOnce({
+      cartId: 'MOCK-CART-MIXED', version: 6, merged: true,
+      adjustments: [
+        { sku: 'SKU-REDUCED', requestedQuantity: 4, confirmedQuantity: 2, reason: 'STOCK_LIMIT' },
+        { sku: 'SKU-PRICE', requestedQuantity: 2, confirmedQuantity: 2, reason: 'PRICE_CHANGED' },
+      ],
+    });
+
+    render(<CartMergeCoordinator sessionReady />);
+
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeDefined());
+    expect(screen.getByText('SKU-REDUCED')).toBeDefined();
+    expect(screen.queryByText('SKU-PRICE')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('Los precios del carrito se actualizaron con la fusión.');
+  });
+
   it('renderiza MergeFailureNotice ante fallo y permite reintentar o continuar sin combinar', async () => {
     vi.spyOn(cartApi, 'mergeAnonymousCartApi').mockRejectedValueOnce(
       new Error('Network merge error')

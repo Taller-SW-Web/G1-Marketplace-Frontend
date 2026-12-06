@@ -16,11 +16,19 @@ test("checkout cancel keeps the session and restores focus on desktop and mobile
     await trigger.click();
     const dialog = page.getByRole("dialog", { name: "¿Cerrar sesión?" });
     await expect(dialog.getByRole("button", { name: "Continuar checkout" })).toBeFocused();
+    if (width < 768) await expect(page.getByRole("dialog", { name: "Menú" })).not.toBeVisible();
     if (width === 1440) await dialog.getByRole("button", { name: "Continuar checkout" }).click();
     else await page.keyboard.press("Escape");
     await expect(dialog).not.toBeVisible();
-    await expect(trigger).toBeFocused();
-    await expect(page.getByRole("banner").getByText("Cuenta", { exact: true }).filter({ visible: true })).toBeVisible();
+    if (width < 768) {
+      const menuTrigger = page.getByRole("button", { name: "Abrir menú" });
+      await expect(menuTrigger).toBeFocused();
+      await menuTrigger.click();
+      await expect(page.getByRole("dialog", { name: "Menú" }).getByText("Cuenta", { exact: true })).toBeVisible();
+    } else {
+      await expect(page.locator(".marketplace-desktop-account > details > summary.marketplace-account-trigger")).toBeFocused();
+      await expect(page.locator(".marketplace-desktop-account .marketplace-account-trigger")).toContainText("Cuenta");
+    }
     expect(logoutCalls).toBe(0);
   }
 });
