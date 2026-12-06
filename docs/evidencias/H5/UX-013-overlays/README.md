@@ -11,7 +11,7 @@ Base de código: Catálogo H5 `073b3b0`; rama de entrega `feat/h5-153-overlays-p
 | O-005/O-010 · 409 de stock; se conserva el acceso a la ficha y se muestra el aviso | [Captura](retest-2026-12-04/desktop-o005-stock-rechazado.png) | [Captura](retest-2026-12-04/mobile-o005-stock-rechazado.png) |
 | O-009/O-010 · 503 conserva borrador, reenvío controlado devuelve 201 | [Error](retest-2026-12-04/desktop-o009-error-con-borrador.png) · [Confirmación](retest-2026-12-04/desktop-o009-confirmacion.png) | [Error](retest-2026-12-04/mobile-o009-error-con-borrador.png) · [Confirmación](retest-2026-12-04/mobile-o009-confirmacion.png) |
 
-Quedan en revisión el retest integrado de O-004, las decisiones de producto de O-006/O-007/O-009 y la conformidad visual de #184.
+Al momento de este retest seguían pendientes la prueba integrada de O-004 y la conformidad visual de #184. Las decisiones de producto comunicadas después del retest figuran en la matriz de abajo.
 
 Al integrar `develop` `6e68619`, el carrito conservó Deshacer de F-018 (PR #229). El caso simulado de O-006 ahora contempla la acción tras un retiro confirmado y actualiza el fixture para que la siguiente consulta devuelva el carrito vacío. Pasaron las dos pruebas de O-006 en Chrome (1280 y 390 px), 28 pruebas de componentes del carrito y TypeScript. Las capturas enlazadas al retest 12/12 corresponden al corte anterior.
 
@@ -29,6 +29,21 @@ Al integrar `develop` `6e68619`, el carrito conservó Deshacer de F-018 (PR #229
 | O-008 · Resultado de reordenado | [QA y capturas escritorio/móvil](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/blob/test/h5-reordenado-evidencia/docs/evidencias/H5/UX-013-reordenado/README.md) | 503, reintento idempotente, resultado parcial y retorno del foco. La rama candidata tiene su ciclo de revisión pendiente. |
 | O-009 · Evaluación postentrega | [Error 503 escritorio](retest/desktop-o009-error-con-borrador.png) · [201 escritorio](retest/desktop-o009-confirmacion.png) · [503 móvil](retest/mobile-o009-error-con-borrador.png) · [201 móvil](retest/mobile-o009-confirmacion.png) | El fixture conserva el borrador ante 503 y agradece tras 201. La ruta de QA no acredita elegibilidad ni activación desde pedidos. |
 | O-010 · Feedback global | [O-005 / conflicto 409](retest/desktop-o005-stock-rechazado.png) · [O-006 / fallo 503](retest/desktop-o006-eliminacion-rechazada.png) · [O-009 / fallo 503](retest/desktop-o009-error-con-borrador.png) | Mensajes recuperables asociados a la acción y sin falso estado de éxito. |
+
+## Matriz de decisiones de producto · 6/12/2026
+
+Jim comunicó estas decisiones para [FE #153](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/153). Las filas describen el comportamiento esperado para implementación y QA.
+
+| Overlay | Caso | Comportamiento esperado |
+| --- | --- | --- |
+| O-006 · Deshacer | G6 confirma disponibilidad | Restaurar la cantidad completa al precio vigente de G6. Si cambió el precio, mostrar el aviso breve «Se restauró con el precio actual». G6 no informa cantidades de stock, por lo que no se restaura una cantidad parcial. |
+| O-006 · Deshacer | G6 confirma que el producto está agotado | No restaurar. Mostrar «Ya no está disponible» con un enlace a la ficha. |
+| O-006 · Deshacer | G6 no responde | No restaurar y mantener el botón «Deshacer» disponible para reintentar. |
+| O-007 · Fusión de carritos | Se quita una línea o se reduce la cantidad | Mostrar el modal si el motivo es agotamiento, límite de unidades o tope de 99. Si además cambia un precio, el retiro o la reducción sigue requiriendo el modal. |
+| O-007 · Fusión de carritos | Solo cambia el precio o la fusión termina sin ajustes | Mostrar un aviso breve sin abrir el modal. |
+| O-009 · Evaluación | Pedido `ENTREGADO` en Mis pedidos | Mostrar la invitación en la lista (V-016) y en el detalle (V-017). |
+| O-009 · Evaluación | Envío de la valoración | Pedir una valoración («buena», «regular» o «mala»). Para «mala», exigir al menos un motivo. El comentario es opcional y admite hasta 1000 caracteres. |
+| O-009 · Evaluación | Se descarta la invitación | Ocultar la tarjeta en esa sesión y mostrarla de nuevo en la siguiente visita a Mis pedidos. Mantener el enlace «Evaluar» en el detalle hasta que se envíe la evaluación. El descarte no requiere un endpoint nuevo. |
 
 ## Implementación y reproducción
 
@@ -52,10 +67,10 @@ La configuración ejecuta únicamente `ux-overlays-basic.spec.ts` y `ux-overlays
 | Dirección visual TASK-H5-UX-001 / DS-001 | Definición y frames disponibles; el revisor aún debe aceptar la presentación de esta entrega. | No bloquea los cambios de comportamiento implementados aquí. |
 | O-001 / Catálogo | Implementado en la base `feat/h5-145-catalogo`; PR #167 continúa en revisión. | Este PR se apila sobre esa base y no modifica su rama. |
 | O-004-OPEN-01/02 | Jim resolvió la política de producto durante `SUBMITTED` en el [comentario de #153](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/153#issuecomment-7211249165). | La decisión está documentada aquí; sigue pendiente el retest integrado que pruebe la orden en Mis pedidos tras confirmación de Ventas, sin conservar ni reenviar el formulario. |
-| O-006-OPEN-01 | Backend + Producto deben validar la restauración del carrito y la revalidación de SKU, cantidad, precio y stock en el corte integrado. | Esta evidencia documenta el aviso y la acción que ofrece el carrito. Sigue pendiente la validación integrada de la restauración. |
+| O-006-OPEN-01 | Producto definió precio vigente, restauración de la cantidad completa si hay disponibilidad y tratamiento de agotado o G6 sin respuesta. | Queda validar el contrato y los casos de restauración en el corte integrado. |
 | O-006-OPEN-02/03 | Backend debe confirmar el camino de favoritos; UX/UI + QA deben validar duración y pausa accesible. | La captura no se declara aprobación de esos criterios. |
-| O-007-OPEN-01/02/03 | La decisión de arquitectura de Jim es que el BFF convierta la sesión web opaca HttpOnly de G7 a bearer para el endpoint de fusión. Producto/UX aún deben cerrar códigos, copy, umbral del modal y datos de producto. | Este head solo prueba el componente/fixture y no valida el recorrido BFF/G7 integrado; faltan esas decisiones de producto/UX y una prueba end-to-end. |
+| O-007-OPEN-01/02/03 | Producto definió cuándo mostrar modal y cuándo avisar. Arquitectura mantiene la conversión de sesión web opaca HttpOnly de G7 a bearer en el BFF. | Quedan por validar el recorrido BFF/G7 y sus códigos y mensajes, y cómo identificar en la interfaz un producto si la respuesta solo entrega el SKU. |
 | O-009-OPEN-01 | Ventas publicó elegibilidad `ENTREGADO` y mapeo; falta comprobar titularidad, 422 y duplicado en el corte integrado. | El retest usa respuestas simuladas y no afirma elegibilidad real. |
-| O-009-OPEN-02/03/04 | Producto y UX deben aprobar motivos, política de cierre/`DISMISSED` y superficie V-016/V-017. | El punto de entrada real desde pedidos queda pendiente. |
+| O-009-OPEN-02/03/04 | Producto definió cuándo se exige motivo, el límite del comentario, el descarte y las superficies V-016/V-017. | Quedan por confirmar el catálogo de motivos y la validación de las entradas reales desde Mis pedidos. |
 
-Las especificaciones O-004, O-006, O-007 y O-009 no se cambiaron. O-006/O-007/O-009 figuran en revisión por sus responsables; sus decisiones abiertas siguen visibles en [SPECS](https://github.com/Taller-SW-Web/G1-Marketplace-SPECS/tree/main/SPECS/ui/overlays). La aceptación visual independiente y el retest del corte desplegado siguen pendientes antes de cerrar #153.
+Las especificaciones O-004, O-006, O-007 y O-009 no se cambiaron. O-006/O-007/O-009 figuran en revisión por sus responsables. Las decisiones de Jim quedan registradas en esta matriz y los puntos de trabajo pendientes también se siguen en [SPECS](https://github.com/Taller-SW-Web/G1-Marketplace-SPECS/tree/main/SPECS/ui/overlays). La aceptación visual independiente y el retest del corte desplegado siguen pendientes antes de cerrar #153.
