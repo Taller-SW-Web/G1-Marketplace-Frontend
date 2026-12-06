@@ -17,6 +17,7 @@ for (const { name, width, height } of checkoutViewports) {
   test(`checkout local fixtures cover coupon, consent, and the paid email notice on ${name}`, async ({ page }, testInfo) => {
     test.skip(process.env.NEXT_PUBLIC_CHECKOUT_MODE === "backend-mock", "runs only with local checkout fixtures");
     await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/checkout");
     await expect(page.getByText("Fixtures locales")).toBeVisible();
     await page.getByRole("button", { name: "Continuar al resumen" }).click();
@@ -40,11 +41,16 @@ for (const { name, width, height } of checkoutViewports) {
     await page.getByLabel("Correo electrónico").fill("ana@example.test");
     const emailNoticeCopy = "Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.";
     const notice = page.getByRole("note").filter({ hasText: "Confirmación por correo" });
+    const confirmationIcon = page.locator(".checkout-confirmation-icon");
     await expect(notice).toHaveCount(0);
+    await expect(confirmationIcon).toHaveCount(0);
     await page.getByRole("button", { name: "Crear pedido" }).press("Enter");
     await expect(page.getByRole("heading", { name: "¡Pedido confirmado!" })).toBeFocused();
     await expect(page.getByText("Resultado local · SUCCEEDED/PAGADO")).toBeVisible();
     await expect(page.getByText("PAGADO (fixture)")).toBeVisible();
+    await expect(confirmationIcon).toHaveCSS("animation-name", "checkout-confirmation-enter");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(confirmationIcon).toHaveCSS("animation-name", "none");
     await expect(notice).toBeVisible();
     await expect(notice).toContainText(emailNoticeCopy);
     await expect(page.getByText("ana@example.test")).toHaveCount(0);
