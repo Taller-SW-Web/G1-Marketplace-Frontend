@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { moveCartItemToWishlistApi } from './api';
+import { notifyCartChanged } from './cart-events';
 import type { MoveToWishlistResult, MoveToWishlistStatus } from './types';
 
 export interface UseMoveCartToWishlistReturn {
@@ -9,7 +10,7 @@ export interface UseMoveCartToWishlistReturn {
   busy: boolean;
   message: string | null;
   lastResult: MoveToWishlistResult | null;
-  moveItem: (sku: string, authenticated: boolean) => Promise<MoveToWishlistResult | null>;
+  moveItem: (sku: string, authenticated: boolean, expectedVersion?: number) => Promise<MoveToWishlistResult | null>;
   reset: () => void;
 }
 
@@ -24,7 +25,7 @@ export function useMoveCartToWishlist(useMock: boolean = true): UseMoveCartToWis
   const [lastResult, setLastResult] = useState<MoveToWishlistResult | null>(null);
 
   const moveItem = useCallback(
-    async (sku: string, authenticated: boolean): Promise<MoveToWishlistResult | null> => {
+    async (sku: string, authenticated: boolean, expectedVersion?: number): Promise<MoveToWishlistResult | null> => {
       // Regla RC-F-021-01: sin sesión no POST
       if (!authenticated) {
         setStatus('AUTH_REQUIRED');
@@ -37,7 +38,7 @@ export function useMoveCartToWishlist(useMock: boolean = true): UseMoveCartToWis
       setMessage(null);
 
       try {
-        const result = await moveCartItemToWishlistApi(sku, useMock);
+        const result = await moveCartItemToWishlistApi(sku, useMock, expectedVersion);
         setLastResult(result);
 
         if (result.wishlistCreated) {
@@ -49,6 +50,7 @@ export function useMoveCartToWishlist(useMock: boolean = true): UseMoveCartToWis
           setMessage('El producto ya estaba en tus favoritos.');
         }
 
+        notifyCartChanged();
         return result;
       } catch (err: unknown) {
         // Regla CA-F021-01 / RC-F-021-02: Fallo conserva la línea

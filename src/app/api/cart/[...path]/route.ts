@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { marketplaceApiUrl } from "@/shared/server/marketplace-url";
+import { marketplaceApiEndpoint, marketplaceApiFetch } from "@/shared/server/marketplace-url";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,6 @@ async function forward(request: NextRequest, context: RouteContext) {
   }
 
   try {
-    const api = marketplaceApiUrl();
     const backendEndpoint = isMoveToWishlist
       ? (path[0] === "items"
           ? `current/items/${encodeURIComponent(path[1])}/move-to-wishlist`
@@ -32,7 +31,7 @@ async function forward(request: NextRequest, context: RouteContext) {
         : joinedPath === "items"
           ? "current/items"
           : joinedPath;
-    const url = new URL(`/api/v1/carts/${backendEndpoint}`, api);
+    const url = marketplaceApiEndpoint(`/api/v1/carts/${backendEndpoint}`);
 
     const headers = new Headers({
       Accept: "application/json",
@@ -99,7 +98,7 @@ async function forward(request: NextRequest, context: RouteContext) {
       headers.set("Content-Type", "application/json");
     }
 
-    const upstream = await fetch(url, {
+    const upstream = await marketplaceApiFetch(url, {
       method: request.method,
       headers,
       body,

@@ -1,4 +1,5 @@
 import { authWebEnabled, proxyAuth } from "@/features/auth/server";
+import { marketplaceApiEndpoint, marketplaceApiFetch } from "@/shared/server/marketplace-url";
 
 const UNAVAILABLE = {
   code: "MOCK_NO_DISPONIBLE",
@@ -39,14 +40,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const base = new URL(process.env.MARKETPLACE_API_URL || "http://127.0.0.1:10000");
-    if (
-      base.username || base.password || base.search || base.hash ||
-      (base.protocol !== "https:" &&
-        !(base.protocol === "http:" && ["localhost", "127.0.0.1"].includes(base.hostname)))
-    ) throw new Error("Invalid BFF origin");
-
-    const response = await fetch(new URL("/api/v1/auth/login", base), {
+    const response = await marketplaceApiFetch(marketplaceApiEndpoint("/api/v1/auth/login"), {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ correo: input.correo, contrasena: input.contrasena }),

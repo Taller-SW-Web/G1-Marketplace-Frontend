@@ -57,6 +57,21 @@ describe("G7 BFF web boundary", () => {
     expect(options.headers.Cookie).toBe(`g1_session=${opaque}`); expect(options.headers.Authorization).toBeUndefined();
     expect(options.redirect).toBe("error");
   });
+  it("forwards auth through the G1 APIM /v1 route with the private api-key", async () => {
+    vi.stubEnv("MARKETPLACE_API_URL", "https://apim-g1-marketplace-20.azure-api.net");
+    vi.stubEnv("MARKETPLACE_API_BASE_PATH", "");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "server-only-test-key");
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ authenticated: false, scope: "anonymous" }));
+    vi.stubGlobal("fetch", fetcher);
+
+    const response = await proxyAuth(req("session"), "session");
+
+    expect(response.status).toBe(200);
+    expect(String(fetcher.mock.calls[0][0])).toBe("https://apim-g1-marketplace-20.azure-api.net/v1/auth/session");
+    expect(new Headers(fetcher.mock.calls[0][1].headers).get("api-key")).toBe("server-only-test-key");
+    expect(response.headers.get("api-key")).toBeNull();
+    expect(await response.json()).toEqual({ authenticated: false, scope: "anonymous" });
+  });
   it("never returns the provider challenge or bearer credentials during MFA", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ mfaRequerido: true, canal: "EMAIL", expiraEn: 300,
       challengeToken: "secret-challenge", accessToken: "secret" })));

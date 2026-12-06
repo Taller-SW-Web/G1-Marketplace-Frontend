@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useAnonymousCartMerge } from './useAnonymousCartMerge';
 import { MergeFailureNotice } from './MergeFailureNotice';
 import { MergeAdjustmentsDialog } from './MergeAdjustmentsDialog';
+import { notifyCartChanged } from './cart-events';
 import type { CartMergeCoordinatorProps } from './types';
 
 /**
@@ -13,6 +14,7 @@ import type { CartMergeCoordinatorProps } from './types';
  */
 export const CartMergeCoordinator: React.FC<CartMergeCoordinatorProps> = ({
   sessionReady,
+  useMock = false,
   onMerged,
   onFailed,
 }) => {
@@ -22,18 +24,23 @@ export const CartMergeCoordinator: React.FC<CartMergeCoordinatorProps> = ({
     busy,
     executeMerge,
     continueWithoutMerge,
-  } = useAnonymousCartMerge(true);
+  } = useAnonymousCartMerge(useMock);
 
   const [dialogOpen, setDialogOpen] = useState<boolean>(false);
   const executedRef = useRef<boolean>(false);
 
   // Regla RC-F-020-02: MFA incompleto o sesión no lista no dispara la fusión
   useEffect(() => {
-    if (!sessionReady || executedRef.current) return;
+    if (!sessionReady) {
+      executedRef.current = false;
+      return;
+    }
+    if (executedRef.current) return;
     executedRef.current = true;
 
     executeMerge().then((res) => {
       if (res?.merged) {
+        notifyCartChanged();
         onMerged?.(res);
         if (res.adjustments && res.adjustments.length > 0) {
           setDialogOpen(true);
@@ -47,13 +54,18 @@ export const CartMergeCoordinator: React.FC<CartMergeCoordinatorProps> = ({
     });
   }, [sessionReady, executeMerge, onMerged, onFailed]);
 
-  // Si el usuario eligió diferir la fusión (RC-F-020-03)
-  if (status === 'DEFERRED') {
+  // Si el usuario eligió diferir la fusión (RC-F-020-03) o no hay feedback visible que mostrar
+  if (
+    status === 'DEFERRED' ||
+    status === 'IDLE' ||
+    status === 'NO_SOURCE' ||
+    (status === 'MERGED' && !dialogOpen)
+  ) {
     return null;
   }
 
   return (
-    <div className="cart-merge-coordinator my-4">
+    <div className="cart-merge-coordinator container my-4">
       {status === 'MERGING' && (
         <div
           role="status"
@@ -72,8 +84,14 @@ export const CartMergeCoordinator: React.FC<CartMergeCoordinatorProps> = ({
           onRetry={async () => {
             const res = await executeMerge();
             if (res?.merged) {
+              notifyCartChanged();
               onMerged?.(res);
-            } else if (!res) {
+              if (res.adjustments && res.adjustments.length > 0) {
+                setDialogOpen(true);
+              }
+            } else if (res && !res.merged) {
+              onMerged?.(res);
+            } else {
               onFailed?.();
             }
           }}

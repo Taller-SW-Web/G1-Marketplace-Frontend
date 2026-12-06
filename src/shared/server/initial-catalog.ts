@@ -1,4 +1,4 @@
-import { marketplaceApiEndpoint } from "./marketplace-url";
+import { marketplaceApiEndpoint, marketplaceApiFetch } from "./marketplace-url";
 import type { CatalogSource } from "@/features/catalog/types";
 
 export interface InitialCatalogData<T> {
@@ -13,7 +13,7 @@ export async function loadInitialCatalog<T>(
   validate: (value: unknown) => value is T,
 ): Promise<InitialCatalogData<T> | undefined> {
   try {
-    const response = await fetch(marketplaceApiEndpoint(`/catalog/${path}`), {
+    const response = await marketplaceApiFetch(marketplaceApiEndpoint(`/catalog/${path}`), {
       cache: "no-store",
       redirect: "error",
       headers: { Accept: "application/json" },

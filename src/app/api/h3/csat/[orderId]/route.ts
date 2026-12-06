@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { marketplaceApiUrl } from '@/shared/server/marketplace-url';
+import { marketplaceApiEndpoint, marketplaceApiFetch } from '@/shared/server/marketplace-url';
 import { errorResponse, mutationGuard, privateHeaders, sessionEntry } from '@/features/wishlist/server';
 export async function POST(request: NextRequest, context: { params: Promise<{ orderId: string }> }) {
   const rejected = mutationGuard(request); if (rejected) return rejected;
@@ -12,7 +12,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ or
   let body: unknown;
   try { body = await request.json(); } catch { return errorResponse('INVALID_REQUEST', 400); }
   try {
-    const upstream = await fetch(new URL(`/api/v1/orders/${orderId}/csat`, marketplaceApiUrl()), {
+    const upstream = await marketplaceApiFetch(marketplaceApiEndpoint(`/api/v1/orders/${orderId}/csat`), {
       method: 'POST', cache: 'no-store', redirect: 'error',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body), signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),

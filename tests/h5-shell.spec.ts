@@ -34,6 +34,7 @@ test("desktop header keeps only the essentials: no category row under the logo",
   await page.goto("/");
   const header = page.getByRole("banner");
   await expect(header.getByRole("link", { name: "Inka Athletics, inicio" })).toBeVisible();
+  await expect.poll(() => header.locator(".marketplace-brand img").evaluate((element: HTMLImageElement) => element.currentSrc)).toContain("logo-optimized.webp");
   await expect(header.getByRole("searchbox", { name: "Buscar productos" })).toBeVisible();
   // Las categorías viven dentro de la cabecera del catálogo y en el menú móvil, no bajo el logo.
   await expect(header.getByRole("navigation", { name: "Navegación principal" })).toHaveCount(0);

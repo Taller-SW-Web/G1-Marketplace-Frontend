@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { marketplaceApiEndpoint } from "@/shared/server/marketplace-url";
+import { marketplaceApiEndpoint, marketplaceApiFetch } from "@/shared/server/marketplace-url";
 import { ProductDetailContainer } from "@/features/catalog/components/ProductDetailContainer";
 import { isValidMedia } from "@/features/catalog/services/product-detail.service";
 import type { ProductDetailResponseDTO, ProductDetailStatus } from "@/features/catalog/types/product-detail.types";
@@ -22,7 +22,7 @@ interface Props {
  */
 async function loadInitialStatus(slug: string): Promise<{ status: number | null; initial?: ProductDetailStatus }> {
   try {
-    const response = await fetch(
+    const response = await marketplaceApiFetch(
       marketplaceApiEndpoint(`/catalog/products/${encodeURIComponent(slug)}`),
       {
         cache: "no-store",
