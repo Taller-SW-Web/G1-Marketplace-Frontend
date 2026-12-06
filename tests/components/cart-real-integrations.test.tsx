@@ -330,7 +330,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
 
       const { result } = renderHook(() => useCurrentCart(false));
       await waitFor(() => expect(result.current.status).toBe('ready'));
-      await act(async () => { await result.current.handleRemove('SKU-UNKNOWN-PRICE'); });
+      await act(async () => { await result.current.handleRemove('SKU-UNKNOWN-PRICE', '/productos/producto'); });
       await act(async () => { await result.current.handleUndoRemove(); });
 
       expect(result.current.undoNotice).toEqual({ message: 'Se restauró con el precio actual' });
@@ -358,6 +358,25 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       expect(result.current.lastRemoved).toMatchObject({ productHref: '/productos/producto-encontrado' });
     });
 
+    it('O-006 no quita la línea si Catálogo no puede resolver una ficha para el enlace de disponibilidad', async () => {
+      const initialCart: CartSnapshot = {
+        cartId: 'CART-LINK-UNAVAILABLE', version: 1,
+        items: [{ sku: 'SKU-LINK-UNAVAILABLE', name: 'Producto sin ficha', quantity: 1 }],
+      };
+      vi.spyOn(cartApi, 'getCartApi').mockResolvedValue(initialCart);
+      const removeSpy = vi.spyOn(cartApi, 'removeCartItemApi');
+      vi.spyOn(cartPresentation, 'resolveCartPresentation').mockResolvedValueOnce(undefined);
+
+      const { result } = renderHook(() => useCurrentCart(false));
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      await act(async () => { await result.current.handleRemove('SKU-LINK-UNAVAILABLE'); });
+
+      expect(removeSpy).not.toHaveBeenCalled();
+      expect(result.current.cart?.items).toHaveLength(1);
+      expect(result.current.lastRemoved).toBeNull();
+      expect(result.current.errorMessage).toContain('No encontramos la ficha del producto');
+    });
+
     it('O-006 conserva Deshacer ante 503 de G6 y reintenta una restauración atómica completa', async () => {
       const productUuid = '32a4172c-81b2-b643-1d0f-ae66f627f2ef';
       const initialCart: CartSnapshot = {
@@ -381,7 +400,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       const patchSpy = vi.spyOn(cartApi, 'updateCartItemQuantityApi');
       const { result } = renderHook(() => useCurrentCart(false));
       await waitFor(() => expect(result.current.status).toBe('ready'));
-      await act(async () => { await result.current.handleRemove('SKU-RETRY'); });
+      await act(async () => { await result.current.handleRemove('SKU-RETRY', '/productos/producto'); });
       await act(async () => { await result.current.handleUndoRemove(); });
 
       expect(result.current.errorMessage).toContain('Deshacer sigue disponible');
@@ -413,7 +432,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       });
       const { result } = renderHook(() => useCurrentCart(false));
       await waitFor(() => expect(result.current.status).toBe('ready'));
-      await act(async () => { await result.current.handleRemove('SKU-UNCERTAIN'); });
+      await act(async () => { await result.current.handleRemove('SKU-UNCERTAIN', '/productos/producto'); });
       await act(async () => { await result.current.handleUndoRemove(); });
       await act(async () => { await result.current.handleUndoRemove(); });
 
@@ -454,7 +473,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
 
       const { result } = renderHook(() => useCurrentCart(false));
       await waitFor(() => expect(result.current.status).toBe('ready'));
-      await act(async () => { await result.current.handleRemove('SKU-CONCURRENT'); });
+      await act(async () => { await result.current.handleRemove('SKU-CONCURRENT', '/productos/producto'); });
       await act(async () => { await result.current.handleUndoRemove(); });
       await act(async () => { await result.current.handleUndoRemove(); });
 
@@ -548,7 +567,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       });
 
       await act(async () => {
-        await result.current.handleRemove('SKU-QTY1');
+        await result.current.handleRemove('SKU-QTY1', '/productos/producto');
       });
       expect(serverQty).toBe(0);
 
@@ -769,7 +788,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
         expect(cartHook.result.current.cart?.items[0].productId).toBe(productUuid);
 
         await act(async () => {
-          await cartHook.result.current.handleRemove('ADI-IG7760-42');
+          await cartHook.result.current.handleRemove('ADI-IG7760-42', '/productos/adidas-ig7760');
         });
         await act(async () => {
           await cartHook.result.current.handleUndoRemove();
@@ -817,7 +836,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       });
 
       await act(async () => {
-        await result.current.handleRemove('SKU-KEEP');
+        await result.current.handleRemove('SKU-KEEP', '/productos/polera');
       });
 
       expect(result.current.errorMessage).toBe('El carrito cambió en otra pestaña.');

@@ -174,6 +174,11 @@ export function useCurrentCart(useMock: boolean = true) {
           resolvedProductHref = presentation?.productHref;
         }
 
+        if (!resolvedProductHref) {
+          setErrorMessage('No encontramos la ficha del producto. No se quitó del carrito; inténtalo nuevamente más tarde.');
+          return;
+        }
+
         const result = await removeCartItemApi(sku, cart.version, useMock);
         if (!result.success) {
           if (result.status === 409 || result.code === 'CART_CONFLICT') {
