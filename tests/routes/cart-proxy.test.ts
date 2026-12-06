@@ -29,6 +29,23 @@ describe("cart proxy with the shared Backend", () => {
     expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
+  it("uses the APIM /v1 route and adds the subscription key server-side", async () => {
+    vi.stubEnv("MARKETPLACE_API_URL", "https://apim-g1-marketplace-20.azure-api.net");
+    vi.stubEnv("MARKETPLACE_API_BASE_PATH", "");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "server-only-test-key");
+    const upstream = vi.fn().mockResolvedValue(Response.json({ data: { items: [] } }));
+    vi.stubGlobal("fetch", upstream);
+
+    const response = await GET(new NextRequest("https://web.example/api/cart/current"), {
+      params: Promise.resolve({ path: ["current"] }),
+    });
+
+    const [url, options] = upstream.mock.calls[0];
+    expect(String(url)).toBe("https://apim-g1-marketplace-20.azure-api.net/v1/carts/current");
+    expect(options.headers.get("api-key")).toBe("server-only-test-key");
+    expect(response.headers.get("api-key")).toBeNull();
+  });
+
   it("forwards explicit authentication without replacing it or retrying anonymously", async () => {
     vi.stubEnv("MARKETPLACE_API_URL", "https://marketplace.example");
     const upstream = vi.fn().mockResolvedValue(Response.json({ error: { code: "UNAUTHENTICATED" } }, { status: 401 }));

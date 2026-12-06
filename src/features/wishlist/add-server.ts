@@ -1,7 +1,7 @@
 import "server-only";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { marketplaceApiUrl } from "@/shared/server/marketplace-url";
+import { marketplaceApiEndpoint, marketplaceApiFetch } from "@/shared/server/marketplace-url";
 import { errorResponse, invalidateSession, mutationGuard, privateHeaders, sessionEntry, sandboxEnabled } from "./server";
 import { isProductId } from "./types";
 import { record } from "./contract";
@@ -24,12 +24,13 @@ export async function addFavoriteToCart(request: NextRequest, productId: string)
   if (!real && !token) return errorResponse("UNAUTHORIZED", 401);
   if (!isProductId(productId) || [".", ".."].includes(productId)) return errorResponse("INVALID_PRODUCT_ID", 400);
   if (request.headers.has("idempotency-key") || await request.text()) return errorResponse("INVALID_REQUEST", 400);
+  const apiPath = `/api/v1/wishlist/items/${encodeURIComponent(productId)}/add-to-cart`;
   let destination: URL;
-  try { destination = new URL(`/api/v1/wishlist/items/${encodeURIComponent(productId)}/add-to-cart`, marketplaceApiUrl()); }
+  try { destination = marketplaceApiEndpoint(apiPath); }
   catch { return errorResponse("INTERNAL_ERROR", 500); }
   try {
     // Same opaque G1 session as save/list and the ordinary cart; never accept browser bearer tokens.
-    const response = real ? await bffFetch(request, destination.pathname, "POST") : await fetch(destination, { method: "POST", redirect: "error", cache: "no-store",
+    const response = real ? await bffFetch(request, apiPath, "POST") : await marketplaceApiFetch(destination, { method: "POST", redirect: "error", cache: "no-store",
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]) });
     if (response.status === 401) { invalidateSession(request); return errorResponse("UNAUTHORIZED", 401); }
