@@ -12,6 +12,7 @@ describe("GET /api/orders/me", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
     if (originalBase === undefined) delete process.env.MARKETPLACE_API_URL;
     else process.env.MARKETPLACE_API_URL = originalBase;
   });
@@ -54,5 +55,32 @@ describe("GET /api/orders/me", () => {
     expect(headers.has("Authorization")).toBe(false);
     expect(response.status).toBe(200);
     expect(response.headers.has("api-key")).toBe(false);
+  });
+
+  it.each([
+    ["APIM_SUBSCRIPTION_KEY", ""],
+    ["APIM_SUBSCRIPTION_KEY", "invalid test key"],
+    ["MARKETPLACE_API_URL", "invalid test URL"],
+    ["MARKETPLACE_API_URL", "https://user:fake-password@example.com"],
+    ["MARKETPLACE_API_BASE_PATH", "/v1?invalid"],
+  ])("logs only the name of a missing or invalid %s and returns a generic error", async (name, value) => {
+    vi.stubEnv("MARKETPLACE_API_URL", "https://apim-g1-marketplace-20.azure-api.net");
+    vi.stubEnv("MARKETPLACE_API_BASE_PATH", "/v1");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "server-only-test-key");
+    vi.stubEnv(name, value);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await GET(new NextRequest("https://web.example/api/orders/me"));
+
+    expect(log.mock.calls).toEqual([[`[marketplace-config] Missing or invalid ${name}`]]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      code: "ORDERS_UNAVAILABLE",
+      status: 503,
+      title: "No pudimos cargar tus pedidos.",
+    });
   });
 });

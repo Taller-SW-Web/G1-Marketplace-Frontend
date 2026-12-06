@@ -10,6 +10,14 @@ const MARKETPLACE_APIM_ORIGIN = "https://apim-g1-marketplace-20.azure-api.net";
 /** Segmentos tolerados en el prefijo: sin `..`, sin barras duplicadas ni query. */
 const BASE_PATH_PATTERN = /^(?:\/[A-Za-z0-9._~-]+)+$/u;
 
+function marketplaceConfigError(
+  variable: "MARKETPLACE_API_URL" | "MARKETPLACE_API_BASE_PATH" | "APIM_SUBSCRIPTION_KEY",
+  message: string,
+): Error {
+  console.error(`[marketplace-config] Missing or invalid ${variable}`);
+  return new Error(message);
+}
+
 /**
  * Origen del BFF validado.
  *
@@ -18,13 +26,13 @@ const BASE_PATH_PATTERN = /^(?:\/[A-Za-z0-9._~-]+)+$/u;
  * pueda publicar `/v1` o `/api/v1` sin relajar esta comprobación.
  */
 export function marketplaceApiUrl(): URL {
-  const url = new URL(process.env.MARKETPLACE_API_URL || "http://127.0.0.1:10000");
+  const url = URL.parse(process.env.MARKETPLACE_API_URL || "http://127.0.0.1:10000");
   const internalHost = process.env.MARKETPLACE_INTERNAL_HTTP_HOST;
-  const loopback = ["127.0.0.1", "localhost"].includes(url.hostname);
-  const approvedInternal = Boolean(internalHost && url.hostname === internalHost);
-  if (url.username || url.password || url.search || url.hash || url.pathname !== "/" ||
+  const loopback = url && ["127.0.0.1", "localhost"].includes(url.hostname);
+  const approvedInternal = Boolean(internalHost && url?.hostname === internalHost);
+  if (!url || url.username || url.password || url.search || url.hash || url.pathname !== "/" ||
       (url.protocol !== "https:" && !(url.protocol === "http:" && (loopback || approvedInternal)))) {
-    throw new Error("Invalid Marketplace BFF origin");
+    throw marketplaceConfigError("MARKETPLACE_API_URL", "Invalid Marketplace BFF origin");
   }
   return url;
 }
@@ -47,7 +55,7 @@ export function marketplaceApiBasePath(): string {
     segments.includes(".") ||
     segments.includes("..")
   ) {
-    throw new Error("Invalid Marketplace API base path");
+    throw marketplaceConfigError("MARKETPLACE_API_BASE_PATH", "Invalid Marketplace API base path");
   }
   return candidate;
 }
@@ -79,7 +87,7 @@ export function marketplaceApiFetch(url: URL, init: MarketplaceRequestInit = {})
   if (url.origin === MARKETPLACE_APIM_ORIGIN) {
     const subscriptionKey = process.env.APIM_SUBSCRIPTION_KEY?.trim();
     if (!subscriptionKey || !/^[\x21-\x7E]+$/u.test(subscriptionKey)) {
-      throw new Error("Missing or invalid Marketplace APIM subscription key");
+      throw marketplaceConfigError("APIM_SUBSCRIPTION_KEY", "Missing or invalid Marketplace APIM subscription key");
     }
     if (headers instanceof Headers) headers.set("api-key", subscriptionKey);
     else headers["api-key"] = subscriptionKey;

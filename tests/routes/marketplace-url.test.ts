@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_MARKETPLACE_API_BASE_PATH,
   marketplaceApiBasePath,
@@ -7,7 +7,8 @@ import {
   marketplaceApiFetch,
   marketplaceApiUrl,
 } from "../../src/shared/server/marketplace-url";
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+beforeEach(() => { vi.spyOn(console, "error").mockImplementation(() => {}); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it("allows only the explicitly configured Docker hostname for internal HTTP", () => {
   vi.stubEnv("MARKETPLACE_API_URL", "http://backend:10000");
