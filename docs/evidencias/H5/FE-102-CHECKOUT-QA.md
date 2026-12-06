@@ -23,28 +23,31 @@ npm run test:server -- tests/server/checkout-api-retry-after.test.ts tests/serve
 npm run typecheck
 ```
 
-## Estado de despliegues y bloqueo en producción (`06/12/2026`)
+## Estado del QA desplegado (06/12/2026)
 
-**Cortes desplegados verificados:**
-- Frontend `main`: `https://g1-marketplace-frontend.vercel.app` (SHA [`4ebc1ae`](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/4ebc1aedee88f4c4ce0633ebd207d296db61efe1), PR #233).
-- Backend `develop` (`984caaa`, PR #523) y Backend `main` ([`f123ce7`](https://github.com/Taller-SW-Web/G1-Marketplace-Backend/commit/f123ce74c2029e58c89f728b3556040103004190) en Render `dep-dcaesk3rjlhs739ofef0` / `d89622c` en PR #524 con la corrección de retiro de carrito al confirmar pago).
+La [cotización con dirección guardada](#cotización-con-dirección-guardada) quedó verificada en producción. El [alta de dirección](#alta-de-dirección) devolvió 503 en una corrida distinta.
 
-**Intento E2E en producción (`06/12/2026 05:32 UTC`):**
-- `GET /api/checkout/delivery-addresses` → **`200 []`**
-- `POST /api/checkout/delivery-addresses` → **`503 ADDRESS_SERVICE_UNAVAILABLE`** (en G7), lo cual impide completar la creación de una dirección y pedido propio en el entorno desplegado hasta que G7 restablezca el servicio de direcciones.
+### Cotización con dirección guardada
 
-**Pendientes previos a la ventana de corrida `REAL`:**
-- [ ] Destrabar `POST /api/checkout/delivery-addresses` en G7 (hoy devuelve `503 ADDRESS_SERVICE_UNAVAILABLE`).
-- [ ] Confirmar con Andrés el `MARKETPLACE_API_URL` configurado en Vercel Settings (si apunta a `main`, `staging` o APIM) y URL de Preview para `develop` si corresponde.
-- [x] Confirmar correo de prueba para F-034 (`diegoespinozapicon@gmail.com`). Queda confirmar con Giuliano qué dato/referencia adicional usar para cotejar el envío en el buzón QA de ser necesario.
+La corrida de las 19:40–19:42 UTC usó el Frontend de [producción](https://g1-marketplace-frontend.vercel.app) en [`4ebc1ae`](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/commit/4ebc1aedee88f4c4ce0633ebd207d296db61efe1), APIM `/v1` (rev4) y el Backend de Render en [`d89622c`](https://github.com/Taller-SW-Web/G1-Marketplace-Backend/commit/d89622c), despliegue `dep-dcaq7ulg1s2s73c1d840`.
 
-**Cuando se retome entre semana, mensaje para Andrés**
+| Hora UTC | Solicitud en Render | Resultado observado | `requestId` | Duración |
+|---|---|---|---|---:|
+| 19:40:23.755 | `GET /api/v1/checkout/delivery-addresses` | `200`, la cuenta QA tenía una dirección guardada que se usó en checkout. | `f0b93346-f987-4964-8e3b-7d9f133ad844` | 399 ms |
+| 19:41:06.684 | `POST /api/v1/checkout/quotes` | `200`, subtotal G6 real de S/ 79.90 y envío G2 real de S/ 8.00. Total estimado S/ 87.90, entrega en dos días. | `2db93bce-86f2-45cd-8969-7f27ec016724` | 8251 ms |
+| 19:42:17.467 | `POST /api/v1/checkout/benefits` | `200`, G6 evaluó `SAVE20` y no aplicó descuento. El total se mantuvo en S/ 87.90. | `c0f28fd8-878b-4a52-8edf-da125aa45b28` | 6748 ms |
 
-> Hola, Andrés. Ahora que ya se fusionaron `FE #232/#233` (`4ebc1ae`) y `BE #523/#524` (`d89622c`), ¿puedes confirmar a qué URL apunta `MARKETPLACE_API_URL` en Vercel Settings (y si hay URL de Preview para `develop`) para la corrida de #102? Gracias.
+Las trazas corresponden al [servicio de producción de Render](https://dashboard.render.com/web/srv-db05v0navr4c73e9mnug/logs). La corrida llegó al resumen de checkout y terminó antes de crear un pedido.
 
-**Cuando se prepare la ventana, mensaje para Giuliano**
+### Alta de dirección
 
-> Hola, Giuliano. Para Frontend #102 vamos a probar la confirmación por correo F-034 con un pedido sintético y pago simulado usando `diegoespinozapicon@gmail.com`. ¿Qué buzón QA adicional o dato te paso para verificar que el correo recibido corresponde a ese pedido? Gracias.
+En la corrida de las 05:32 UTC, `GET /api/checkout/delivery-addresses` devolvió `200 []`. El intento de alta mediante `POST /api/checkout/delivery-addresses` devolvió `503 ADDRESS_SERVICE_UNAVAILABLE` en la integración con G7. Render registró el POST a las 05:32:07.271 UTC con `requestId` `54967e73-51c8-42b8-a8a2-9eb9eb8be077` y duración de 71 ms. El bloqueo queda acotado al alta. La corrida posterior cotizó con una dirección existente.
+
+## Pendientes de Frontend #102
+
+- Confirmar con Giuliano un cupón activo de G6 y las condiciones de la cesta para probar un descuento aplicado.
+- Ejecutar doble clic, comprobar una operación y un pedido, y verificar el correo F-034 en el **buzón QA confirmado**. Queda por confirmar el acceso durante la corrida y el dato de cotejo del envío.
+- Ejecutar la demora de cliente superior a 20 s y recuperar el estado de la misma operación. Verificar que `PREPARED` y `CREADO` se mantengan pendientes de pago.
 
 ## Batería para una sola ventana
 
