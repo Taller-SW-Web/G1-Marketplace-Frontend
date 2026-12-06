@@ -102,24 +102,25 @@ describe("H5 search suggestions", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
-  it("aborts an in-flight suggestion request when the query changes", async () => {
-    const signals: AbortSignal[] = [];
-    mocks.readCatalog.mockImplementation((_path: string, _validate: unknown, signal: AbortSignal) => {
-      signals.push(signal);
-      return new Promise(() => {});
-    });
+  it("aborts the started request when the query changes", async () => {
+    mocks.readCatalog.mockImplementation(() => new Promise(() => {}));
     render(<SearchBox />);
     const input = screen.getByRole("combobox", { name: "Buscar productos" });
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "ni" } });
     await advanceDebounce();
-    expect(signals).toHaveLength(1);
-    expect(signals[0].aborted).toBe(false);
+
+    expect(mocks.readCatalog).toHaveBeenCalledTimes(1);
+    const firstSignal = mocks.readCatalog.mock.calls[0][2] as AbortSignal;
+    expect(firstSignal.aborted).toBe(false);
 
     fireEvent.change(input, { target: { value: "nike" } });
-    expect(signals[0].aborted).toBe(true);
+    expect(firstSignal.aborted).toBe(true);
     await advanceDebounce();
+
+    expect(mocks.readCatalog).toHaveBeenCalledTimes(2);
     expect(mocks.readCatalog.mock.calls[1][0]).toBe("products?q=nike&page=0&pageSize=6");
-    expect(signals[1].aborted).toBe(false);
+    const secondSignal = mocks.readCatalog.mock.calls[1][2] as AbortSignal;
+    expect(secondSignal.aborted).toBe(false);
   });
 });
