@@ -94,7 +94,7 @@ for (const width of [1280, 390]) {
       let removed = false;
       await page.route("**/api/cart/current", route => route.fulfill({ json: { data: {
         cartId: "CART-QA", version: removed ? 2 : 1,
-        items: removed ? [] : [{ sku: "SKU-QA", name: "Polo de prueba", quantity: 1 }],
+        items: removed ? [] : [{ sku: "SKU-QA", name: "Polo de prueba", quantity: 1, productHref: "/productos/polo-qa" }],
       } } }));
       const versions: Array<string | undefined> = [];
       await page.route("**/api/cart/current/items/SKU-QA", route => {
