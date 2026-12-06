@@ -1,39 +1,62 @@
 import { expect, test } from "./e2e/csp-guard";
+import type { Page, TestInfo } from "@playwright/test";
 
-for (const width of [320, 1280]) {
-  test(`checkout local fixtures cover coupon, consent, and the paid email notice at ${width}px`, async ({ page }) => {
+const checkoutViewports = [
+  { name: "small-mobile", width: 320, height: 900 },
+  { name: "mobile", width: 390, height: 844 },
+  { name: "desktop", width: 1280, height: 900 },
+];
+
+async function captureCheckoutState(page: Page, testInfo: TestInfo, name: string) {
+  const path = testInfo.outputPath(`${name}.png`);
+  await page.screenshot({ path, fullPage: true, animations: "disabled" });
+  await testInfo.attach(name, { path, contentType: "image/png" });
+}
+
+for (const { name, width, height } of checkoutViewports) {
+  test(`checkout local fixtures cover coupon, consent, and the paid email notice on ${name}`, async ({ page }, testInfo) => {
     test.skip(process.env.NEXT_PUBLIC_CHECKOUT_MODE === "backend-mock", "runs only with local checkout fixtures");
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/checkout");
     await expect(page.getByText("Fixtures locales")).toBeVisible();
     await page.getByRole("button", { name: "Continuar al resumen" }).click();
     await expect(page.getByRole("heading", { name: "Resumen de envío" })).toBeVisible();
+    await captureCheckoutState(page, testInfo, "v011-resumen");
     await page.getByLabel("Código promocional").fill("SAVE20");
     await page.getByRole("button", { name: "Aplicar código" }).click();
     await expect(page.getByText("Cupón aplicado.")).toBeVisible();
+    await captureCheckoutState(page, testInfo, "v011-cupon-aplicado");
     await page.getByRole("button", { name: "Continuar al pago simulado" }).click();
     await expect(page.getByRole("heading", { name: "Pago simulado" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Registrar consentimiento" })).toBeDisabled();
+    await captureCheckoutState(page, testInfo, "v012-pago-simulado");
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Registrar consentimiento" }).click();
     await expect(page.getByRole("heading", { name: "Datos de contacto" })).toBeVisible();
+    await captureCheckoutState(page, testInfo, "v013-creacion-orden");
     await page.getByLabel("Nombre completo").fill("Ana Prueba");
     await page.getByLabel("Número de documento").fill("12345678");
     await page.getByLabel("Teléfono").fill("999999999");
     await page.getByLabel("Correo electrónico").fill("ana@example.test");
+    const emailNoticeCopy = "Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.";
     const notice = page.getByRole("note").filter({ hasText: "Confirmación por correo" });
+    const confirmationIcon = page.locator(".checkout-confirmation-icon");
     await expect(notice).toHaveCount(0);
+    await expect(confirmationIcon).toHaveCount(0);
     await page.getByRole("button", { name: "Crear pedido" }).press("Enter");
     await expect(page.getByRole("heading", { name: "¡Pedido confirmado!" })).toBeFocused();
     await expect(page.getByText("Resultado local · SUCCEEDED/PAGADO")).toBeVisible();
     await expect(page.getByText("PAGADO (fixture)")).toBeVisible();
+    await expect(confirmationIcon).toHaveCSS("animation-name", "checkout-confirmation-enter");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(confirmationIcon).toHaveCSS("animation-name", "none");
     await expect(notice).toBeVisible();
-    const copy = "Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.";
-    await expect(notice).toContainText(copy);
+    await expect(notice).toContainText(emailNoticeCopy);
     await expect(page.getByText("ana@example.test")).toHaveCount(0);
     const ariaSnapshot = await notice.ariaSnapshot();
     expect(ariaSnapshot).toContain("Confirmación por correo");
-    expect(ariaSnapshot).toContain(copy);
+    expect(ariaSnapshot).toContain(emailNoticeCopy);
     expect(await notice.evaluate((element) => {
       const { left, right } = element.getBoundingClientRect();
       return left >= 0 && right <= innerWidth && element.scrollWidth <= element.clientWidth;
@@ -43,6 +66,57 @@ for (const width of [320, 1280]) {
     await expect(await page.request.get(icon)).toBeOK();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: /Copiar código de pedido/ })).toBeFocused();
+    await captureCheckoutState(page, testInfo, "v014-confirmado-fixture");
+  });
+
+  test(`checkout verification recovers from a provider error on ${name}`, async ({ page }, testInfo) => {
+    test.skip(process.env.NEXT_PUBLIC_CHECKOUT_MODE !== "backend-mock", "requires the backend mock client mode");
+    await page.setViewportSize({ width, height });
+    const operationId = "00000000-0000-4000-8000-000000000154";
+    const orderId = "PED-2026-00154";
+    const order = {
+      orderId,
+      total: { amount: 139.90, currency: "PEN" },
+      createdAt: "2026-11-26T15:00:00.000Z",
+    };
+    const requests: Array<{ stage: number; method: string }> = [];
+    let stage = 0;
+    const replies = [
+      { status: 202, json: { data: { state: "SUBMITTED", order: { ...order, state: "CREADO" } } } },
+      { status: 503, json: { error: { code: "SALES_UNAVAILABLE" } } },
+      { status: 200, json: { data: { state: "SUCCEEDED", order: { ...order, state: "PAGADO" } } } },
+    ];
+    await page.route("**/api/checkout/**", async (route) => {
+      requests.push({ stage, method: route.request().method() });
+      if (route.request().url().endsWith(`/operations/${operationId}`)) {
+        await route.fulfill(replies[stage]);
+        return;
+      }
+      await route.abort();
+    });
+
+    await page.goto(`/checkout/confirmado/${orderId}?operationId=${operationId}`);
+    const paid = page.getByRole("heading", { name: "¡Pedido confirmado!" });
+    await expect(page.getByRole("heading", { name: "Estamos verificando tu pedido" })).toBeVisible();
+    await expect(paid).toHaveCount(0);
+    await captureCheckoutState(page, testInfo, "v014-verificacion-pendiente");
+
+    stage = 1;
+    await page.getByRole("button", { name: "Verificar pedido" }).click();
+    await expect(page.getByRole("heading", { name: "No pudimos verificar el pedido" })).toBeVisible();
+    await expect(paid).toHaveCount(0);
+    await captureCheckoutState(page, testInfo, "v014-error-recuperable");
+
+    stage = 2;
+    await page.getByRole("button", { name: "Reintentar verificación" }).click();
+    await expect(paid).toBeVisible();
+    await expect(page.getByText("Estado verificado · SUCCEEDED/PAGADO")).toBeVisible();
+    await expect(page.getByText("No pudimos registrar el pedido. Conservamos la operación para verificarla.", { exact: true })).toHaveCount(0);
+    expect(requests).toEqual(expect.arrayContaining([
+      { stage: 0, method: "GET" }, { stage: 1, method: "GET" }, { stage: 2, method: "GET" },
+    ]));
+    expect(new Set(requests.map((request) => request.method))).toEqual(new Set(["GET"]));
+    await captureCheckoutState(page, testInfo, "v014-confirmado-tras-reintento");
   });
 }
 

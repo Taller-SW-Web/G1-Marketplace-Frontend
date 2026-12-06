@@ -1,12 +1,14 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_MARKETPLACE_API_BASE_PATH,
   marketplaceApiBasePath,
   marketplaceApiEndpoint,
+  marketplaceApiFetch,
   marketplaceApiUrl,
 } from "../../src/shared/server/marketplace-url";
-afterEach(() => vi.unstubAllEnvs());
+beforeEach(() => { vi.spyOn(console, "error").mockImplementation(() => {}); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it("allows only the explicitly configured Docker hostname for internal HTTP", () => {
   vi.stubEnv("MARKETPLACE_API_URL", "http://backend:10000");
@@ -33,8 +35,20 @@ it.each(["http://public.example", "https://user:password@marketplace.example", "
 describe("published API base path (FE #140)", () => {
   it("defaults to /api/v1", () => {
     vi.stubEnv("MARKETPLACE_API_BASE_PATH", "");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "");
     expect(marketplaceApiBasePath()).toBe(DEFAULT_MARKETPLACE_API_BASE_PATH);
     expect(marketplaceApiBasePath()).toBe("/api/v1");
+  });
+
+  it("defaults to /v1 based on the G1 APIM origin, even before its key is configured", () => {
+    vi.stubEnv("MARKETPLACE_API_BASE_PATH", "");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "");
+    vi.stubEnv("MARKETPLACE_API_URL", "https://apim-g1-marketplace-20.azure-api.net");
+
+    expect(marketplaceApiBasePath()).toBe("/v1");
+    expect(marketplaceApiEndpoint("/api/v1/carts/current").toString()).toBe(
+      "https://apim-g1-marketplace-20.azure-api.net/v1/carts/current",
+    );
   });
 
   it.each(["/v1", "/api/v1", "/marketplace/g1/v1", "/v1.0"])(
@@ -77,5 +91,51 @@ describe("published API base path (FE #140)", () => {
     expect(url.origin).toBe("https://apim.example.com");
     expect(url.username).toBe("");
     expect(url.password).toBe("");
+  });
+
+  it("adds the server subscription key as api-key only to the configured APIM origin", async () => {
+    vi.stubEnv("MARKETPLACE_API_URL", "https://apim-g1-marketplace-20.azure-api.net");
+    vi.stubEnv("MARKETPLACE_API_BASE_PATH", "/v1");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "server-only-test-key");
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await marketplaceApiFetch(marketplaceApiEndpoint("/api/v1/wishlist"), {
+      headers: { Accept: "application/json", "api-key": "untrusted-header" },
+      redirect: "follow",
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.toString()).toBe("https://apim-g1-marketplace-20.azure-api.net/v1/wishlist");
+    const headers = new Headers(init.headers);
+    expect(headers.get("Accept")).toBe("application/json");
+    expect(headers.get("api-key")).toBe("server-only-test-key");
+    expect(init.redirect).toBe("error");
+  });
+
+  it.each(["", "invalid key"])("does not send requests to G1 APIM with a missing or invalid key", (key) => {
+    vi.stubEnv("MARKETPLACE_API_URL", "https://apim-g1-marketplace-20.azure-api.net");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", key);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(() => marketplaceApiFetch(marketplaceApiEndpoint("/orders/me"))).toThrow("Missing or invalid Marketplace APIM subscription key");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("preserves the direct backend path without forwarding any subscription key", async () => {
+    vi.stubEnv("MARKETPLACE_API_URL", "https://backend.example");
+    vi.stubEnv("MARKETPLACE_API_BASE_PATH", "");
+    vi.stubEnv("APIM_SUBSCRIPTION_KEY", "server-only-test-key");
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await marketplaceApiFetch(marketplaceApiEndpoint("/orders/me"), {
+      headers: new Headers({ "Api-Key": "untrusted-header" }),
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.toString()).toBe("https://backend.example/api/v1/orders/me");
+    expect(new Headers(init.headers).has("api-key")).toBe(false);
   });
 });

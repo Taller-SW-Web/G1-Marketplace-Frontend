@@ -40,7 +40,7 @@
   padding-inline: 6px;
   font-size: clamp(.75rem, 1.15vw, .875rem);
   line-height: 1.2;
-  white-space: normal;
+  white-space: nowrap;
   text-align: center;
   background: var(--surface-ink);
   color: var(--text-inverse);
@@ -137,7 +137,15 @@
   display: grid;
   align-content: center;
   gap: 4px;
-  min-height: 62px;
+  min-height: 82px;
+}
+.product-card--listing .listing-price-comparison {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 2px;
 }
 .product-card--listing .listing-price-current {
   font-size: clamp(1.125rem, 2.05vw, 1.625rem);
@@ -147,6 +155,12 @@
   letter-spacing: -.035em;
   overflow-wrap: anywhere;
 }
+.product-card--listing .listing-price-before {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: .75rem;
+  white-space: nowrap;
+}
 .product-card--listing .listing-price-offer {
   display: flex;
   flex-wrap: wrap;
@@ -154,6 +168,27 @@
   gap: 5px;
   color: var(--text-secondary);
   font-size: .75rem;
+}
+.product-card--listing .listing-promotion-label,
+.product-card--listing .listing-card-benefits span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  border-radius: var(--radius-full);
+  padding: 2px 8px;
+  font-size: .6875rem;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.product-card--listing .listing-promotion-label {
+  color: var(--action-strong);
+  background: var(--action-soft);
+}
+.product-card--listing .listing-card-benefits { display: flex; flex-wrap: wrap; gap: 5px; }
+.product-card--listing .listing-card-benefits span {
+  color: var(--text-secondary);
+  background: var(--surface-subtle);
 }
 .product-card--listing .listing-price-shimmer {
   display: block;
@@ -168,6 +203,15 @@
 
 @media (min-width: 768px) {
   .product-card--listing .product-info { padding: 14px; }
+}
+
+@media (max-width: 400px) {
+  .product-card--listing .listing-card-primary {
+    padding-inline: 4px;
+    font-size: .6875rem;
+  }
+  .product-card--listing .listing-price-comparison { column-gap: 4px; }
+  .product-card--listing .listing-price-before { font-size: .6875rem; }
 }
 
 .product-card--listing .listing-image-detail {

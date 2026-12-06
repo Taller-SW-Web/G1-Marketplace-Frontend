@@ -8,14 +8,23 @@ import { ErrorState, MockNotice } from "@/shared/ui/Feedback";
 import { HeroCarousel } from "./HeroCarousel";
 import { BenefitsStrip, CategoryStrip, FeaturedRail, PromoBlocks } from "./HomeSections";
 import { buildCategoryTiles, buildFeatured, buildHeroSlides, buildPromos } from "./selection";
+import type { InitialCatalogData } from "@/shared/server/initial-catalog";
+import type { HomeDTO } from "@/features/catalog/types";
+import type { CatalogPageDTO } from "@/features/catalog/types";
 import "./home.css";
 
 /** Una sola página de productos reales alimenta hero, categorías y destacados. */
 const PRODUCTS_PATH = "products?page=0&pageSize=48";
 
-export function HomeLanding() {
-  const home = useCatalog("home", isHome);
-  const catalog = useCatalog(PRODUCTS_PATH, isCatalogPage);
+export function HomeLanding({
+  initialHome,
+  initialProducts,
+}: {
+  initialHome?: InitialCatalogData<HomeDTO>;
+  initialProducts?: InitialCatalogData<CatalogPageDTO>;
+}) {
+  const home = useCatalog("home", isHome, initialHome);
+  const catalog = useCatalog(PRODUCTS_PATH, isCatalogPage, initialProducts);
   const homeState = home.state;
   const catalogState = catalog.state;
   const { categories, products } = useMemo(() => ({
@@ -59,7 +68,12 @@ export function HomeLanding() {
                 <Link className="hero-slide__cta" href="/catalogo">Ver todo el catálogo<span aria-hidden="true">→</span></Link>
               </div>
               <div className="hero-slide__art" aria-hidden="true">
-                <span className="hero-tile hero-tile--1 hero-tile--solo"><img src="/figma/hero-shoe.png" alt="" width="580" height="387" /></span>
+                <span className="hero-tile hero-tile--1 hero-tile--solo"><img
+                  src="/figma/hero-shoe-1160.webp"
+                  srcSet="/figma/hero-shoe-768.webp 768w, /figma/hero-shoe-1160.webp 1160w"
+                  sizes="(max-width: 767px) calc(100vw - 32px), min(45vw, 580px)"
+                  alt="" width="580" height="387" fetchPriority="high"
+                /></span>
               </div>
             </div>
           </div>

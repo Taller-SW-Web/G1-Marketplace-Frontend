@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { ordersBackendTimeout } from "../request-timeout";
+import { marketplaceApiEndpoint, marketplaceApiFetch } from "@/shared/server/marketplace-url";
 
 export const dynamic = "force-dynamic";
 
@@ -30,21 +31,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const base = new URL(
-      process.env.MARKETPLACE_API_URL || "http://127.0.0.1:10000",
-    );
-    if (
-      base.username ||
-      base.password ||
-      base.search ||
-      base.hash ||
-      (base.protocol !== "https:" &&
-        !(base.protocol === "http:" && ["localhost", "127.0.0.1"].includes(base.hostname)))
-    ) {
-      throw new Error("Invalid BFF origin");
-    }
-
-    const url = new URL("/api/v1/orders/me", base);
+    const url = marketplaceApiEndpoint("/api/v1/orders/me");
     url.searchParams.set("page", String(page));
     url.searchParams.set("pageSize", String(pageSize));
     for (const name of ["state", "from", "to"] as const) {
@@ -52,7 +39,7 @@ export async function GET(request: NextRequest) {
       if (value !== null) url.searchParams.set(name, value);
     }
     const sessionCookie = request.cookies.get("__Host-g1_session")?.value ?? request.cookies.get("g1_session")?.value;
-    const response = await fetch(url, {
+    const response = await marketplaceApiFetch(url, {
       cache: "no-store",
       redirect: "error",
       headers: {

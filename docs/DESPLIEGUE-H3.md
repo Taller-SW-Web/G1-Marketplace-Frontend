@@ -20,7 +20,7 @@ Backend incorpora develop `e6fc7f25e78a8b34316096839f44863f37f5e2c9`: CartModule
 
 ## Frontend / Next
 
-Hosting con servidor Next y Route Handlers; no exportación HTML estática. Build `npm ci && npm run build`; arranque `npm run start` con el puerto del proveedor. MARKETPLACE_API_URL es el origen HTTPS del Backend Marketplace desplegado, sólo del servidor. No poner tokens G6 en NEXT_PUBLIC ni en Frontend.
+Hosting con servidor Next y Route Handlers; no exportación HTML estática. Build `npm ci && npm run build`; arranque `npm run start` con el puerto del proveedor. `MARKETPLACE_API_URL` es el origen HTTPS del Backend Marketplace o APIM G1, sin ruta, y sólo se usa en el servidor. Para APIM usar `https://apim-g1-marketplace-20.azure-api.net` y definir `APIM_SUBSCRIPTION_KEY` como secreto server-only. Next sólo envía `api-key` a ese origen y no hace la llamada si falta la clave. `MARKETPLACE_API_BASE_PATH` usa `/v1` por defecto en ese origen y `/api/v1` en el backend directo. No poner esta clave ni tokens G6 en `NEXT_PUBLIC_*` ni en el navegador.
 
 El proxy de carrito ya no consulta MOCK_AUTH_URL ni obtiene /token?user=default. Sin Authorization reenvía la cookie de sesión y Backend utiliza su carrito anónimo; Set-Cookie se conserva en la respuesta. Si el llamador proporciona Authorization, lo reenvía sin reemplazarlo y preserva el 401 del Backend: nunca cambia una credencial rechazada por una identidad de prueba. La autenticación de usuario y su sesión real siguen bajo el contrato del bloque de acceso; no se implementa un login nuevo con este ajuste.
 

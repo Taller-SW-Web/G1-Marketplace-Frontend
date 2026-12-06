@@ -87,29 +87,6 @@ export function ProductGallery({ media, onOpenViewer }: Props) {
           onSelect={selectIndex} onError={markFailed} />
       )}
 
-      <div className="gallery-toolbar">
-        <span className="gallery-position" role="status">
-          Imagen {selectedIndex + 1} de {total}
-        </span>
-        <button
-          type="button"
-          className="gallery-step"
-          aria-label="Imagen anterior"
-          disabled={selectedIndex === 0}
-          onClick={() => selectIndex(Math.max(0, selectedIndex - 1))}
-        >
-          Anterior
-        </button>
-        <button
-          type="button"
-          className="gallery-step"
-          aria-label="Imagen siguiente"
-          disabled={selectedIndex >= total - 1}
-          onClick={() => selectIndex(Math.min(total - 1, selectedIndex + 1))}
-        >
-          Siguiente
-        </button>
-      </div>
     </section>
   );
 }

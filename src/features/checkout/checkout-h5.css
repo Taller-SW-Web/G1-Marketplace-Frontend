@@ -311,6 +311,23 @@
   stroke-width: 2.5;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .checkout-confirmation-icon {
+    animation: checkout-confirmation-enter 260ms ease-out;
+  }
+}
+
+@keyframes checkout-confirmation-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .checkout-confirmation-hero .checkout-success-tag {
   margin: 0 0 8px;
   padding: 5px 12px;
@@ -934,4 +951,10 @@
 @media (max-width: 360px) {
   .checkout-promo__form { grid-template-columns: minmax(0, 1fr); }
   .checkout-promo__form > .button { grid-column: 1; grid-row: auto; width: 100%; }
+}
+
+@media (max-width: 359px) {
+  .checkout-progress {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

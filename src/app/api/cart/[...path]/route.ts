@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { marketplaceApiUrl } from "@/shared/server/marketplace-url";
+import { marketplaceApiEndpoint, marketplaceApiFetch } from "@/shared/server/marketplace-url";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,6 @@ async function forward(request: NextRequest, context: RouteContext) {
   }
 
   try {
-    const api = marketplaceApiUrl();
     const backendEndpoint = isMoveToWishlist
       ? (path[0] === "items"
           ? `current/items/${encodeURIComponent(path[1])}/move-to-wishlist`
@@ -32,11 +31,34 @@ async function forward(request: NextRequest, context: RouteContext) {
         : joinedPath === "items"
           ? "current/items"
           : joinedPath;
-    const url = new URL(`/api/v1/carts/${backendEndpoint}`, api);
+    const url = marketplaceApiEndpoint(`/api/v1/carts/${backendEndpoint}`);
 
     const headers = new Headers({
       Accept: "application/json",
     });
+
+    if (request.method !== "GET") {
+      const expectedOrigin = process.env.G1_WEB_ORIGIN ??
+        (process.env.NODE_ENV !== "production" ? "http://127.0.0.1:3000" : "");
+      let validOrigin = false;
+      try {
+        const parsed = new URL(expectedOrigin);
+        validOrigin = parsed.origin === expectedOrigin &&
+          (parsed.protocol === "https:" || (process.env.NODE_ENV !== "production" &&
+            parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname)));
+      } catch {
+        validOrigin = false;
+      }
+      if (!validOrigin) {
+        return Response.json({ error: { code: "AUTH_UNAVAILABLE" } }, { status: 503 });
+      }
+      if (request.headers.get("origin") !== expectedOrigin || request.headers.get("sec-fetch-site") === "cross-site") {
+        return Response.json({ error: { code: "FORBIDDEN" } }, { status: 403 });
+      }
+      headers.set("Origin", expectedOrigin);
+      const fetchSite = request.headers.get("sec-fetch-site");
+      if (fetchSite) headers.set("Sec-Fetch-Site", fetchSite);
+    }
 
     // Preserve explicit authentication; anonymous requests use the BFF cart session.
     const authorization = request.headers.get("authorization");
@@ -76,7 +98,7 @@ async function forward(request: NextRequest, context: RouteContext) {
       headers.set("Content-Type", "application/json");
     }
 
-    const upstream = await fetch(url, {
+    const upstream = await marketplaceApiFetch(url, {
       method: request.method,
       headers,
       body,
@@ -111,7 +133,9 @@ async function forward(request: NextRequest, context: RouteContext) {
       responseHeaders.set("X-Cart-Version", xCartVersion);
     }
 
-    return new Response(responseBody, {
+    // 204/205 no admiten cuerpo: un cuerpo vacío haría lanzar a Response y se vería como un 503 falso.
+    const noBody = upstream.status === 204 || upstream.status === 205;
+    return new Response(noBody ? null : responseBody, {
       status: upstream.status,
       headers: responseHeaders,
     });

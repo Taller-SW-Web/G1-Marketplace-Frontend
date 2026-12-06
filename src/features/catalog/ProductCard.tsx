@@ -7,6 +7,7 @@ import { useAddCartItem } from "@/features/cart/useAddCartItem";
 import { Button } from "@/shared/ui/Button";
 import { FavoriteControl } from "@/features/wishlist/FavoriteControl";
 import { useListingPrice } from "./hooks/useListingPrice";
+import { useProductAvailability } from "./hooks/useProductAvailability";
 import { ListingCardPhotos } from "./ListingCardPhotos";
 import { ListingPrice } from "./ListingPrice";
 import type { ProductCardDTO } from "./types";
@@ -17,10 +18,10 @@ export function ProductCard({
 }: {
   product: ProductCardDTO;
   returnPath: string;
-  listing?: { brand?: string };
+  listing?: { brand?: string; priority?: boolean };
 }) {
   const href = `/productos/${encodeURIComponent(product.slug)}?returnTo=${encodeURIComponent(returnPath)}`;
-  if (listing) return <ListingCard product={product} href={href} brand={listing.brand} />;
+  if (listing) return <ListingCard product={product} href={href} brand={listing.brand} priority={listing.priority} />;
 
   return (
     <article className="product-card">
@@ -34,19 +35,22 @@ export function ProductCard({
   );
 }
 
-function ListingCard({ product, href, brand }: { product: ProductCardDTO; href: string; brand?: string }) {
+function ListingCard({ product, href, brand, priority }: { product: ProductCardDTO; href: string; brand?: string; priority?: boolean }) {
   const { ref, state } = useListingPrice(product.slug, product.productId);
   const sku = state.kind === "ready" ? state.onlySku : undefined;
+  const { state: availability } = useProductAvailability(product.slug, sku, true, product.productId);
+  const canQuickAdd = sku && availability.kind === "ready" &&
+    (availability.availability === "AVAILABLE" || availability.availability === "STOCK_LOW");
   const { isBusy, lastResult, feedbackOpen, addItem, closeFeedback } = useAddCartItem({ useMock: false });
 
   return (
     <>
       <article className="product-card product-card--listing">
-        <CardLink product={product} href={href} brand={brand} previewPhotos>
+        <CardLink product={product} href={href} brand={brand} previewPhotos priority={priority}>
           <ListingPrice priceRef={ref} state={state} />
         </CardLink>
         <div className="listing-card-actions">
-          {sku ? (
+          {canQuickAdd ? (
             <Button className="listing-card-primary" loading={isBusy} loadingLabel="Agregando al carrito…"
               onClick={() => void addItem({ productId: product.productId, sku, quantity: 1 }, { name: product.name, imageUrl: product.image?.url })}>
               Agregar al carrito
@@ -66,12 +70,13 @@ function ListingCard({ product, href, brand }: { product: ProductCardDTO; href: 
   );
 }
 
-function CardLink({ product, href, brand, children, previewPhotos }: {
+function CardLink({ product, href, brand, children, previewPhotos, priority }: {
   product: ProductCardDTO;
   href: string;
   brand?: string;
   children: ReactNode;
   previewPhotos?: boolean;
+  priority?: boolean;
 }) {
   const info = (
     <div className="product-info">
@@ -81,7 +86,7 @@ function CardLink({ product, href, brand, children, previewPhotos }: {
     </div>
   );
   if (previewPhotos) {
-    return <ListingCardPhotos key={product.slug} product={product} href={href}>{info}</ListingCardPhotos>;
+    return <ListingCardPhotos key={product.slug} product={product} href={href} priority={priority}>{info}</ListingCardPhotos>;
   }
 
   return (

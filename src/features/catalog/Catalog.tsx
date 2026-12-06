@@ -14,8 +14,13 @@ import { ErrorState, MockNotice, ProductSkeletons } from "@/shared/ui/Feedback";
 import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import "./catalog-listing.css";
+import type { InitialCatalogData } from "@/shared/server/initial-catalog";
+import type { CatalogFiltersDTO, CatalogPageDTO } from "./types";
 
-export function Catalog() {
+export function Catalog({ initialProducts, initialFilters }: {
+  initialProducts?: InitialCatalogData<CatalogPageDTO>;
+  initialFilters?: InitialCatalogData<CatalogFiltersDTO>;
+}) {
   const params = useSearchParams();
   const router = useRouter();
   const query = params.toString();
@@ -41,6 +46,8 @@ export function Catalog() {
       query={query}
       q={q}
       navigate={(path) => router.push(path, { scroll: false })}
+      initialProducts={initialProducts}
+      initialFilters={initialFilters}
     />
   );
 }
@@ -49,23 +56,29 @@ function CatalogResults({
   query,
   q,
   navigate,
+  initialProducts,
+  initialFilters,
 }: {
   query: string;
   q: string;
   navigate: (path: string) => void;
+  initialProducts?: InitialCatalogData<CatalogPageDTO>;
+  initialFilters?: InitialCatalogData<CatalogFiltersDTO>;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const focusAfterPage = useRef(false);
   const { state, retry } = useCatalog(
     `products${query ? `?${query}` : ""}`,
     isCatalogPage,
+    initialProducts,
   );
   const params = new URLSearchParams(query);
-  const filters = useCatalog("filters", isCatalogFilters);
+  const filters = useCatalog("filters", isCatalogFilters, initialFilters);
   const categories = useCatalog(filters.state.status === "error" ? "home" : null, isHome);
   const categoryLinks = filters.state.status === "ready" ? filters.state.data.categories :
     categories.state.status === "ready" ? categories.state.data.categories : [];
   const brands = filters.state.status === "ready" ? filters.state.data.brands : [];
+  const totalProducts = state.status === "ready" ? state.data.page.totalElements : null;
   const returnPath = `/catalogo${query ? `?${query}` : ""}`;
   useEffect(() => {
     if(state.status !== "loading" && focusAfterPage.current) {
@@ -92,17 +105,15 @@ function CatalogResults({
   }
   return (
     <div className="container catalog-page catalog-listing">
-      {categoryLinks.length > 0 && (
-        <div className="catalog-hero">
-          <div className="catalog-hero-top">
-            <h1 className="catalog-hero-title" ref={heading} tabIndex={-1}>Todo el catálogo</h1>
-            {state.status === "ready" && (
-              <p className="catalog-hero-count">
-                <strong>{state.data.page.totalElements}</strong>
-                {state.data.page.totalElements === 1 ? "producto" : "productos"}
-              </p>
-            )}
-          </div>
+      <div className="catalog-hero">
+        <div className="catalog-hero-top">
+          <h1 className="catalog-hero-title" ref={heading} tabIndex={-1}>Todo el catálogo</h1>
+          <p className="catalog-hero-count" aria-hidden={totalProducts === null}>
+            <strong>{totalProducts ?? 0}</strong>
+            {totalProducts === 1 ? "producto" : "productos"}
+          </p>
+        </div>
+        {categoryLinks.length > 0 ? (
           <CategoryStrip
             onSelect={applyCriteria}
             items={categoryLinks.map((category) => ({
@@ -112,13 +123,12 @@ function CatalogResults({
               current: params.get("categoryIds") === category.categoryId,
             }))}
           />
-        </div>
-      )}
+        ) : <div className="catalog-category-strip" aria-hidden="true" />}
+      </div>
       <div className="catalog-body">
       <CatalogFilters variant="panel" query={query} options={filters.state} fallbackCategories={categories.state} retryCategories={categories.retry} retry={filters.retry} onApply={applyCriteria} />
       <section className="catalog-results" aria-label="Productos del catálogo">
         <div className="catalog-result-toolbar">
-          {categoryLinks.length === 0 && <h1 className="sr-only" ref={heading} tabIndex={-1}>Catálogo</h1>}
           <p className="result-count" role="status" aria-live="polite">
             {q && <span className="catalog-search-summary">Mostrando resultados para “{q}”</span>}
             {state.status === "ready"
@@ -147,12 +157,12 @@ function CatalogResults({
             {state.source === "MOCK" && <MockNotice />}
             {state.data.data.length ? (
               <div className="product-grid">
-                {state.data.data.map((product) => (
+                {state.data.data.map((product, index) => (
                   <ProductCard
                     key={product.productId}
                     product={product}
                     returnPath={returnPath}
-                    listing={{ brand: brands.find((brand) => brand.brandId === product.brandId)?.name }}
+                    listing={{ brand: brands.find((brand) => brand.brandId === product.brandId)?.name, priority: index === 0 }}
                   />
                 ))}
               </div>
