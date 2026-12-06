@@ -2,14 +2,20 @@ export function Footer() {
   return (
     <footer className="site-footer">
       <div className="footer-content">
-        <span className="footer-brand">INKA ATHLETICS</span>
-        <div className="footer-links" aria-label="Información y ayuda">
-          <button disabled title="Próximamente">Ayuda y contacto</button>
-          <button disabled title="Próximamente">Envíos y devoluciones</button>
-          <button disabled title="Próximamente">Privacidad</button>
-        </div>
+        <span className="footer-brand">Inka Athletics Marketplace</span>
+        <p className="footer-links">
+          <span className="footer-copy-desktop">
+            <span>Ayuda con mi pedido</span>
+            <span>Envíos y devoluciones</span>
+            <span>Términos y privacidad</span>
+          </span>
+          <span className="footer-copy-mobile">
+            <span>Ayuda</span>
+            <span>Envíos</span>
+            <span>Privacidad</span>
+          </span>
+        </p>
       </div>
-      <p className="footer-copyright">© Inka Athletics · Deporte a tu ritmo.</p>
     </footer>
   );
 }
