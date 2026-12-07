@@ -120,7 +120,7 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
   const [orderId, setOrderId] = useState("");
   const [verifiedOrder, setVerifiedOrder] = useState<CheckoutOperation | null>(null);
   const [copyMessage, setCopyMessage] = useState("");
-  const [orderSubmission, setOrderSubmission] = useState<"READY" | "UNCERTAIN" | "REJECTED">("READY");
+  const [orderSubmission, setOrderSubmission] = useState<"READY" | "UNCERTAIN" | "REJECTED" | "NOT_PREPARED">("READY");
   const [shippingPriceChange, setShippingPriceChange] = useState<ShippingPriceChange | null>(null);
   const orderKey = useRef<string | null>(null);
   const preparationKey = useRef<{ quoteId: string; cartVersion: number; key: string } | null>(null);
@@ -139,15 +139,18 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
   const previousStep = useRef(step);
   const currentProgressStep = step === "address" ? 0 : step === "summary" ? 1 : step === "prepare" ? 2 : 3;
   const readOnlyG6Quote = quote?.sources?.pricing === "G6_REAL" && quote.sources.shipping === "NOT_QUOTED";
+  const orderNotPrepared = step === "order" && orderSubmission === "NOT_PREPARED";
   const pageHeading = step === "summary" && readOnlyG6Quote ? "Precio y disponibilidad"
     : step === "summary" ? "Revisa tu pedido"
     : step === "prepare" ? "Pago simulado"
+      : orderNotPrepared ? "No podemos crear tu pedido"
       : step === "order" ? "Confirma y crea tu pedido"
         : "Finaliza tu compra";
   const pageDescription = step === "summary" && readOnlyG6Quote
     ? "Consulta de precio y disponibilidad, sin cotización de envío ni compra."
     : step === "summary" ? "Verifica tus productos, dirección y plazo estimado antes de continuar con la compra simulada."
     : step === "prepare" ? "Revisa tu cotización y confirma que comprendes la simulación antes de preparar tu compra."
+      : orderNotPrepared ? "Necesitas preparar de nuevo la operación antes de crear el pedido."
       : step === "order" ? "Completa tus datos de contacto para registrar el pedido de prueba."
         : "Datos de prueba · no se realizan cobros reales";
   useEffect(() => {
@@ -594,6 +597,10 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
     return checkoutApi.createOrder(operationId, contactRef.current, orderKey.current, shippingPriceChange?.shippingQuote.quotedAt)
       .then((operation) => { finishVerifiedOrder(operation); })
       .catch((error: unknown) => {
+        if (error instanceof CheckoutApiError && error.status === 409 && error.code === "OPERATION_NOT_PREPARED") {
+          setOrderSubmission("NOT_PREPARED");
+          return;
+        }
         if (error instanceof CheckoutApiError && error.code === "SHIPPING_PRICE_CHANGED") {
           setOrderSubmission("READY");
           if (error.shippingPriceChange) {
@@ -841,14 +848,17 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
       </div>}
       {step === "order" && quote && <div className="checkout-step-layout">
         <section className="checkout-card" aria-labelledby="order-title">
-          <h2 id="order-title">Datos de contacto</h2>
+          <h2 id="order-title">{orderNotPrepared ? "Operación no preparada" : "Datos de contacto"}</h2>
           <p>La simulación de pago ocurrirá después de crear el pedido. No habrá cobro real.</p>
           {shippingPriceChange && orderSubmission === "READY" && <p role="alert" className="checkout-error checkout-error-box">
             El costo de envío cambió{shippingPriceChange.previousShippingAmount === undefined ? "" :
               ` de ${formatCheckoutMoney(shippingPriceChange.previousShippingAmount)}`} a {formatCheckoutMoney(shippingPriceChange.shippingQuote.amount)}.
             Nuevo total: {formatCheckoutMoney(shippingPriceChange.total.amount)}. No se envió el pedido a Ventas; confirma el nuevo total para continuar.
           </p>}
-          {orderSubmission === "UNCERTAIN" || orderSubmission === "REJECTED"
+          {orderNotPrepared ? <>
+              <p role="alert" className="checkout-error">Esta operación ya no está preparada para crear el pedido. Revisa el resumen y vuelve a preparar el paso de pago simulado.</p>
+              <div className="checkout-actions"><Button onClick={() => returnToSummaryWithInvalidQuote("OPERATION_NOT_PREPARED", "")}>Revisar resumen</Button></div>
+            </> : orderSubmission === "UNCERTAIN" || orderSubmission === "REJECTED"
              ? <OrderSubmissionStatus state={orderSubmission} message={notice} busy={busy} onVerify={verifyOriginalOperation} onContinue={() => window.location.assign("/catalogo")} onRecover={checkoutBffEnabled && recoveryOffered ? recoverOriginalOperation : undefined} />
             : <>
               {notice && <p role="status" className="checkout-notice">{notice}</p>}
