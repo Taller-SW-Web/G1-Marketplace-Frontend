@@ -13,6 +13,12 @@ La observación original no incluyó ID del deployment ni `X-Request-ID`; no se 
 
 Según la observación reportada, una visita anónima a `/mis-pedidos` hizo `GET /api/orders/me` y recibió HTTP `401` con cuerpo `{"error":{"code":"UNAUTHENTICATED"}}`. La vista mostraba el título «Tu sesión venció» y solo «Reintentar». Como la visita era anónima, el copy de sesión vencida no describe el estado observado: no había una sesión previa que hubiese vencido.
 
+## Retest del Preview con el cambio
+
+El deployment Vercel `READY` [del commit `60cc876`](https://g1-marketplace-frontend-39rjrs189-andres-projects-3859b690.vercel.app/mis-pedidos) corresponde a esta rama y contiene el cambio de interfaz. En `/mis-pedidos`, `GET /api/orders/me?page=0&pageSize=10` respondió HTTP `401`. En escritorio y móvil, la vista mostró «Inicia sesión para consultar tus pedidos», el enlace «Iniciar sesión» a `/login?returnTo=%2Fmis-pedidos` y no mostró «Reintentar».
+
+El registro de este retest conserva el status HTTP y el resultado visible; no conserva cuerpo de respuesta ni `X-Request-ID`. No se incluyó el link temporal de acceso al deployment en este informe.
+
 ## Cambio local
 
 Para `UNAUTHENTICATED`, el historial ahora presenta «Inicia sesión para consultar tus pedidos» y la acción «Iniciar sesión» enlaza a `/login?returnTo=%2Fmis-pedidos`. El reintento queda disponible para otros errores, incluidos los recuperables como `ORDERS_UNAVAILABLE`.
@@ -21,13 +27,12 @@ La prueba focal modela el cuerpo anidado observado y verifica HTTP 401, copy neu
 
 ## Verificación local
 
-- `NODE_PATH=/tmp/g1-f144-native.Xzss7w/node_modules node_modules/.bin/vitest run tests/components/orders-history.test.tsx`: 1 archivo, 16 tests PASS.
-- `node_modules/.bin/tsc --noEmit --incremental false`: exit 0.
-- `node_modules/.bin/eslint src/features/orders/OrdersHistory.tsx tests/components/orders-history.test.tsx`: exit 0.
-- `git diff --check`: limpio.
+- Ejecución local registrada al preparar el cambio: `NODE_PATH=/tmp/g1-f144-native.Xzss7w/node_modules node_modules/.bin/vitest run tests/components/orders-history.test.tsx`, 1 archivo y 16 tests PASS.
+- En la revalidación de este checkout, `node_modules/.bin/tsc --noEmit --incremental false`, `node_modules/.bin/eslint src/features/orders/OrdersHistory.tsx tests/components/orders-history.test.tsx` y `git diff --check` terminaron con exit 0.
+- La reejecución de `node_modules/.bin/vitest run tests/components/orders-history.test.tsx` no llegó a descubrir tests: Vitest falló al iniciar porque este entorno no tiene un binding de Rolldown compatible. El workflow de GitHub Actions para el SHA `60cc876` sí completó `Build, Compile y Test` y `1. Lint, Typecheck y Unitarias` con `success`, junto con los checks `web`, `performance` y `e2e-cart-checkout` ([run 47768968840](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/actions/runs/47768968840)).
 
-Vitest usó el binding Rolldown Linux ya disponible en la caché local, expuesto temporalmente mediante `NODE_PATH`; el worktree usó un symlink temporal a las dependencias existentes del checkout principal. No cambié package manifests ni lockfile y retiré el symlink al terminar.
+La ejecución previa exitosa de Vitest usó el binding Rolldown Linux ya disponible en la caché local, expuesto temporalmente mediante `NODE_PATH`; el worktree usó un symlink temporal a las dependencias existentes del checkout principal. No se cambiaron manifests ni lockfile y se retiró ese symlink al terminar dicha ejecución.
 
 ## Límites
 
-La prueba local usa un mock: no repite el request del Preview ni usa una cuenta, correo o datos personales. No se desplegó ni se modificó el Preview. Este cambio cubre el estado anónimo 401 de `/mis-pedidos`; no verifica la matriz completa de FE #154, sus otras vistas/errores ni el comportamiento en un Preview con este commit.
+La prueba focal local usa un mock; el retest de Preview confirma el status HTTP y la UI, pero este registro no conserva el cuerpo ni un `X-Request-ID`. Este cambio cubre el estado anónimo 401 de V-015 (`/mis-pedidos`); no cierra la matriz de 17 vistas de FE #154 ni sus demás gates de integración y aceptación del corte publicado.
