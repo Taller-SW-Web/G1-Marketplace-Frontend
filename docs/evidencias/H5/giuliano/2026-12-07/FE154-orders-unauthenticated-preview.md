@@ -19,6 +19,25 @@ El deployment Vercel `READY` [del commit `60cc876`](https://g1-marketplace-front
 
 El registro de este retest conserva el status HTTP y el resultado visible; no conserva cuerpo de respuesta ni `X-Request-ID`. No se incluyó el link temporal de acceso al deployment en este informe.
 
+## Retest de proveedores en la Preview #241 · 07/12/2026
+
+Se usó exclusivamente la Preview de esta PR, deployment `READY` `dpl_FDkzRhumPn4eenACUY8EmckVrfb7`, SHA de aplicación `60cc8765047a42e10828c6fe6976dd7aa624abf4`. La variable de rama `MARKETPLACE_API_URL` está dirigida al servicio Render `g1-marketplace-backend-staging`; no se hicieron peticiones a Production. Todas las peticiones de esta sección fueron `GET` y no usaron una sesión ni escribieron datos. La fecha de revalidación es 07/12/2026 UTC; se incluyen hora e ID sólo cuando quedaron en la respuesta registrada.
+
+| Vista / endpoint | Resultado observado en la Preview | Alcance de la observación |
+| --- | --- | --- |
+| V-005 · Inicio — `/api/catalog/home` | `2026-12-07 14:23:03Z`: `503 CATALOG_TIMEOUT`; `X-Request-Id: ddb7d8b4-9cbf-4daf-af07-cf069d32ffcb`; `traceparent: 00-c211ebd5d0f2489e92a4cb2c58490b62-6e0184d8063e4722-01`. Observación posterior independiente: `2026-12-07 14:41:30Z`, `200`, `X-Catalog-Source: REAL`, `X-Request-Id: 95f765dc-2c70-42c2-b1ee-f3303095d415`. | Una petición al API falló y otra posterior separada sí obtuvo respuesta real; no fue una acción de reintento en UI ni prueba de recuperación causal. El HTML inicial de `/` mostró el skeleton «Cargando destacados»; las consultas no ejecutaron JavaScript en navegador ni confirman el estado final tras el timeout. Render no devolvió logs coincidentes por ID/ruta en el intervalo del primer timeout. |
+| V-006 · Catálogo — `/api/catalog/products`, `/api/catalog/filters` | Ambos `200`, `X-Catalog-Source: REAL`; request IDs `0a766912-083e-4ad9-b32b-f53e6197c0f6` y `3155d563-0156-4f3c-9db4-2677ce21ffde`. | Respuesta integrada real de productos y filtros. No se provocó un fallo real del proveedor ni se atribuye el caso de error local a este deployment. |
+| V-007 · Ficha — `/api/catalog/products/{slug}` y `/variants` | Ambos `200`, `X-Catalog-Source: REAL`; IDs `328edd4a-2fe0-4d7e-aca8-e971c68ee1cc` y `bca14b43-294d-4b3f-89b2-e42090bc519a`. La ficha devolvió metadatos y variantes. | Comprueba una lectura positiva del catálogo real. Sigue pendiente el retest desplegado de degradación por región comercial (`503`/`504`). |
+| V-001 a V-004 · Cuenta — `/api/v1/auth/capabilities` | `404 AUTH_UNAVAILABLE`. | La Preview no tiene `G1_AUTH_ENABLED` en su configuración branch-scoped; la guarda local devuelve este 404 antes de llamar a G7. No se comprobó el proveedor G7 ni los formularios con una sesión QA. |
+| V-008 · Carrito — `/api/cart/current` | `200`, cuerpo con `status: OK` y `data`. | El endpoint respondió sin sesión, pero no expuso marcador de fuente. No se cuenta como integración real ni como retest de un carrito de cliente. |
+| V-009 · Favoritos — `/api/wishlist` | `404 SANDBOX_DISABLED`. | No se llamó a la lista real de G7; la Preview no está habilitada para la sesión del flujo normal. |
+| V-010 · Dirección — `/api/checkout/delivery-addresses` | `503 CHECKOUT_BACKEND_MODE_DISABLED`. | Esta Preview no tiene `CHECKOUT_MODE=bff` y `NEXT_PUBLIC_CHECKOUT_MODE=bff` branch-scoped; el request no llegó al BFF de Checkout. |
+| V-015 · Pedidos — `/api/orders/me` | `401 UNAUTHENTICATED`; mensaje y enlace de login ya comprobados en escritorio y móvil, arriba. | El slice anónimo de esta PR queda cubierto; no se comprobó historial con sesión QA. |
+
+El backend staging activo al hacer este retest es el deploy `dep-dcb38nojo6nc73d8of7g`, commit `dff3886a317341601f8e7a38088b9edf68891dd3`, estado `live`. El deploy `dep-dc9mvsjrjlhs73fikbag` (`43f25c0`), citado por la corrida V-010 del 4/12, ahora figura `deactivated`. Esa corrida sigue siendo evidencia histórica del deploy anterior, no una aceptación del staging actual.
+
+No se pudo completar una captura visual posterior a la hidratación: `mcp__playwright.browser_navigate` al endpoint de staging quedó esperando y se terminó. El acceso a la Preview QA `qa/c001-staging` fue rechazado por la revisión automática porque habría creado o reutilizado un enlace compartible fuera del permiso específico para #154; no se generó ni usó un enlace para ese deployment. La alternativa disponible fue consultar la API de la Preview autorizada con Vercel `web_fetch`.
+
 ## Cambio local
 
 Para `UNAUTHENTICATED`, el historial ahora presenta «Inicia sesión para consultar tus pedidos» y la acción «Iniciar sesión» enlaza a `/login?returnTo=%2Fmis-pedidos`. El reintento queda disponible para otros errores, incluidos los recuperables como `ORDERS_UNAVAILABLE`.
@@ -35,4 +54,4 @@ La ejecución previa exitosa de Vitest usó el binding Rolldown Linux ya disponi
 
 ## Límites
 
-La prueba focal local usa un mock; el retest de Preview confirma el status HTTP y la UI, pero este registro no conserva el cuerpo ni un `X-Request-ID`. Este cambio cubre el estado anónimo 401 de V-015 (`/mis-pedidos`); no cierra la matriz de 17 vistas de FE #154 ni sus demás gates de integración y aceptación del corte publicado.
+La prueba focal local usa un mock; no se presenta como una respuesta desplegada. El retest HTTP real cubre catálogo positivo, el timeout de Inicio y los bloqueos de configuración indicados. Quedan sin validación real en el corte actual V-001–V-004, los estados de error desplegados de V-005–V-006, la degradación regional de V-007, una sesión de cliente para V-008–V-009 y V-015–V-017, V-010 contra el deploy staging actual, y V-011–V-014 con proveedor real. En estas consultas no se usó una cuenta personal ni se creó un pedido. FE #154 permanece abierta hasta que esos gates y la revisión independiente estén acreditados.
