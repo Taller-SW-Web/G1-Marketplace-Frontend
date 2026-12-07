@@ -47,3 +47,14 @@ Corte adicional del 07/12/2026, 02:57–02:58 UTC, contra el mismo host Preview:
 - La consola volvió a mostrar siete errores CSP de la integración de feedback `vercel.live`; no impidieron las respuestas de Home, categoría o búsqueda observadas.
 
 Esta comprobación independiente confirma solo esos tres caminos positivos; no cubre escenarios faltantes, APIM ni timeout.
+
+## Interacciones adicionales del supervisor en Preview
+
+Corte del 07/12/2026, 03:01–03:04 UTC, viewport 390 × 844 CSS px:
+
+- **#32, rango invertido:** con el buscador y orden existentes, se escribió un mínimo mayor que el máximo dentro del diálogo. La UI mostró `El precio mínimo no puede superar al máximo.` y deshabilitó **Aplicar filtros**. La URL no cambió y el historial filtrado de red no mostró un GET de productos nuevo para ese rango.
+- **#32, aplicar filtro conservando contexto:** se seleccionó la marca Nike y se aplicó. La URL retuvo `q` y `sort=NAME_ASC`, añadió `brandIds` y la consulta respondió HTTP 200/REAL/no-store, `totalElements=2`. Request ID: `18f888dc-b936-4629-8aee-faa3fba56a48`.
+- **#32, cancelar y Escape:** al cerrar el borrador inválido, la URL no cambió; el diálogo cerró y el foco volvió al botón Filtros. Tras aplicar la marca, Escape volvió a cerrar el diálogo conservando URL/filtro y restaurando el foco al disparador.
+- **#30, longitud máxima:** se envió una entrada sintética de 121 caracteres. La UI mostró `Escribe entre 2 y 120 caracteres.`; la URL no cambió y no se observó GET de catálogo con ese valor. No se registró request ID para la validación.
+
+No se intentaron favoritos ni acciones de pedido. Siguen pendientes para #28 los estados/transiciones restantes y la prueba anónima de O-003; para #30, respuesta lenta anterior, 503/timeout controlado y recuperación; para #32, negativos/timeouts de G6 y los demás estados de su matriz. Estos ensayos no constituyen APIM trace ni cierre/aceptación de las Issues.
