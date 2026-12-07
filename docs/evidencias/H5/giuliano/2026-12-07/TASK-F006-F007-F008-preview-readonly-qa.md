@@ -73,3 +73,9 @@ Corte del 07/12/2026, 03:23–03:25 UTC, viewport 390 × 844 CSS px, mismo deplo
 - **Combinación vacía:** Balones + Nike + rango válido S/ 5000–10000 devolvió cero elementos. La UI mostró **No encontramos productos con estos criterios** y el enlace **Ver catálogo completo**. El GET filtrado fue HTTP 200/REAL/no-store, request ID `0a4ccdc8-c45e-4b76-9ac5-980c0b02fe7d`.
 
 Esto acredita combinación/rango válido, estado sin coincidencias y reset en el Preview. No se inyectó un fallo ni se provocó timeout; el criterio de negativos/recuperación de G6 continúa pendiente. No hubo solicitudes de escritura.
+
+## Correlación Render para búsqueda · FE #30 / BE #49
+
+El Backend staging registró los mismos request IDs que el Preview: la búsqueda positiva `f15ce1f9-32be-4649-a712-9265ed85293d` y la búsqueda vacía `d37a1d8c-4891-491d-a0b5-4b9e29a005a7` llegaron a `GET /api/v1/catalog/products`. Ambos logs indican `source=REAL`, HTTP 200 y seudónimo `queryHash`; duraciones de 771 ms y 784 ms. El valor de `q` queda omitido.
+
+La correlación confirma los caminos positivos y sin coincidencias de FE→BFF staging para #30/#49. No entrega una traza APIM/G6 ni cubre límites, error, timeout o recuperación; esos gates siguen pendientes.
