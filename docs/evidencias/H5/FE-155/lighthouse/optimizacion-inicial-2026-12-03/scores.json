@@ -1,0 +1,66 @@
+{
+  "commitBase": "cee49260358252ab63bd59589503ab9743275877",
+  "worktreeDirty": true,
+  "baseUrl": "http://127.0.0.1:3106",
+  "generatedAt": "2026-12-04T02:54:50.420Z",
+  "results": [
+    {
+      "route": "inicio",
+      "path": "/",
+      "scores": {
+        "performance": 81,
+        "accessibility": 100,
+        "best-practices": 96,
+        "seo": 100
+      },
+      "finalUrl": "http://127.0.0.1:3106/",
+      "fetchTime": "2026-12-04T02:51:38.176Z",
+      "lighthouseVersion": "13.6.0",
+      "accessibilityAudits": [],
+      "thresholds": {
+        "pass": false,
+        "failures": [
+          "performance: 81 < 90"
+        ]
+      }
+    },
+    {
+      "route": "catalogo",
+      "path": "/catalogo",
+      "scores": {
+        "performance": 87,
+        "accessibility": 100,
+        "best-practices": 96,
+        "seo": 100
+      },
+      "finalUrl": "http://127.0.0.1:3106/catalogo",
+      "fetchTime": "2026-12-04T02:52:47.247Z",
+      "lighthouseVersion": "13.6.0",
+      "accessibilityAudits": [],
+      "thresholds": {
+        "pass": false,
+        "failures": [
+          "performance: 87 < 90"
+        ]
+      }
+    },
+    {
+      "route": "ficha",
+      "path": "/productos/producto-demostracion-4",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 92,
+        "seo": 100
+      },
+      "finalUrl": "http://127.0.0.1:3106/productos/producto-demostracion-4",
+      "fetchTime": "2026-12-04T02:53:56.010Z",
+      "lighthouseVersion": "13.6.0",
+      "accessibilityAudits": [],
+      "thresholds": {
+        "pass": true,
+        "failures": []
+      }
+    }
+  ]
+}
