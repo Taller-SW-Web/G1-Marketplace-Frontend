@@ -76,6 +76,21 @@ Este corte demuestra que el BFF está habilitado, pero no acredita una cuenta QA
 
 La combinación de una query con el parámetro temporal de Vercel generó inicialmente URLs mal formadas y devolvió `400 INVALID_PARAMETERS`; ese resultado se descartó. El resultado válido de pedidos es el GET documentado arriba, con la query correctamente formada.
 
+## Retest manual con sesión QA · 07/12/2026
+
+Preview `qa/c001-staging`, SHA `46ae7bc`, con la configuración de Preview actualizada. Las observaciones siguientes corresponden al navegador del operador de QA y complementan el barrido anónimo anterior.
+
+- V-010 · Dirección: DevTools sustituyó la respuesta por `{"data":[]}` y se mostró el formulario vacío. Con ese override aún activo, se bloqueó el GET y, al desactivar el bloqueo y reintentar, se observó un nuevo GET `200` y el formulario recuperado. La lista de esta sesión era simulada. El [retest del 4 de diciembre](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/blob/b9a3244b523532125b08e296b002268ed2e694d9/docs/evidencias/H5/V-010-direccion-envio/preview-2026-12-04/README.md) documenta una cuenta sin direcciones y respuestas reales.
+- V-015 · Mis pedidos: con sesión QA, `GET /api/orders/me` devolvió `200` y `X-Orders-Source: REAL`.
+- V-016 y V-017 · Detalle y seguimiento: se abrió un pedido existente en estado «Pagado» y se observó «El pedido aún no está en despacho» al consultar el seguimiento. Esta comprobación no cubre los estados posteriores al despacho.
+- V-005 · Inicio: bloquear `GET /api/catalog/home` en DevTools mostró el error de catálogo y el botón «Reintentar». Al quitar el bloqueo y reintentar, las tarjetas se vieron durante la carga. Una vez completado el GET `200`, quedó un espacio en blanco debajo del banner. Ambas observaciones se hicieron en el mismo recorrido. El fallo inicial fue simulado en el navegador.
+
+## Corrección de V-005 tras el retest manual
+
+Las secciones de Inicio que se crean después de recibir datos podían quedarse transparentes. El efecto anterior sólo registraba las secciones montadas en su primera ejecución. La referencia ahora registra cada sección cuando aparece en el DOM y la animación empieza con el contenido ya visible.
+
+La suite de componentes de Inicio pasó 4/4, además de TypeScript y ESLint focal. En Chrome local, Playwright bloqueó el GET de Inicio, mantuvo disponible el listado de productos y devolvió un `200` simulado al pulsar «Reintentar». Categorías, colecciones y destacados quedaron visibles en escritorio, móvil con movimiento reducido y escritorio sin `IntersectionObserver`. La prueba midió el estilo calculado de las secciones y comprobó que reintentar Inicio no vuelve a consultar la lista de productos. Estos resultados corresponden al código corregido con respuestas simuladas, no a una caída del proveedor.
+
 ## Límites
 
-La prueba focal local usa un mock; no se presenta como una respuesta desplegada. El Preview `develop` sí mostró fallos de catálogo, carrito y pedidos; las rutas devolvieron shells HTML pero no se pudo observar su estado hidratado en navegador. Siguen pendientes V-001–V-004 con G7, los estados visuales finales de V-005–V-006, degradación regional de V-007, sesiones reales en V-008–V-009 y V-015–V-017, V-010 con sesión QA y recuperación real, y V-011–V-014 con proveedor real. No se usó una cuenta personal ni se creó un pedido. FE #154 permanece abierta hasta que esos gates y la revisión independiente estén acreditados.
+La prueba focal local usa un mock; no se presenta como una respuesta desplegada. El Preview `develop` sí mostró fallos de catálogo, carrito y pedidos; las rutas devolvieron shells HTML pero no se pudo observar su estado hidratado en navegador. Siguen pendientes V-001–V-004 con G7, los estados visuales finales de V-005–V-006, degradación regional de V-007, sesiones reales en V-008–V-009, cobertura de error de V-015–V-017 en el corte desplegado y V-011–V-014 con proveedor real. No se creó un pedido en estos retests. FE #154 permanece abierta hasta que esos gates y la revisión independiente estén acreditados.
