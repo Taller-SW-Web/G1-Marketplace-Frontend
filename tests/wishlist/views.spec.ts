@@ -86,7 +86,6 @@ test("favorites use the shared site header and footer", async ({ page }) => {
     await page.goto("/favoritos");
     const header = page.getByRole("banner");
     await expect(header.getByRole("link", { name: "Inka Athletics, inicio" })).toBeVisible();
-    if (size.width < 768) await header.getByRole("button", { name: "Abrir buscador" }).click();
     await expect(header.getByRole("searchbox", { name: "Buscar productos" })).toBeVisible();
     await expect(header.getByRole("link", { name: "Favoritos" })).toBeVisible();
     await expect(header.getByRole("link", { name: "Carrito de compras" })).toBeVisible();

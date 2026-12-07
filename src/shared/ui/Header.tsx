@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { AccountMenu } from "@/features/auth/AccountMenu";
 import { SearchBox } from "@/features/catalog/SearchBox";
 import { CategoryNavigation } from "@/features/catalog/CategoryNavigation";
 import { ShellCounters } from "./ShellCounters";
+import { PromotionBar } from "./PromotionBar";
 import "./marketplace-shell.css";
 
 export function Header() {
@@ -19,20 +20,13 @@ export function Header() {
 function MarketplaceHeader({ reduced }: { reduced: boolean }) {
   const drawer = useRef<HTMLDialogElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
-  const searchTrigger = useRef<HTMLButtonElement>(null);
   const searchRegion = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
-  const searchOpenRef = useRef(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
 
-  useEffect(() => {
-    searchOpenRef.current = searchOpen;
-  }, [searchOpen]);
-
   // El encabezado se oculta al bajar por los productos y reaparece al subir.
-  // Nunca se oculta con el menú o el buscador abiertos, ni con el foco dentro.
+  // Nunca se oculta con el menú abierto ni con el foco dentro.
   useEffect(() => {
     let lastY = window.scrollY;
     let pending = false;
@@ -41,7 +35,7 @@ function MarketplaceHeader({ reduced }: { reduced: boolean }) {
       const y = window.scrollY;
       const delta = y - lastY;
       lastY = y;
-      const locked = Boolean(drawer.current?.open) || searchOpenRef.current ||
+      const locked = Boolean(drawer.current?.open) ||
         Boolean(headerRef.current?.contains(document.activeElement));
       if (y <= 80 || delta < -6) setHidden(false);
       else if (delta > 6 && !locked) setHidden(true);
@@ -58,34 +52,18 @@ function MarketplaceHeader({ reduced }: { reduced: boolean }) {
   useEffect(() => {
     const tablet = window.matchMedia("(min-width: 768px)");
     const closeOnTablet = () => {
-      if (tablet.matches) {
-        drawer.current?.close();
-        setSearchOpen(false);
-      }
+      if (tablet.matches) drawer.current?.close();
     };
     tablet.addEventListener("change", closeOnTablet);
     return () => tablet.removeEventListener("change", closeOnTablet);
   }, []);
-
-  useLayoutEffect(() => {
-    if (searchOpen) searchRegion.current?.querySelector("input")?.focus();
-  }, [searchOpen]);
-
-  function closeSearch() {
-    setSearchOpen(false);
-    searchTrigger.current?.focus();
-  }
-
-  function toggleSearch() {
-    if (searchOpen) closeSearch();
-    else setSearchOpen(true);
-  }
 
   return (
     <>
       <a className="skip-link marketplace-skip" href="#contenido">Saltar al contenido</a>
       <header ref={headerRef} className="site-header marketplace-header" data-reduced={reduced} data-hidden={hidden}
         onFocusCapture={() => setHidden(false)}>
+        {!reduced && <PromotionBar message="Descubre las ofertas del catálogo" />}
         <div className="marketplace-container marketplace-header-row">
           <button ref={menuTrigger} className="marketplace-icon-button marketplace-mobile-only" type="button"
             aria-label="Abrir menú" aria-haspopup="dialog" aria-controls="marketplace-drawer" aria-expanded={drawerOpen}
@@ -98,20 +76,17 @@ function MarketplaceHeader({ reduced }: { reduced: boolean }) {
           <Link href="/" className="brand marketplace-brand" aria-label="Inka Athletics, inicio">
             <img src="/figma/logo-optimized.webp" alt="" width="150" height="61" />
           </Link>
-          {!reduced && <div id="marketplace-search" ref={searchRegion} className="marketplace-search" data-open={searchOpen}
-            onKeyDown={event => { if (event.key === "Escape" && searchOpen) closeSearch(); }}>
+          {!reduced && <div className="marketplace-desktop-nav">
+            <CategoryNavigation />
+          </div>}
+          {!reduced && <div id="marketplace-search" ref={searchRegion} className="marketplace-search">
             <Suspense fallback={<div className="search-placeholder" />}>
-              <SearchBox onNavigate={() => { if (searchOpen) closeSearch(); }} />
+              <SearchBox />
             </Suspense>
           </div>}
           <div className="marketplace-actions">
             <div className="marketplace-desktop-account"><AccountMenu /></div>
             {!reduced && <>
-            <button ref={searchTrigger} className="marketplace-icon-button marketplace-mobile-only" type="button"
-              aria-label={searchOpen ? "Cerrar buscador" : "Abrir buscador"}
-              aria-expanded={searchOpen} aria-controls="marketplace-search" onClick={toggleSearch}>
-              <img src="/figma/search-20.svg" alt="" width="22" height="22" />
-            </button>
             <ShellCounters />
             </>}
           </div>

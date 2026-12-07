@@ -28,16 +28,30 @@ async function mockCatalog(page: Page, { suggestionsDown = false } = {}) {
   });
 }
 
-test("desktop header keeps only the essentials: no category row under the logo", async ({ page }) => {
+test("desktop header matches the shell: ink promotion, category navigation and inline search", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await mockCatalog(page);
   await page.goto("/");
   const header = page.getByRole("banner");
   await expect(header.getByRole("link", { name: "Inka Athletics, inicio" })).toBeVisible();
   await expect.poll(() => header.locator(".marketplace-brand img").evaluate((element: HTMLImageElement) => element.currentSrc)).toContain("logo-optimized.webp");
+  const promotion = header.getByText("Descubre las ofertas del catálogo", { exact: true });
+  await expect(promotion).toBeVisible();
+  await expect(promotion.locator("..")).toHaveCSS("height", "34px");
+  await expect(promotion.locator("..")).toHaveCSS("background-color", "rgb(27, 24, 18)");
   await expect(header.getByRole("searchbox", { name: "Buscar productos" })).toBeVisible();
-  // Las categorías viven dentro de la cabecera del catálogo y en el menú móvil, no bajo el logo.
-  await expect(header.getByRole("navigation", { name: "Navegación principal" })).toHaveCount(0);
+  const nav = header.getByRole("navigation", { name: "Navegación principal" });
+  await expect(nav.getByRole("link", { name: "Todo el catálogo" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Calzado" })).toHaveAttribute("href", "/catalogo?categoryIds=calzado");
+  const [brandBox, navBox, searchBox] = await Promise.all([
+    header.locator(".marketplace-brand").boundingBox(),
+    nav.boundingBox(),
+    header.locator(".marketplace-search").boundingBox(),
+  ]);
+  expect(brandBox && navBox && searchBox).toBeTruthy();
+  expect(Math.abs(brandBox!.y - navBox!.y)).toBeLessThan(20);
+  expect(Math.abs(navBox!.y - searchBox!.y)).toBeLessThan(20);
+  expect(searchBox!.width).toBe(300);
 });
 
 test("header hides while scrolling down through products and returns when scrolling up", async ({ page }) => {
@@ -78,27 +92,38 @@ test("mobile drawer is modal and accessible while suggestions are down", async (
   await page.setViewportSize({ width: 390, height: 844 });
   await mockCatalog(page, { suggestionsDown: true });
   await page.goto("/");
+  const header = page.getByRole("banner");
+  const promotion = header.locator(".h5-shell-promotion");
+  await expect(promotion).toHaveText("Descubre las ofertas del catálogo");
+  await expect(promotion).toHaveCSS("height", "34px");
   const trigger = page.getByRole("button", { name: "Abrir menú" });
   await trigger.click();
   const menu = page.getByRole("dialog", { name: "Menú" });
   const close = menu.getByRole("button", { name: "Cerrar menú" });
   await expect(close).toBeFocused();
   await expect(menu.getByRole("link", { name: "Registrarse" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Calzado" })).toHaveAttribute("href", "/catalogo?categoryIds=calzado");
   await page.locator("main").evaluate(main => main.focus());
   await expect(close).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).not.toBeVisible();
   await expect(trigger).toBeFocused();
-  await page.getByRole("button", { name: "Abrir buscador" }).click();
   const search = page.getByRole("searchbox", { name: "Buscar productos" });
-  await expect(search).toBeFocused();
+  await expect(search).toBeVisible();
+  await expect(header.getByRole("button", { name: "Abrir buscador" })).toHaveCount(0);
+  const [menuBox, searchBox] = await Promise.all([
+    trigger.boundingBox(),
+    header.locator(".marketplace-search").boundingBox(),
+  ]);
+  expect(menuBox && searchBox).toBeTruthy();
+  expect(searchBox!.y).toBeGreaterThan(menuBox!.y + menuBox!.height);
   await search.fill("nike");
   await expect(page.getByText("Las sugerencias no están disponibles. Puedes buscar igualmente.")).toBeVisible();
   await search.press("Escape");
   await expect(search).toBeFocused();
   await search.press("Enter");
   await expect(page).toHaveURL(/\/catalogo\?q=nike$/);
-  await expect(search).not.toBeVisible();
+  await expect(search).toBeVisible();
   await page.setViewportSize({ width: 360, height: 740 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -107,11 +132,12 @@ test("footer has approved routes and checkout uses a reduced header", async ({ p
   await mockCatalog(page);
   await page.goto("/");
   const header = page.getByRole("banner");
-  await expect(header.getByText("Descubre las ofertas del catálogo")).toHaveCount(0);
+  await expect(header.getByText("Descubre las ofertas del catálogo")).toBeVisible();
   const footer = page.getByRole("contentinfo");
   await expect(footer.getByRole("link", { name: "Términos" })).toHaveAttribute("href", "/terminos");
   await expect(footer.getByRole("link", { name: "Privacidad" })).toHaveAttribute("href", "/privacidad");
   await page.goto("/checkout");
+  await expect(header.getByText("Descubre las ofertas del catálogo")).toHaveCount(0);
   await expect(header.getByRole("searchbox")).toHaveCount(0);
   await expect(header.getByRole("link", { name: "Ingresar", exact: true })).toBeVisible();
 });

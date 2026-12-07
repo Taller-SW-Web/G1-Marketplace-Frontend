@@ -48,6 +48,7 @@
 }
 
 .marketplace-header-row .marketplace-brand {
+  grid-column: 2;
   width: 100%;
   max-width: 108px;
   height: 44px;
@@ -66,6 +67,7 @@
 }
 
 .marketplace-actions {
+  grid-column: 3;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -117,11 +119,14 @@
   display: none;
 }
 
-.marketplace-search[data-open="true"] {
+.marketplace-search {
   display: block;
   grid-row: 2;
   grid-column: 1 / -1;
-  margin-block: 4px;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 8px;
 }
 
 .marketplace-search .search-box {
@@ -132,7 +137,7 @@
 }
 
 .marketplace-search .search-placeholder {
-  min-height: 48px;
+  min-height: 46px;
 }
 
 .marketplace-search .field {
@@ -140,7 +145,7 @@
 }
 
 .marketplace-search .field-control.search-control {
-  min-height: 48px;
+  min-height: 46px;
   padding-inline: 12px 2px;
   border: 1px solid var(--text-secondary);
   border-radius: var(--radius-full);
@@ -447,29 +452,23 @@ body:has(.marketplace-drawer[open]) {
 }
 
 .h5-shell-promotion {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding-inline: 16px;
-  background: var(--accent-volt);
-  color: var(--surface-ink);
+  min-height: 34px;
+  height: 34px;
+  padding-inline: 40px;
+  background: var(--surface-ink);
+  color: var(--text-inverse);
   font-size: 13px;
+  line-height: 18px;
   font-weight: 600;
 }
 
-.h5-shell-promotion button {
-  display: inline-grid;
-  place-items: center;
-  min-width: 44px;
-  min-height: 44px;
-  border: 0;
-  background: none;
-  border-radius: var(--radius-sm);
-}
-
-.h5-shell-promotion button:hover {
-  background: rgb(27 24 18 / 8%);
+.h5-shell-promotion p {
+  margin: 0;
+  text-align: center;
 }
 
 @media (min-width: 768px) {
@@ -480,25 +479,35 @@ body:has(.marketplace-drawer[open]) {
   }
 
   .marketplace-header-row .marketplace-brand {
+    grid-column: 1;
     max-width: 116px;
     justify-self: start;
+  }
+
+  .marketplace-header-row .marketplace-search {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+    width: min(300px, 100%);
+    margin: 0;
   }
 
   .marketplace-mobile-only {
     display: none;
   }
 
-  .marketplace-search,
   .marketplace-desktop-account,
-  .marketplace-desktop-nav {
+  .marketplace-header-row .marketplace-desktop-nav {
     display: block;
   }
 
-  .marketplace-desktop-nav {
+  .marketplace-header-row .marketplace-desktop-nav {
+    grid-row: 2;
+    grid-column: 1 / -1;
     border-top: 1px solid var(--border);
   }
 
-  .marketplace-desktop-nav .category-navigation {
+  .marketplace-header-row .marketplace-desktop-nav .category-navigation {
     margin: 0;
     gap: 4px;
     overflow-x: auto;
@@ -506,13 +515,13 @@ body:has(.marketplace-drawer[open]) {
     scrollbar-width: thin;
   }
 
-  .marketplace-desktop-nav .category-navigation a {
+  .marketplace-header-row .marketplace-desktop-nav .category-navigation a {
     flex: 0 0 auto;
     padding: 6px 12px;
     border-radius: var(--radius-sm);
   }
 
-  .marketplace-desktop-nav .category-navigation a:first-child {
+  .marketplace-header-row .marketplace-desktop-nav .category-navigation a:first-child {
     background: var(--surface-subtle);
   }
 
@@ -534,15 +543,39 @@ body:has(.marketplace-drawer[open]) {
 
 @media (min-width: 1024px) {
   .marketplace-header-row {
-    grid-template-columns: 140px minmax(0, 1fr) auto;
-    gap: clamp(24px, 4vw, 56px);
+    grid-template-columns: 132px minmax(0, 1fr) 300px auto;
+    gap: clamp(16px, 2vw, 32px);
   }
 
   .marketplace-header-row .marketplace-brand {
     max-width: 132px;
   }
 
+  .marketplace-header-row .marketplace-desktop-nav {
+    grid-row: 1;
+    grid-column: 2;
+    min-width: 0;
+    border-top: 0;
+  }
+
+  .marketplace-header-row .marketplace-desktop-nav .category-navigation {
+    gap: 0;
+    padding: 0;
+  }
+
+  .marketplace-header-row .marketplace-desktop-nav .category-navigation a {
+    padding: 6px 8px;
+  }
+
+  .marketplace-header-row .marketplace-search {
+    grid-row: 1;
+    grid-column: 3;
+    width: 300px;
+  }
+
   .marketplace-actions {
+    grid-row: 1;
+    grid-column: 4;
     gap: 8px;
   }
 }
