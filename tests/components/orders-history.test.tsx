@@ -30,7 +30,7 @@ const twoOrders = {
 function mockFetch(body: unknown, init: { status?: number; source?: string } = {}) {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (init.source) headers.set("x-orders-source", init.source);
-  const fetchMock = vi.fn((url: string, _init?: RequestInit) => Promise.resolve(
+  const fetchMock = vi.fn((url: string) => Promise.resolve(
     url.startsWith("/api/orders/me?")
       ? new Response(JSON.stringify(body), { status: init.status ?? 200, headers })
       : url.includes("/lines")
@@ -90,7 +90,7 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     render(<OrdersHistory initialPage={0} />);
     await screen.findAllByText("PED-MOCK-001");
 
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit?];
     expect(String(url)).not.toMatch(/cliente|customer/i);
     expect(JSON.stringify(init)).not.toMatch(/cliente|customer|authorization/i);
   });
