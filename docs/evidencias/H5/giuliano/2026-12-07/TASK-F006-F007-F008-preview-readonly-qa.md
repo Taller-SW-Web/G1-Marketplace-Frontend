@@ -79,3 +79,9 @@ Esto acredita combinación/rango válido, estado sin coincidencias y reset en el
 El Backend staging registró los mismos request IDs que el Preview: la búsqueda positiva `f15ce1f9-32be-4649-a712-9265ed85293d` y la búsqueda vacía `d37a1d8c-4891-491d-a0b5-4b9e29a005a7` llegaron a `GET /api/v1/catalog/products`. Ambos logs indican `source=REAL`, HTTP 200 y seudónimo `queryHash`; duraciones de 771 ms y 784 ms. El valor de `q` queda omitido.
 
 La correlación confirma los caminos positivos y sin coincidencias de FE→BFF staging para #30/#49. No entrega una traza APIM/G6 ni cubre límites, error, timeout o recuperación; esos gates siguen pendientes.
+
+## Correlación Render para filtros · FE #32 / BE #53
+
+Render registró los mismos IDs de Preview para la combinación Balones+Nike+S/100–500 (`f66d65a0-11b7-4219-aa9f-d401203f0553`), el rango sin coincidencias (`0a4ccdc8-c45e-4b76-9ac5-980c0b02fe7d`) y la limpieza a catálogo completo (`1d49a79e-040d-4540-bcbd-a4937b009efb`). Cada registro corresponde a `GET /api/v1/catalog/products`, `source=REAL`, HTTP 200; duraciones de 3056 ms, 4066 ms y 1414 ms.
+
+Esto confirma las rutas positivas y vacía FE→BFF staging para #32/#53. No aporta una traza APIM/G6 ni prueba de error/timeout; la validación de marcas/precio pendiente de G6 y esos gates siguen abiertos.
