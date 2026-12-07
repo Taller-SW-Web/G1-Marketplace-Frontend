@@ -75,6 +75,8 @@ Los logs de Render staging identifican SHA `84016c175b4b55ab26a23edf63f1118004ba
 
 El log de servicio de Render compartido para request ID `3919af12-f33d-4c79-8e57-1fcec04885ad` registra `GET /api/v1/catalog/home`, estado `503`, código `CATALOG_UNAVAILABLE`, diagnóstico `G7_TOKEN_UNAVAILABLE`, duración `96 ms` y timestamp `2026-12-07T22:13:19Z`. El diagnóstico sitúa el fallo en la obtención del token G7, antes de llamar a G6; no acredita una falla del catálogo G6 ni una recuperación.
 
+El dato recibido para este caso es solo el log de servicio: no se aportaron URL o SHA de FE/BFF asociados a este request ni una acción/estado visual de la UI. No se atribuye a este request el SHA `84016c175b4b55ab26a23edf63f1118004ba3487` del startup mencionado arriba; no se demostró que sea la misma instancia o corrida.
+
 Giuliano reportó haber comparado `PRODUCTOS_TIMEOUT_MS` entre `100` y `5000 ms`; el valor activo no fue leído ni confirmado para este informe. Esa variable también se pasa al fetch que obtiene el token G7, por lo que `100 ms` puede agotar esa fase. La coincidencia temporal no confirma que ese timeout causara el `G7_TOKEN_UNAVAILABLE`. Siguiente paso: confirmar el valor activo con una lectura de configuración saneada y resolver el acceso o la emisión del token G7; después, repetir el escenario y comprobar que la solicitud sí alcanza G6. No se copian ni publican secretos, valores de token o cabeceras de autorización.
 
 ## Estado de los gates
