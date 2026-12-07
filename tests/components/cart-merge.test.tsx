@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CartMergeCoordinator } from '../../src/features/cart/CartMergeCoordinator';
 import { MergeFailureNotice } from '../../src/features/cart/MergeFailureNotice';
 import { MergeAdjustmentsDialog } from '../../src/features/cart/MergeAdjustmentsDialog';
@@ -125,14 +125,17 @@ describe('TASK-F020-FE-001 / TASK-F020-QA-001 / CMP-F020-001: CartMergeCoordinat
     render(<CartMergeCoordinator sessionReady />);
 
     await waitFor(() => expect(screen.getByRole('dialog')).toBeDefined());
-    expect(screen.getByText('SKU-REDUCED')).toBeDefined();
-    expect(screen.getByText('Agotado · se conserva la cantidad previa')).toBeDefined();
+    const dialog = screen.getByRole('dialog');
+    const adjustmentList = dialog.querySelector('.cart-merge-adjustments');
+    expect(adjustmentList).not.toBeNull();
+    expect(within(adjustmentList as HTMLElement).getByText('SKU-REDUCED')).toBeDefined();
+    expect(within(adjustmentList as HTMLElement).getByText('Agotado · se conserva la cantidad previa')).toBeDefined();
     expect(screen.getByRole('status').textContent).toContain('También cambiaron algunos precios');
     expect(screen.getByRole('status').textContent).toContain('SKU-REDUCED');
     expect(screen.getByRole('status').textContent).toContain('229.00');
-    expect(screen.getByRole('dialog').textContent).toContain('También cambiaron algunos precios');
-    expect(screen.getByRole('dialog').textContent).toContain('199.90');
-    expect(screen.getByRole('dialog').textContent).toContain('229.00');
+    expect(dialog.textContent).toContain('También cambiaron algunos precios');
+    expect(dialog.textContent).toContain('199.90');
+    expect(dialog.textContent).toContain('229.00');
   });
 
   it('renderiza MergeFailureNotice ante fallo y permite reintentar o continuar sin combinar', async () => {
