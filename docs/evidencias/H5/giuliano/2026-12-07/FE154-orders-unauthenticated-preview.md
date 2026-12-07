@@ -36,7 +36,7 @@ Se usó exclusivamente la Preview de esta PR, deployment `READY` `dpl_FDkzRhumPn
 
 El backend staging activo al hacer este retest es el deploy `dep-dcb38nojo6nc73d8of7g`, commit `dff3886a317341601f8e7a38088b9edf68891dd3`, estado `live`. El deploy `dep-dc9mvsjrjlhs73fikbag` (`43f25c0`), citado por la corrida V-010 del 4/12, ahora figura `deactivated`. Esa corrida sigue siendo evidencia histórica del deploy anterior, no una aceptación del staging actual.
 
-No se pudo completar una captura visual posterior a la hidratación: `mcp__playwright.browser_navigate` al endpoint de staging quedó esperando y se terminó. El acceso a la Preview QA `qa/c001-staging` fue rechazado por la revisión automática porque habría creado o reutilizado un enlace compartible fuera del permiso específico para #154; no se generó ni usó un enlace para ese deployment. La alternativa disponible fue consultar la API de la Preview autorizada con Vercel `web_fetch`.
+No se pudo completar una captura visual posterior a la hidratación: Playwright quedó esperando y se canceló. La revisión automática inicialmente bloqueó `qa/c001-staging`; Giuliano luego autorizó expresamente ese deployment y se creó un enlace temporal. No se incluye el enlace ni su token en esta evidencia. Las consultas protegidas por Vercel `web_fetch` sí funcionaron. Sin embargo, el Playwright remoto volvió a quedar esperando y Chrome local no abrió una ventana: Chrome terminó con `zygote ... Broken pipe`; `xdg-open` falló con `Unable to allocate instance id` y luego `CanCreateUserNamespace() clone() failure: EPERM`. No se capturó el estado posterior a la hidratación ni se inició sesión en la aplicación.
 
 ## Cambio local
 
@@ -50,8 +50,32 @@ La prueba focal modela el cuerpo anidado observado y verifica HTTP 401, copy neu
 - En la revalidación de este checkout, `node_modules/.bin/tsc --noEmit --incremental false`, `node_modules/.bin/eslint src/features/orders/OrdersHistory.tsx tests/components/orders-history.test.tsx` y `git diff --check` terminaron con exit 0.
 - La reejecución de `node_modules/.bin/vitest run tests/components/orders-history.test.tsx` no llegó a descubrir tests: Vitest falló al iniciar porque este entorno no tiene un binding de Rolldown compatible. El workflow de GitHub Actions para el SHA `60cc876` sí completó `Build, Compile y Test` y `1. Lint, Typecheck y Unitarias` con `success`, junto con los checks `web`, `performance` y `e2e-cart-checkout` ([run 47768968840](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/actions/runs/47768968840)).
 
-La ejecución previa exitosa de Vitest usó el binding Rolldown Linux ya disponible en la caché local, expuesto temporalmente mediante `NODE_PATH`; el worktree usó un symlink temporal a las dependencias existentes del checkout principal. No se cambiaron manifests ni lockfile y se retiró ese symlink al terminar dicha ejecución.
+
+## Retest del Preview `develop` · 07/12/2026
+
+Deployment Vercel `READY` `dpl_9nRJLiyQyCARHuToJsWkHTFjLwzZ`, branch `develop`, SHA `187d0c152371c36744e2990b23d47154c64d517a`, `target: null` (Preview). Se consultaron endpoints con `GET`, sin sesión de cliente ni escrituras.
+
+| Vista / endpoint | Resultado observado (UTC) | Request ID |
+| --- | --- | --- |
+| V-005 · Inicio — `/api/catalog/home` | `15:10:03Z` · `503 CATALOG_UNAVAILABLE` | `320d38a6-89fd-41bf-856b-0089f97af7b4` |
+| V-006 · Catálogo — `/api/catalog/products` | `15:10:06Z` · `503 CATALOG_UNAVAILABLE` | `780d58f0-d5fe-4240-84ee-313db5a571f5` |
+| V-006 · Catálogo — `/api/catalog/filters` | `15:10:09Z` · `503 CATALOG_UNAVAILABLE` | `fdf8e6bb-8660-4ce4-9971-fa3a1e21972c` |
+| V-008 · Carrito — `/api/cart/current` | `15:10:13Z` · `503 CART_BACKEND_UNAVAILABLE` | No devuelto |
+| V-001 a V-004 · Cuenta — `/api/v1/auth/capabilities` | `15:10:17Z` · `404 AUTH_UNAVAILABLE` | No devuelto |
+| V-009 · Favoritos — `/api/wishlist` | `15:10:24Z` · `404 SANDBOX_DISABLED` | No devuelto |
+| V-010 · Dirección — `/api/checkout/delivery-addresses` | `15:10:28Z` · `503 CHECKOUT_BACKEND_MODE_DISABLED` | No devuelto |
+| V-015 · Pedidos — `/api/orders/me?page=0&pageSize=10` | `15:21:34Z` · `503 ORDERS_UNAVAILABLE` | No devuelto |
+
+El primer barrido de rutas encontró HTML `200` y no vacío para `/`, `/catalogo`, `/productos/adidas-adi-23-ht5027`, `/carrito`, `/favoritos`, `/checkout`, `/checkout/direccion`, `/checkout/confirmado/QA-RETEST-NOT-FOUND`, `/mis-pedidos`, `/login`, `/registro`, `/recuperar-contrasena` y `/restablecer-contrasena`. Es respuesta renderizada por servidor, previa a ejecutar JavaScript: Catálogo, ficha, carrito y pedidos aún mostraban “Cargando”; favoritos mostraba el CTA de inicio de sesión; la ruta de confirmación de prueba mostró “Fixture local”. Esto acredita que el servidor devuelve un shell HTML; no demuestra los estados finales tras un fallo de proveedor.
+
+## Retest de V-010 en Preview `qa/c001-staging` · 07/12/2026
+
+Deployment Vercel `READY` `dpl_9Egyb5uDEeEW2v1Kor2KjcVz6KrZ`, branch `qa/c001-staging`, SHA `46ae7bcfc3e63b40e71e30d171027abf30c30f0f`, `target: null` (Preview). `GET /api/v1/auth/capabilities` devolvió `200` con login, registro y recuperación habilitados. Sin una sesión de la aplicación, `GET /api/checkout/delivery-addresses` devolvió `401 UNAUTHENTICATED` a las `15:11:30Z`. El HTML de `/checkout/direccion` y `/checkout` devolvió `200` y mostró “Conectado al BFF”, “Comprobando sesión…”, “Cargando tus direcciones…” y “Consultando tu carrito actual…”.
+
+Este corte demuestra que el BFF está habilitado, pero no acredita una cuenta QA, el estado vacío de direcciones ni un `503` recuperable con reintento. No se usó el correo QA, no se solicitó un código de inicio de sesión y no se creó ningún pedido. Para cerrar V-010 aún se necesita una sesión QA activa y revisar en navegador la respuesta real de direcciones, el estado vacío y la recuperación ante error.
+
+La combinación de una query con el parámetro temporal de Vercel generó inicialmente URLs mal formadas y devolvió `400 INVALID_PARAMETERS`; ese resultado se descartó. El resultado válido de pedidos es el GET documentado arriba, con la query correctamente formada.
 
 ## Límites
 
-La prueba focal local usa un mock; no se presenta como una respuesta desplegada. El retest HTTP real cubre catálogo positivo, el timeout de Inicio y los bloqueos de configuración indicados. Quedan sin validación real en el corte actual V-001–V-004, los estados de error desplegados de V-005–V-006, la degradación regional de V-007, una sesión de cliente para V-008–V-009 y V-015–V-017, V-010 contra el deploy staging actual, y V-011–V-014 con proveedor real. En estas consultas no se usó una cuenta personal ni se creó un pedido. FE #154 permanece abierta hasta que esos gates y la revisión independiente estén acreditados.
+La prueba focal local usa un mock; no se presenta como una respuesta desplegada. El Preview `develop` sí mostró fallos de catálogo, carrito y pedidos; las rutas devolvieron shells HTML pero no se pudo observar su estado hidratado en navegador. Siguen pendientes V-001–V-004 con G7, los estados visuales finales de V-005–V-006, degradación regional de V-007, sesiones reales en V-008–V-009 y V-015–V-017, V-010 con sesión QA y recuperación real, y V-011–V-014 con proveedor real. No se usó una cuenta personal ni se creó un pedido. FE #154 permanece abierta hasta que esos gates y la revisión independiente estén acreditados.
