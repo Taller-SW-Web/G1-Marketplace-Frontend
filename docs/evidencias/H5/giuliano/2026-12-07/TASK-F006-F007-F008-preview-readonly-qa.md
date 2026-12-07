@@ -57,4 +57,9 @@ Corte del 07/12/2026, 03:01–03:04 UTC, viewport 390 × 844 CSS px:
 - **#32, cancelar y Escape:** al cerrar el borrador inválido, la URL no cambió; el diálogo cerró y el foco volvió al botón Filtros. Tras aplicar la marca, Escape volvió a cerrar el diálogo conservando URL/filtro y restaurando el foco al disparador.
 - **#30, longitud máxima:** se envió una entrada sintética de 121 caracteres. La UI mostró `Escribe entre 2 y 120 caracteres.`; la URL no cambió y no se observó GET de catálogo con ese valor. No se registró request ID para la validación.
 
-No se intentaron favoritos ni acciones de pedido. Siguen pendientes para #28 los estados/transiciones restantes y la prueba anónima de O-003; para #30, respuesta lenta anterior, 503/timeout controlado y recuperación; para #32, negativos/timeouts de G6 y los demás estados de su matriz. Estos ensayos no constituyen APIM trace ni cierre/aceptación de las Issues.
+### FE #28 — favorito anónimo/O-003
+
+- Con sesión `anonymous` confirmada por `GET /api/v1/auth/session` (HTTP 200, `authenticated=false`), se pulsó **Guardar en favoritos** en Preview. Apareció el diálogo **Se requiere una sesión** y el texto explica que el acceso real no está integrado. La interfaz no muestra literalmente el identificador `O-003`, así que se registra como diálogo de sesión requerida, sin afirmar la correspondencia de diseño.
+- Se cerró con **Ahora no**. La URL siguió igual, el foco volvió al botón y no se observó ningún `POST /api/wishlist/items`; no se guardó ni quitó un favorito.
+
+Siguen pendientes para #28 los demás estados/transiciones visuales y la aceptación explícita de O-003 por el revisor. Para #30 faltan respuesta lenta anterior, 503/timeout controlado y recuperación; para #32 faltan negativos/timeouts de G6 y los demás estados de su matriz. Estos ensayos no constituyen APIM trace ni cierre/aceptación de las Issues. No se iniciaron sesión ni pedido, y no se usó el buzón QA.
