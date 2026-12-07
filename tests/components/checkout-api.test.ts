@@ -92,7 +92,7 @@ describe("checkout Backend MOCK adapter", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ addressId: "address-1", cartVersion: 3 });
   });
 
-  it("accepts G6 benefits with simulated shipping in a checkout quote", async () => {
+  it.each(["MOCK", "G2_REAL"])("accepts G6 benefits with %s shipping in a checkout quote", async (shipping) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data: {
       quoteId: "Q-G6-CHECKOUT-quote-fixture",
       expiresAt: "2026-12-04T19:08:00.000Z",
@@ -104,12 +104,12 @@ describe("checkout Backend MOCK adapter", () => {
         unitPrice: { amount: 79.9, currency: "PEN" }, availability: "AVAILABLE" }],
       addressId: "address-1",
       cartVersion: 7,
-      sources: { pricing: "G6_REAL", shipping: "MOCK", benefits: "G6_REAL", inventoryRevalidation: "G6_REAL" },
+      sources: { pricing: "G6_REAL", shipping, benefits: "G6_REAL", inventoryRevalidation: "G6_REAL" },
     } })));
 
     await expect(checkoutApi.createQuote("address-1", 7)).resolves.toMatchObject({
       total: 94.9,
-      sources: { shipping: "MOCK", benefits: "G6_REAL" },
+      sources: { shipping, benefits: "G6_REAL" },
     });
   });
 
