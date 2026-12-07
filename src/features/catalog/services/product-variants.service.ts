@@ -108,8 +108,10 @@ function isValidVariants(data: unknown): data is ProductVariantsDTO {
   }
 
   if (!value.hasVariants) {
-    return value.attributes.length === 0 && value.variants.length === 0;
+    return value.attributes.length === 0 && value.variants.length === 0 &&
+      (value.baseSku === undefined || isNonEmptyString(value.baseSku));
   }
+  if (value.baseSku !== undefined) return false;
   if (value.attributes.length === 0 || value.variants.length === 0) return false;
   if (!value.attributes.every(isAttribute)) return false;
 

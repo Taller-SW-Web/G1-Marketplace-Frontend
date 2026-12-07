@@ -149,13 +149,21 @@ describe("F-031 order detail reorder", () => {
     const firstKey = fetchMock.mock.calls[1][1].headers["Idempotency-Key"];
 
     detail.unmount();
+    fetchMock.mockImplementation((url: string) => url.includes("/lines")
+      ? Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }))
+      : url.includes("/api/catalog/")
+        ? Promise.resolve(new Response(JSON.stringify({ data: [], page: { number: 0, size: 6, totalElements: 0, totalPages: 0 } }), { status: 200 }))
+        : Promise.resolve(new Response(JSON.stringify({ data: {
+          cartId: "cart-fixture", version: 7, added: [{ sku: "SKU-A", quantity: 1 }], adjustments: [],
+        } }), { status: 200 })));
     render(<OrderList orders={[order]} reorderEnabled />);
     const listActions = screen.getAllByRole("button", { name: "Agregar productos del pedido PED-MOCK-001 al carrito" });
     fireEvent.click(listActions[0]);
 
     expect(await screen.findByRole("dialog", { name: "Productos agregados al carrito" })).toBeDefined();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(fetchMock.mock.calls[2][1].headers["Idempotency-Key"]).toBe(firstKey);
+    const reorderCalls = fetchMock.mock.calls.filter(call => String(call[0]).includes("/reorder"));
+    expect(reorderCalls).toHaveLength(2);
+    expect(reorderCalls[1][1].headers["Idempotency-Key"]).toBe(firstKey);
   });
 
   it("does not auto-retry an upstream 503 and keeps the key for an explicit retry", async () => {
