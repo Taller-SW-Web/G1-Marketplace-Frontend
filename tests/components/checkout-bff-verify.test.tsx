@@ -225,6 +225,42 @@ describe("CheckoutFlow in bff mode: verification is read-only", () => {
     expect(api.createOrder.mock.calls[1]?.[2]).toBe(originalKey);
   });
 
+  it("returns to the summary after 409 OPERATION_NOT_PREPARED without checking or resending the order", async () => {
+    api.createOrder.mockReset().mockRejectedValueOnce(new CheckoutApiError(409, "OPERATION_NOT_PREPARED"));
+    await reachOrderForm();
+    fillContact();
+    fireEvent.click(screen.getByRole("button", { name: "Crear pedido" }));
+
+    const review = await screen.findByRole("button", { name: "Revisar resumen" });
+    expect(screen.getByRole("alert").textContent).toContain("Esta operación ya no está preparada");
+    expect(screen.queryByRole("button", { name: "Verificar operación original" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reintentar con la misma operación" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Crear pedido" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "¡Pedido confirmado!" })).toBeNull();
+
+    fireEvent.click(review);
+    const summary = await screen.findByRole("heading", { name: "Revisa tu pedido" });
+    await waitFor(() => expect(document.activeElement).toBe(summary));
+    expect((screen.getByRole("button", { name: "Continuar al pago simulado" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(api.createQuote).toHaveBeenCalledTimes(1);
+    expect(api.prepare).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar resumen" }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Continuar al pago simulado" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
+    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+    expect(api.prepare).toHaveBeenCalledTimes(1);
+
+    api.prepare.mockResolvedValueOnce({ checkoutOperationId: "operation-2", state: "PREPARED" });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+    await screen.findByRole("heading", { name: "Datos de contacto" });
+    expect(api.prepare).toHaveBeenCalledTimes(2);
+    expect(api.prepare.mock.calls[1]?.[2]).not.toBe(api.prepare.mock.calls[0]?.[2]);
+    expect(api.createOrder).toHaveBeenCalledTimes(1);
+    expect(api.getOperation).not.toHaveBeenCalled();
+  });
+
   it("tells the person how long to wait when the initial POST fails with Retry-After", async () => {
     await reachOrderForm();
     fillContact();
