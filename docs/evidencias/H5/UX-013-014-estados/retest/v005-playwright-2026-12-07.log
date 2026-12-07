@@ -1,0 +1,54 @@
+V-005 local LAB/MOCK retest · 2026-12-07
+
+Next.js server command:
+MARKETPLACE_API_URL=http://127.0.0.1:1 NEXT_TELEMETRY_DISABLED=1 node_modules/.bin/next dev --port 3107 --hostname 127.0.0.1 --webpack
+
+Next.js startup output:
+▲ Next.js 16.4.5 (webpack)
+- Local:         http://127.0.0.1:3107
+- Network:       http://127.0.0.1:3107
+✓ Ready in 473ms
+✓ Running next.config.ts took 35ms
+
+Playwright command:
+PLAYWRIGHT_REUSE_SERVER=1 CHROME_EXECUTABLE_PATH=/usr/bin/google-chrome npx playwright test -c playwright.ux014-v005.config.ts
+
+Playwright output:
+Running 3 tests using 1 worker
+
+(node:105244) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node-22 --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/ux014-v005-home-retry.spec.ts:98:7 › V-005 · las secciones siguen visibles tras reintentar (escritorio con IntersectionObserver) (3.7s)
+  ✓  2 tests/ux014-v005-home-retry.spec.ts:98:7 › V-005 · las secciones siguen visibles tras reintentar (móvil con movimiento reducido) (2.5s)
+  ✓  3 tests/ux014-v005-home-retry.spec.ts:98:7 › V-005 · las secciones siguen visibles tras reintentar (escritorio sin IntersectionObserver) (2.3s)
+
+  3 passed (9.5s)
+
+Next.js server output when stopped:
+ GET / 200 in 1887ms (next.js: 1413ms, proxy.ts: 101ms, application-code: 372ms)
+ GET / 200 in 66ms (next.js: 3ms, proxy.ts: 21ms, application-code: 42ms)
+ GET / 200 in 53ms (next.js: 3ms, proxy.ts: 6ms, application-code: 44ms)
+ GET / 200 in 45ms (next.js: 2ms, proxy.ts: 4ms, application-code: 38ms)
+ GET / 200 in 49ms (next.js: 1.7ms, proxy.ts: 5ms, application-code: 43ms)
+ GET / 200 in 58ms (next.js: 1.4ms, proxy.ts: 7ms, application-code: 49ms)
+ GET / 200 in 47ms (next.js: 1.3ms, proxy.ts: 4ms, application-code: 41ms)
+ GET / 200 in 50ms (next.js: 3ms, proxy.ts: 6ms, application-code: 41ms)
+ GET / 200 in 60ms (next.js: 2ms, proxy.ts: 5ms, application-code: 53ms)
+ GET / 200 in 46ms (next.js: 2.0ms, proxy.ts: 6ms, application-code: 38ms)
+ GET / 200 in 45ms (next.js: 1.7ms, proxy.ts: 4ms, application-code: 39ms)
+ GET / 200 in 46ms (next.js: 4ms, proxy.ts: 3ms, application-code: 38ms)
+ GET / 200 in 50ms (next.js: 1.4ms, proxy.ts: 5ms, application-code: 43ms)
+ GET / 200 in 47ms (next.js: 1.7ms, proxy.ts: 6ms, application-code: 40ms)
+ GET / 200 in 49ms (next.js: 1.4ms, proxy.ts: 4ms, application-code: 43ms)
+ GET / 200 in 43ms (next.js: 1.1ms, proxy.ts: 3ms, application-code: 38ms)
+ GET / 200 in 44ms (next.js: 1.4ms, proxy.ts: 4ms, application-code: 38ms)
+ GET / 200 in 46ms (next.js: 1.4ms, proxy.ts: 5ms, application-code: 39ms)
+ GET / 200 in 46ms (next.js: 1.4ms, proxy.ts: 4ms, application-code: 41ms)
+ GET / 200 in 44ms (next.js: 1.6ms, proxy.ts: 6ms, application-code: 37ms)
+ GET / 200 in 43ms (next.js: 1.2ms, proxy.ts: 3ms, application-code: 39ms)
+ GET / 200 in 41ms (next.js: 1.6ms, proxy.ts: 6ms, application-code: 34ms)
+ GET / 200 in 46ms (next.js: 1.6ms, proxy.ts: 5ms, application-code: 39ms)
+ GET / 200 in 46ms (next.js: 1.9ms, proxy.ts: 5ms, application-code: 39ms)
+ GET / 200 in 48ms (next.js: 1.3ms, proxy.ts: 4ms, application-code: 43ms)
+
+The `home` and `products` responses above were intercepted in Playwright as synthetic data. The Next.js server's `GET / 200` lines only record local document loads; they are not provider responses.
