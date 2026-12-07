@@ -60,8 +60,7 @@ export function RegistrationForm({ termsUrl = "", privacyUrl = "" }: { termsUrl?
   function change(name: Field, value: string | boolean) {
     setValues(previous => ({ ...previous, [name]: value }));
     setServerErrors(previous => previous[name] ? { ...previous, [name]: undefined } : previous);
-    // Password rules show from the first keystroke; other fields wait for blur.
-    if (name === "contrasena" || name === "confirmacion" || name === "aceptaTerminos") touch(name);
+    if (name === "aceptaTerminos") touch(name);
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (busy || !rules.policy || !capabilities.registro || !legalReady) return;
@@ -98,7 +97,7 @@ export function RegistrationForm({ termsUrl = "", privacyUrl = "" }: { termsUrl?
       <TextField label="Celular" name="celular" type="tel" inputMode="tel" autoComplete="tel" placeholder="Ingresa tu número de celular" maxLength={12} value={values.celular} onChange={event => change("celular", event.target.value)} error={shown("celular")[0]} onBlur={() => touch("celular")} readOnly={busy} required />
       <div className="auth-field-row">
         <PasswordField label="Contraseña" name="contrasena" autoComplete="new-password" placeholder="Crea tu contraseña" value={values.contrasena} onChange={event => change("contrasena", event.target.value)} errors={shown("contrasena")} onBlur={() => touch("contrasena")} readOnly={busy} required
-          hint={rules.policy && !values.contrasena && !shown("contrasena").length ? `Usa ${policyRequirements(rules.policy).toLowerCase()}.` : undefined} />
+          hint={rules.policy && !touched.contrasena ? `Usa ${policyRequirements(rules.policy).toLowerCase()}.` : undefined} />
         <PasswordField label="Confirmar contraseña" name="confirmacion" autoComplete="new-password" placeholder="Repite tu contraseña" value={values.confirmacion} onChange={event => change("confirmacion", event.target.value)} errors={shown("confirmacion")} onBlur={() => { if (values.confirmacion) touch("confirmacion"); }} readOnly={busy} required />
       </div>
       {!rules.policy && <div className="auth-policy-message" role="status">{rules.loading ? "Consultando requisitos de contraseña…" : rules.error}

@@ -21,7 +21,7 @@ export function LoginForm({ realAuth = false, recoveryUrl = null }: { realAuth?:
   const [signedIn, setSignedIn] = useState(false);
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
-  const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: "error" | "success"; message: string; invalidCredentials?: boolean } | null>(null);
   const [challenge, setChallenge] = useState<{ deadline: number; challengeDeadline: number; destination?: string } | null>(null);
   const [codigo, setCodigo] = useState("");
   const [remaining, setRemaining] = useState(0);
@@ -116,7 +116,7 @@ export function LoginForm({ realAuth = false, recoveryUrl = null }: { realAuth?:
         body: JSON.stringify({ correo: correo.trim(), contrasena }),
       });
       if (response.status === 401) {
-        setFeedback({ kind: "error", message: INVALID_CREDENTIALS });
+        setFeedback({ kind: "error", message: INVALID_CREDENTIALS, invalidCredentials: true });
         return;
       }
       if (!response.ok) {
@@ -146,6 +146,7 @@ export function LoginForm({ realAuth = false, recoveryUrl = null }: { realAuth?:
       setFeedback({
         kind: "error",
         message: realAuth ? error instanceof AccessError ? error.message : "No pudimos completar el acceso. Inténtalo más tarde." : "No pudimos conectar con la demostración. Inténtalo más tarde.",
+        invalidCredentials: error instanceof AccessError && error.code === "CREDENCIALES_INVALIDAS",
       });
     } finally {
       setBusy(false);
@@ -207,6 +208,7 @@ export function LoginForm({ realAuth = false, recoveryUrl = null }: { realAuth?:
             onChange={(event) => {
               setCorreo(event.target.value);
               if (emailError) setEmailError("");
+              if (feedback?.invalidCredentials) setFeedback(null);
             }}
             onBlur={() => {
               if (correo.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo.trim())) setEmailError("Ingresa un correo electrónico válido.");
@@ -226,6 +228,7 @@ export function LoginForm({ realAuth = false, recoveryUrl = null }: { realAuth?:
             onChange={(event) => {
               setContrasena(event.target.value);
               if (passwordError) setPasswordError("");
+              if (feedback?.invalidCredentials) setFeedback(null);
             }}
             error={passwordError}
             readOnly={busy}
