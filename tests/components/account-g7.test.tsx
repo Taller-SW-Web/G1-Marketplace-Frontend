@@ -48,13 +48,17 @@ describe("G1 account UI with contract fixtures", () => {
     expect(screen.getByText("Las contraseñas no coinciden.")).toBeTruthy();
     expect(fetcher.mock.calls.filter(([path]) => path.endsWith("/auth/registro"))).toHaveLength(0);
   });
-  it("shows one red message per unmet policy rule and removes each as it is met, without a checklist", async () => {
+  it("guides the first password entry and shows unmet rules after leaving the field", async () => {
     registration(); const button = screen.getByRole("button", { name: "Crear cuenta" });
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
     const password = screen.getByLabelText("Contraseña", { exact: true });
     expect(password.getAttribute("aria-invalid")).toBeNull();
     expect(screen.queryByText(/Debe /)).toBeNull();
     fireEvent.change(password, { target: { value: "abc" } });
+    expect(password.getAttribute("aria-invalid")).toBeNull();
+    expect(screen.queryByText(/Debe /)).toBeNull();
+    expect(screen.getByText(/^Usa /)).toBeTruthy();
+    fireEvent.blur(password);
     expect(screen.getByText("Debe tener al menos 12 caracteres.")).toBeTruthy();
     expect(screen.getByText("Debe incluir una letra mayúscula.")).toBeTruthy();
     expect(screen.getByText("Debe incluir un número.")).toBeTruthy();
@@ -75,6 +79,8 @@ describe("G1 account UI with contract fixtures", () => {
     expect(screen.queryByText(/Cumplido|Pendiente|Formato comprobado|Coinciden/)).toBeNull();
     const confirmation = screen.getByLabelText("Confirmar contraseña", { exact: true });
     fireEvent.change(confirmation, { target: { value: "Abcdefghijk" } });
+    expect(screen.queryByText("Las contraseñas no coinciden.")).toBeNull();
+    fireEvent.blur(confirmation);
     expect(screen.getByText("Las contraseñas no coinciden.")).toBeTruthy();
     fireEvent.change(confirmation, { target: { value: "Abcdefghijk1" } });
     expect(screen.queryByText("Las contraseñas no coinciden.")).toBeNull();

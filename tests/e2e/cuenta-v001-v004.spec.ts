@@ -102,16 +102,18 @@ test.describe("V-002 Registro", () => {
 });
 
 test.describe("V-002 Registro · contraseña", () => {
-  test("un mensaje rojo por regla de la política que desaparece al cumplirla; confirmación que no coincide", async ({ page }) => {
+  test("orienta al escribir y muestra errores de contraseña tras salir del campo", async ({ page }) => {
     await mockBff(page);
     await page.goto("/registro");
     await expect(page.getByRole("heading", { name: "Crea tu cuenta" })).toBeFocused();
-    // Ajuste Jim 21/11: sin checklist; un mensaje rojo por regla incumplida que desaparece al cumplirla.
     const password = page.getByLabel("Contraseña", { exact: true });
     const passwordErrors = page.locator(".field").filter({ has: password }).locator(".field-errors .field-error");
     const rule = (text: string) => page.locator(".field-errors .field-error", { hasText: text });
     await evidence(page, "V002-contrasena-vacia");
     await password.fill("corta");
+    await expect(passwordErrors).toHaveCount(0);
+    await expect(password).not.toHaveAttribute("aria-invalid", "true");
+    await password.press("Tab");
     for (const text of ["al menos 12 caracteres", "mayúscula", "número", "carácter especial"]) await expect(rule(text)).toBeVisible();
     await expect(rule("minúscula")).toHaveCount(0);
     await expect(password).toHaveAttribute("aria-invalid", "true");
@@ -126,6 +128,8 @@ test.describe("V-002 Registro · contraseña", () => {
     await evidence(page, "V002-contrasena-valida");
     const confirmation = page.getByLabel("Confirmar contraseña", { exact: true });
     await confirmation.fill("Valid-fixture!12");
+    await expect(rule("Las contraseñas no coinciden.")).toHaveCount(0);
+    await confirmation.press("Tab");
     await expect(rule("Las contraseñas no coinciden.")).toBeVisible();
     await evidence(page, "V002-confirmacion-no-coincide");
     await confirmation.fill("Valid-fixture!123");

@@ -45,6 +45,9 @@ describe("G7 login and MFA states", () => {
       "No pudimos iniciar sesión con esos datos. Revisa tu correo y contraseña e inténtalo de nuevo.",
     );
     expect(screen.queryByLabelText("Código de verificación")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "New-fixture!123" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
   it("explains an expired OTP without establishing a session", async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ mfaRequerido: true, expiraEn: 300 }))
