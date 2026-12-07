@@ -1,4 +1,4 @@
-import type { AddToCartPayload, CartItemDTO, CartMutationCode, CartMutationResult, CartSnapshot, CartMergeResult, MergeAdjustment, MoveToWishlistResult } from './types';
+import type { AddToCartPayload, CartItemDTO, CartMutationCode, CartMutationResult, CartSnapshot, CartMergeResult, MergeAdjustment, MergePriceChange, MoveToWishlistResult } from './types';
 import { readCartPresentation } from './cart-presentation';
 
 // Almacén en memoria para simular persistencia MOCK en Hito 3 si el backend no está disponible
@@ -28,6 +28,27 @@ interface BffSuccessResponse {
 function normalizeMutationCart(data: BffSuccessResponse['data']): CartSnapshot | undefined {
   if (!data) return;
   return { ...data, items: (data.items ?? []).map(item => ({ ...item, ...readCartPresentation(item) })) };
+}
+
+function normalizeMergePriceChanges(value: unknown): MergePriceChange[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error('Respuesta inválida de cambios de precio.');
+  return value.map((entry: unknown) => {
+    if (typeof entry !== 'object' || entry === null) throw new Error('Respuesta inválida de cambios de precio.');
+    const change = entry as Record<string, unknown>;
+    if (typeof change.sku !== 'string' || change.sku.trim().length === 0
+      || typeof change.previousUnitPrice !== 'number' || !Number.isFinite(change.previousUnitPrice) || change.previousUnitPrice < 0
+      || typeof change.confirmedUnitPrice !== 'number' || !Number.isFinite(change.confirmedUnitPrice) || change.confirmedUnitPrice < 0
+      || typeof change.currency !== 'string' || !/^[A-Z]{3}$/u.test(change.currency)) {
+      throw new Error('Respuesta inválida de cambios de precio.');
+    }
+    return {
+      sku: change.sku,
+      previousUnitPrice: change.previousUnitPrice,
+      confirmedUnitPrice: change.confirmedUnitPrice,
+      currency: change.currency,
+    };
+  });
 }
 
 /**
@@ -500,6 +521,7 @@ export async function mergeAnonymousCartApi(useMock: boolean = true): Promise<Ca
       version: mockCart.version + 1,
       merged: hadItems,
       adjustments,
+      priceChanges: [],
     };
   }
 
@@ -526,6 +548,8 @@ export async function mergeAnonymousCartApi(useMock: boolean = true): Promise<Ca
     version: data?.version ?? 0,
     merged: Boolean(data?.merged),
     adjustments: data?.adjustments ?? [],
+    // Older deployed BFFs omit this field; the current contract always returns it.
+    priceChanges: normalizeMergePriceChanges(data?.priceChanges),
   };
 }
 

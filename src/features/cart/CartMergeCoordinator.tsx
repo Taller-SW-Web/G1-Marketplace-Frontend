@@ -5,7 +5,7 @@ import { useAnonymousCartMerge } from './useAnonymousCartMerge';
 import { MergeFailureNotice } from './MergeFailureNotice';
 import { MergeAdjustmentsDialog } from './MergeAdjustmentsDialog';
 import { notifyCartChanged } from './cart-events';
-import type { CartMergeCoordinatorProps, CartMergeResult } from './types';
+import type { CartMergeCoordinatorProps, MergePriceChange, CartMergeResult } from './types';
 
 /**
  * CMP-F020-001: CartMergeCoordinator
@@ -28,20 +28,22 @@ export const CartMergeCoordinator: React.FC<CartMergeCoordinatorProps> = ({
 
   const [dialogOpen, setDialogOpen] = useState<boolean>(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [priceChanges, setPriceChanges] = useState<MergePriceChange[]>([]);
   const executedRef = useRef<boolean>(false);
 
   const presentMergeResult = useCallback((res: CartMergeResult) => {
     notifyCartChanged();
     onMerged?.(res);
+    setPriceChanges(res.priceChanges);
     const hasQuantityReduction = res.adjustments.some((adjustment) => adjustment.confirmedQuantity < adjustment.requestedQuantity);
-    const hasPriceChange = res.adjustments.some((adjustment) => /PRICE_CHANGED|PRICE_UPDATED/u.test(adjustment.reason));
+    const hasPriceChange = res.priceChanges.length > 0;
     if (hasQuantityReduction) {
-      setNotice(hasPriceChange ? 'Los precios del carrito se actualizaron con la fusión.' : null);
+      setNotice(hasPriceChange ? 'También cambiaron algunos precios del carrito.' : null);
       setDialogOpen(true);
       return;
     }
     setNotice(hasPriceChange
-      ? 'Los precios del carrito se actualizaron con la fusión.'
+      ? 'Se confirmaron los precios vigentes para estos productos.'
       : 'Tu carrito se combinó con tu cuenta.');
   }, [onMerged]);
 
@@ -112,11 +114,19 @@ export const CartMergeCoordinator: React.FC<CartMergeCoordinatorProps> = ({
 
       {notice && <div className="merge-notice" role="status" aria-live="polite">
         <p>{notice}</p>
+        {priceChanges.length > 0 && <ul aria-label="Precios confirmados tras la fusión">
+          {priceChanges.map((change) => <li key={change.sku}>
+            <strong>{change.sku}</strong>{' · '}
+            {new Intl.NumberFormat('es-PE', { style: 'currency', currency: change.currency }).format(change.previousUnitPrice)}{' → '}
+            {new Intl.NumberFormat('es-PE', { style: 'currency', currency: change.currency }).format(change.confirmedUnitPrice)}
+          </li>)}
+        </ul>}
         <button type="button" aria-label="Cerrar aviso de fusión" onClick={() => setNotice(null)}>Cerrar</button>
       </div>}
 
       <MergeAdjustmentsDialog
         adjustments={adjustments}
+        priceChanges={priceChanges}
         opened={dialogOpen}
         onClose={() => setDialogOpen(false)}
         onViewCart={() => {

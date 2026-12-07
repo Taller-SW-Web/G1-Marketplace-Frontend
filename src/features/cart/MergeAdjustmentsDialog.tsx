@@ -2,15 +2,21 @@
 
 import { useEffect, useId, useRef } from 'react';
 import { Button } from '@/shared/ui/Button';
-import type { MergeAdjustmentsDialogProps } from './types';
+import type { MergeAdjustmentsDialogProps, MergePriceChange } from './types';
+
+function formatPriceChange(change: MergePriceChange) {
+  const formatter = new Intl.NumberFormat('es-PE', { style: 'currency', currency: change.currency });
+  return `${formatter.format(change.previousUnitPrice)} → ${formatter.format(change.confirmedUnitPrice)}`;
+}
 
 /**
  * CMP-F020-003: MergeAdjustmentsDialog
- * Diálogo accesible (O-007) para informar ajustes de cantidades por límite de stock
- * o políticas comerciales tras la fusión de carritos (CA-F020-03).
+ * Diálogo accesible (O-007) para informar líneas eliminadas o cantidades reducidas
+ * por disponibilidad o límites tras la fusión de carritos (CA-F020-03).
  */
 export function MergeAdjustmentsDialog({
   adjustments,
+  priceChanges = [],
   opened,
   onViewCart,
   onClose,
@@ -52,7 +58,7 @@ export function MergeAdjustmentsDialog({
     >
       <h2 id={titleId}>Ajustes en tu carrito</h2>
       <p id={descriptionId}>
-        Al combinar tus productos de invitado con tu cuenta, ajustamos estas cantidades por disponibilidad o límite de unidades:
+        Al combinar tus productos de invitado con tu cuenta, estas líneas cambiaron por disponibilidad o límites de unidades:
       </p>
 
       <ul className="cart-merge-adjustments">
@@ -63,11 +69,24 @@ export function MergeAdjustmentsDialog({
               <span>Solicitaste {adjustment.requestedQuantity} · Ajustado a {adjustment.confirmedQuantity}</span>
             </div>
             <span className="cart-merge-stock-label">
-              {adjustment.reason === 'STOCK_LIMIT' ? 'Límite de unidades' : 'Cantidad ajustada'}
+              {adjustment.reason === 'OUT_OF_STOCK'
+                ? adjustment.confirmedQuantity === 0 ? 'Agotado · no se añadió'
+                  : 'Agotado · se conserva la cantidad previa'
+                : adjustment.reason === 'COMMERCE_POLICY' ? 'Límite por producto'
+                  : 'Límite de 99 unidades'}
             </span>
           </li>
         ))}
       </ul>
+
+      {priceChanges.length > 0 && <section aria-labelledby={`${titleId}-prices`}>
+        <h3 id={`${titleId}-prices`}>También cambiaron algunos precios</h3>
+        <ul aria-label="Precios confirmados tras la fusión">
+          {priceChanges.map((change) => <li key={change.sku}>
+            <strong>{change.sku}</strong>{' · '}{formatPriceChange(change)}
+          </li>)}
+        </ul>
+      </section>}
 
       <div className="cart-merge-actions">
         {onViewCart && (

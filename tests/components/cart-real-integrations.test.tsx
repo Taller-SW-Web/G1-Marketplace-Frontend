@@ -34,6 +34,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
         version: 4,
         merged: true,
         adjustments: [],
+        priceChanges: [],
       });
       const cartChangedSpy = vi.fn();
       window.addEventListener(CART_CHANGED_EVENT, cartChangedSpy);
@@ -61,6 +62,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
         version: 2,
         merged: true,
         adjustments: [],
+        priceChanges: [],
       });
 
       const { rerender } = render(<CartSessionMergeBridge />);

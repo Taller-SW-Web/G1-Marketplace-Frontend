@@ -201,6 +201,7 @@ describe("cart proxy with the shared Backend", () => {
       version: 4,
       merged: true,
       adjustments: [],
+      priceChanges: [],
     };
     const upstream = vi.fn().mockResolvedValue(
       Response.json({ status: 'OK', data: mergeResponse }, {
