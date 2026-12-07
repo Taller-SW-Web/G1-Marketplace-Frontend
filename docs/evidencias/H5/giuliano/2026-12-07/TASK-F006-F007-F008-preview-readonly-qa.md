@@ -63,3 +63,13 @@ Corte del 07/12/2026, 03:01–03:04 UTC, viewport 390 × 844 CSS px:
 - Se cerró con **Ahora no**. La URL siguió igual, el foco volvió al botón y no se observó ningún `POST /api/wishlist/items`; no se guardó ni quitó un favorito.
 
 Siguen pendientes para #28 los demás estados/transiciones visuales y la aceptación explícita de O-003 por el revisor. Para #30 faltan respuesta lenta anterior, 503/timeout controlado y recuperación; para #32 faltan negativos/timeouts de G6 y los demás estados de su matriz. Estos ensayos no constituyen APIM trace ni cierre/aceptación de las Issues. No se iniciaron sesión ni pedido, y no se usó el buzón QA.
+
+## Retest adicional de filtros en Preview
+
+Corte del 07/12/2026, 03:23–03:25 UTC, viewport 390 × 844 CSS px, mismo deployment Preview `qa/c001-staging` y commit `46ae7bcfc3e63b40e71e30d171027abf30c30f0f`:
+
+- **Combinación con resultado:** se aplicaron categoría Balones, marca Nike y rango S/ 100–500. La URL conservó los tres criterios; la UI mostró un producto, Nike Academy. `GET /api/catalog/products?categoryIds=…&brandIds=…&minPrice=100&maxPrice=500` devolvió HTTP 200/REAL/no-store, `totalElements=1`; request ID `f66d65a0-11b7-4219-aa9f-d401203f0553`.
+- **Limpiar y restablecer:** **Limpiar filtros** quitó todos los criterios, restauró `/catalogo` y mostró 50 productos. El GET sin parámetros devolvió HTTP 200/REAL/no-store; request ID `1d49a79e-040d-4540-bcbd-a4937b009efb`.
+- **Combinación vacía:** Balones + Nike + rango válido S/ 5000–10000 devolvió cero elementos. La UI mostró **No encontramos productos con estos criterios** y el enlace **Ver catálogo completo**. El GET filtrado fue HTTP 200/REAL/no-store, request ID `0a4ccdc8-c45e-4b76-9ac5-980c0b02fe7d`.
+
+Esto acredita combinación/rango válido, estado sin coincidencias y reset en el Preview. No se inyectó un fallo ni se provocó timeout; el criterio de negativos/recuperación de G6 continúa pendiente. No hubo solicitudes de escritura.
