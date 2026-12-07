@@ -18,7 +18,10 @@ async function enrichLine(line: Line, signal: AbortSignal): Promise<Line> {
     const { data } = await readCatalog(`products?${new URLSearchParams({ q: code, pageSize: "3" })}`, isCatalogPage, signal);
     for (const product of data.data) {
       const variants = await fetchProductVariants(product.slug, signal);
-      if (variants.data.productId !== product.productId || !variants.data.variants.some(variant => variant.sku === line.sku)) continue;
+      const matchesSku = variants.data.hasVariants
+        ? variants.data.variants.some(variant => variant.sku === line.sku)
+        : variants.data.baseSku === line.sku;
+      if (variants.data.productId !== product.productId || !matchesSku) continue;
       const variant = variants.data.variants.find(item => item.sku === line.sku);
       const found: Line = { ...line, name: product.name, image: variant?.image?.url ?? product.image?.url };
       try {
