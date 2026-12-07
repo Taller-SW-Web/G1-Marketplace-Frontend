@@ -220,12 +220,14 @@ export function OrdersHistoryContainer({ initialPage, initialFilters = {}, reord
       {state.status === "error" && (
         <EmptyState
           className="orders-error"
-          title={state.code === "UNAUTHENTICATED" ? "Inicia sesión para ver tus pedidos" : "No pudimos cargar tus pedidos"}
-          description={state.message}
+          title={state.code === "UNAUTHENTICATED" ? "Inicia sesión para consultar tus pedidos" : "No pudimos cargar tus pedidos"}
+          description={state.code === "UNAUTHENTICATED"
+            ? "Accede con tu cuenta para ver tu historial."
+            : state.message}
           actions={
-            <Button variant="primary" onClick={() => setAttempt((current) => current + 1)}>
-              Reintentar
-            </Button>
+            state.code === "UNAUTHENTICATED"
+              ? <Link className="button button--primary button--md" href="/login?returnTo=%2Fmis-pedidos">Iniciar sesión</Link>
+              : <Button variant="primary" onClick={() => setAttempt((current) => current + 1)}>Reintentar</Button>
           }
         />
       )}

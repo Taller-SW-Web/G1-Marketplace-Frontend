@@ -159,7 +159,7 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
 
   it("401 durante una nueva página oculta la lista anterior y ofrece login", async () => {
     const fetchMock = mockFetch(twoOrders, { source: "MOCK" });
-    const unauthorized = new Response(JSON.stringify({ code: "UNAUTHENTICATED" }), {
+    const unauthorized = new Response(JSON.stringify({ error: { code: "UNAUTHENTICATED" } }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
     });
@@ -171,7 +171,10 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     expect(screen.getByRole("status", { name: "Cargando tus pedidos" })).toBeDefined();
     expect(screen.queryByText("PED-MOCK-001")).toBe(null);
 
-    expect(await screen.findByText("Inicia sesión para ver tus pedidos")).toBeDefined();
+    expect(await screen.findByText("Inicia sesión para consultar tus pedidos")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Iniciar sesión" }).getAttribute("href"))
+      .toBe("/login?returnTo=%2Fmis-pedidos");
+    expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
     expect(screen.queryByText("PED-MOCK-001")).toBe(null);
     expect(screen.queryByText("Datos sintéticos de prueba (MOCK)")).toBe(null);
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -238,6 +241,7 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     render(<OrdersHistory initialPage={0} />);
 
     expect(await screen.findByText("No pudimos cargar tus pedidos")).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Iniciar sesión" })).toBeNull();
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify(twoOrders), {
         status: 200,
@@ -250,10 +254,15 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("error 401: pide iniciar sesión", async () => {
-    mockFetch({}, { status: 401 });
+  it("error 401: ofrece iniciar sesión a una persona anónima y no repite la solicitud", async () => {
+    const fetchMock = mockFetch({ error: { code: "UNAUTHENTICATED" } }, { status: 401 });
     render(<OrdersHistory initialPage={0} />);
-    expect(await screen.findByText("Inicia sesión para ver tus pedidos")).toBeDefined();
+    expect(await screen.findByText("Inicia sesión para consultar tus pedidos")).toBeDefined();
+    expect(screen.getByText("Accede con tu cuenta para ver tu historial.")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Iniciar sesión" }).getAttribute("href"))
+      .toBe("/login?returnTo=%2Fmis-pedidos");
+    expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("respuesta con forma inesperada se trata como error, no se renderiza", async () => {
