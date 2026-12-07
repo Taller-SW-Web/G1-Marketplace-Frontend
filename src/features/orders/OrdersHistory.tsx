@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { OrderFeedback } from "@/features/csat/OrderFeedback";
 import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton, LoadingState } from "@/shared/ui/Skeleton";
@@ -17,6 +19,7 @@ import type {
   OrdersHistoryResponse,
   OrdersHistoryState,
   OrdersSource,
+  OrderSummary,
 } from "./types";
 
 function OrderLoading() {
@@ -33,12 +36,13 @@ function OrderLoading() {
   );
 }
 
-function OrdersResults({ data, source, filters, onClearFilters, reorderEnabled }: {
+function OrdersResults({ data, source, filters, onClearFilters, reorderEnabled, renderFeedback }: {
   data: OrdersHistoryResponse;
   source: OrdersSource;
   filters: OrderFilters;
   onClearFilters: () => void;
   reorderEnabled: boolean;
+  renderFeedback?: (order: OrderSummary) => ReactNode;
 }) {
   const { page } = data;
   const from = page.totalElements === 0 ? 0 : page.number * page.size + 1;
@@ -67,7 +71,7 @@ function OrdersResults({ data, source, filters, onClearFilters, reorderEnabled }
         />
       ) : (
         <>
-          <OrderList orders={data.data} reorderEnabled={reorderEnabled} />
+          <OrderList orders={data.data} reorderEnabled={reorderEnabled} renderFeedback={source === "REAL" ? renderFeedback : undefined} />
           <p className="orders-count" aria-live="polite">
             Mostrando {from}–{to} de {page.totalElements} {page.totalElements === 1 ? "pedido" : "pedidos"}
           </p>
@@ -104,12 +108,23 @@ function Pagination({ page, totalPages, filters }: { page: number; totalPages: n
   );
 }
 
-export function OrdersHistoryContainer({ initialPage, initialFilters = {}, reorderEnabled = false }: {
+export function OrdersHistoryContainer({ initialPage, initialFilters = {}, reorderEnabled = false, feedbackEnabled = false }: {
   initialPage: number;
   initialFilters?: OrderFilters;
   reorderEnabled?: boolean;
+  feedbackEnabled?: boolean;
 }) {
   const router = useRouter();
+  const { session } = useAuth();
+  const identity = session.authenticated ? session.user?.id : undefined;
+  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
+  const renderFeedback = feedbackEnabled && identity ? (order: OrderSummary) => {
+    const promptKey = `${identity}:${order.orderId}`;
+    if (order.state !== "ENTREGADO" || dismissed.has(promptKey)) return null;
+    return <OrderFeedback orderId={order.orderId} onDismiss={() => {
+      setDismissed(current => new Set([...current, promptKey]));
+    }} />;
+  } : undefined;
   const stateFilter = initialFilters.state ?? "";
   const fromFilter = initialFilters.from ?? "";
   const toFilter = initialFilters.to ?? "";
@@ -229,7 +244,7 @@ export function OrdersHistoryContainer({ initialPage, initialFilters = {}, reord
           }
         />
       )}
-      {state.status === "ready" && <OrdersResults data={state.data} source={state.source} onClearFilters={clearFilters} reorderEnabled={reorderEnabled} filters={{
+      {state.status === "ready" && <OrdersResults data={state.data} source={state.source} onClearFilters={clearFilters} reorderEnabled={reorderEnabled} renderFeedback={renderFeedback} filters={{
         ...(stateFilter ? { state: stateFilter as NonNullable<OrderFilters["state"]> } : {}),
         ...(fromFilter ? { from: fromFilter } : {}),
         ...(toFilter ? { to: toFilter } : {}),

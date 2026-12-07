@@ -25,5 +25,6 @@ export default async function MyOrdersPage({
     initialPage={initialPage}
     initialFilters={initialFilters}
     reorderEnabled={process.env.REORDER_UI_ENABLED === "true"}
+    feedbackEnabled={process.env.CSAT_UI_ENABLED === "true"}
   />;
 }

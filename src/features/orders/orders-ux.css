@@ -75,6 +75,7 @@
 }
 .orders-page .order-card__summary strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 .orders-page .order-card__actions .button { min-height: 44px; width: 100%; justify-content: center; }
+.orders-page .order-feedback, .order-detail-page .order-feedback { margin-block: 12px; }
 
 /* Detalle y seguimiento */
 .order-detail-page { padding-top: 20px; }

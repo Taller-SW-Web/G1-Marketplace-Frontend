@@ -5,5 +5,6 @@ export const metadata: Metadata = { title: "Detalle del pedido", description: "C
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = await params;
-  return <OrderDetailContainer orderId={orderId} reorderEnabled={process.env.REORDER_UI_ENABLED === "true"} />;
+  return <OrderDetailContainer orderId={orderId} reorderEnabled={process.env.REORDER_UI_ENABLED === "true"}
+    feedbackEnabled={process.env.CSAT_UI_ENABLED === "true"} />;
 }
