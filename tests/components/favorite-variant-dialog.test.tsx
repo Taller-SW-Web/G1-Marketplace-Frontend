@@ -7,10 +7,11 @@ import { WishlistError } from "@/features/wishlist/api";
 import type { FavoriteProduct } from "@/features/wishlist/contract";
 
 const mockAddItem = vi.fn();
+let mockIsBusy = false;
 
 vi.mock("@/features/cart/useAddCartItem", () => ({
   useAddCartItem: ({ onSuccess, onError }: { onSuccess?: () => void; onError?: (res: { message?: string }) => void }) => ({
-    isBusy: false,
+    isBusy: mockIsBusy,
     addItem: async (payload: unknown, presentation: unknown) => {
       const result = await mockAddItem(payload, presentation);
       if (result?.success) onSuccess?.();
@@ -56,6 +57,7 @@ describe("FavoriteVariantDialog inside FavoritesExperience (F-039)", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     mockAddItem.mockReset();
+    mockIsBusy = false;
     // jsdom no implementa showModal/close nativamente en HTMLDialogElement
     HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
       this.setAttribute("open", "");
@@ -103,6 +105,35 @@ describe("FavoriteVariantDialog inside FavoritesExperience (F-039)", () => {
     expect(controller.getSnapshot().variantSelection).toBeNull();
     expect(controller.getSnapshot().items).toHaveLength(1);
     expect(screen.getByText("Producto agregado")).toBeTruthy();
+  });
+
+  it("blocks close, cancel, backdrop, and Esc dismissal while add-to-cart is in flight", async () => {
+    mockIsBusy = true;
+    const controller = new FavoritesController({
+      list: async () => sampleProducts,
+      save: async () => undefined,
+      remove: async () => undefined,
+      addToCart: vi.fn().mockRejectedValueOnce(
+        new WishlistError("VARIANT_SELECTION_REQUIRED", 422, "/productos/adidas-copa-pure-2-league-fg"),
+      ),
+    });
+    await controller.load();
+    await controller.addToCart(sampleProducts[0].productId);
+
+    render(<FavoritesExperience state={controller.getSnapshot()} controller={controller} />);
+
+    const closeBtn = screen.getByRole("button", { name: "Cerrar selector de variante" });
+    const cancelBtn = screen.getByRole("button", { name: "Cancelar" });
+    const dialog = closeBtn.closest("dialog")!;
+
+    expect(closeBtn.hasAttribute("disabled")).toBe(true);
+    expect(cancelBtn.hasAttribute("disabled")).toBe(true);
+    expect(dialog.getAttribute("closedby")).toBe("none");
+
+    const cancelEvent = new Event("cancel", { cancelable: true });
+    dialog.dispatchEvent(cancelEvent);
+    expect(cancelEvent.defaultPrevented).toBe(true);
+    expect(controller.getSnapshot().variantSelection).not.toBeNull();
   });
 
   it("closes cleanly without leaving an error banner when user cancels", async () => {

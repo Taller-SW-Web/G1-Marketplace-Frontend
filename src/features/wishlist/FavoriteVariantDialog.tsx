@@ -22,20 +22,23 @@ export function FavoriteVariantDialog({ variant, onClose, onAdded }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [cartErrorState, setCartErrorState] = useState<{ productId: string; message: string } | null>(null);
-  const activeProductIdRef = useRef<string | null>(null);
+  const inFlightProductIdRef = useRef<string | null>(null);
+  const isBusyRef = useRef(false);
 
   const cartError = variant && cartErrorState?.productId === variant.productId ? cartErrorState.message : null;
 
   const { isBusy, addItem } = useAddCartItem({
     useMock: false,
     onSuccess: () => {
-      const productId = activeProductIdRef.current;
+      const productId = inFlightProductIdRef.current;
+      inFlightProductIdRef.current = null;
       setCartErrorState(null);
       dialogRef.current?.close("added");
       if (productId) onAdded(productId);
     },
     onError: (result) => {
-      const productId = activeProductIdRef.current;
+      const productId = inFlightProductIdRef.current;
+      inFlightProductIdRef.current = null;
       if (productId) {
         setCartErrorState({
           productId,
@@ -46,7 +49,10 @@ export function FavoriteVariantDialog({ variant, onClose, onAdded }: Props) {
   });
 
   useEffect(() => {
-    activeProductIdRef.current = variant?.productId ?? null;
+    isBusyRef.current = isBusy;
+  }, [isBusy]);
+
+  useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (variant) {
@@ -62,11 +68,17 @@ export function FavoriteVariantDialog({ variant, onClose, onAdded }: Props) {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
+    const handleCancel = (event: Event) => {
+      if (isBusyRef.current) {
+        event.preventDefault();
+      }
+    };
     const handleClose = () => {
       const result = dialog.returnValue;
       dialog.returnValue = "";
       if (result !== "added") onClose();
     };
+    dialog.addEventListener("cancel", handleCancel);
     dialog.addEventListener("close", handleClose);
 
     // Fallback de light-dismiss para navegadores sin `HTMLDialogElement.prototype.closedBy`.
@@ -77,9 +89,9 @@ export function FavoriteVariantDialog({ variant, onClose, onAdded }: Props) {
         const r = dialog.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       };
-      const onDown = (e: PointerEvent) => { pressedOutside = outside(e); };
+      const onDown = (e: PointerEvent) => { pressedOutside = !isBusyRef.current && outside(e); };
       const onUp = (e: PointerEvent) => {
-        if (pressedOutside && outside(e) && dialog.open) dialog.close();
+        if (!isBusyRef.current && pressedOutside && outside(e) && dialog.open) dialog.close();
       };
       dialog.addEventListener("pointerdown", onDown);
       dialog.addEventListener("pointerup", onUp);
@@ -90,6 +102,7 @@ export function FavoriteVariantDialog({ variant, onClose, onAdded }: Props) {
     }
 
     return () => {
+      dialog.removeEventListener("cancel", handleCancel);
       dialog.removeEventListener("close", handleClose);
       cleanupFallback?.();
     };
@@ -97,7 +110,8 @@ export function FavoriteVariantDialog({ variant, onClose, onAdded }: Props) {
 
   const handleAdd = useCallback(
     (payload: AddToCartPayload) => {
-      if (!variant) return;
+      if (!variant || isBusyRef.current) return;
+      inFlightProductIdRef.current = variant.productId;
       setCartErrorState(null);
       void addItem(
         { sku: payload.sku, productId: variant.productId, quantity: payload.quantity },
@@ -112,7 +126,7 @@ export function FavoriteVariantDialog({ variant, onClose, onAdded }: Props) {
       ref={dialogRef}
       className={styles.variantDialog}
       aria-labelledby={titleId}
-      {...({ closedby: "any" } as Record<string, string>)}
+      {...({ closedby: isBusy ? "none" : "any" } as Record<string, string>)}
     >
       {variant && (
         <div className={styles.variantDialogInner}>
@@ -138,7 +152,8 @@ export function FavoriteVariantDialog({ variant, onClose, onAdded }: Props) {
               type="button"
               className={styles.variantDialogClose}
               aria-label="Cerrar selector de variante"
-              onClick={() => dialogRef.current?.close()}
+              disabled={isBusy}
+              onClick={() => { if (!isBusy) dialogRef.current?.close(); }}
             >
               ×
             </button>
@@ -174,7 +189,8 @@ export function FavoriteVariantDialog({ variant, onClose, onAdded }: Props) {
             <button
               type="button"
               className={styles.variantDialogCancel}
-              onClick={() => dialogRef.current?.close()}
+              disabled={isBusy}
+              onClick={() => { if (!isBusy) dialogRef.current?.close(); }}
             >
               Cancelar
             </button>
