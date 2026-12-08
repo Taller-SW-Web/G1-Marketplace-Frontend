@@ -1,6 +1,6 @@
 # FE #154 · retest autenticado de pedidos
 
-Fecha de QA: 07/12/2026 (Lima). Repositorio: `Taller-SW-Web/G1-Marketplace-Frontend`. PR: [#241](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/pull/241), rama `fix/h5-154-orders-anonymous-auth`, SHA comprobado `0f0d7d05c27a20132eb747241c1ec7bfd55742c0`. Preview: [alias de la PR](https://g1-marketplace-frontend-git-fix-c6fed7-andres-projects-3859b690.vercel.app/), deployment `dpl_BydBg7acVzWSYxbYYNJ6daZotwHf` (`READY`, Preview).
+Fecha del QA inicial: 07/12/2026 (Lima). Actualización manual: 08/12/2026. Repositorio: `Taller-SW-Web/G1-Marketplace-Frontend`. PR: [#241](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/pull/241), rama `fix/h5-154-orders-anonymous-auth`, SHA comprobado `0f0d7d05c27a20132eb747241c1ec7bfd55742c0`. Preview: [alias de la PR](https://g1-marketplace-frontend-git-fix-c6fed7-andres-projects-3859b690.vercel.app/), deployment `dpl_BydBg7acVzWSYxbYYNJ6daZotwHf` (`READY`, Preview).
 
 ## Sesión autenticada y pedidos
 
@@ -23,7 +23,7 @@ El backend valida un solo origen exacto. Tras restaurar el alias QA, nuevas oper
 
 ## Confirmación manual posterior · 08/12/2026
 
-Giuliano indicó que volvió a configurar el origen para el Preview #241, inició sesión y confirmó que la lista «Mis pedidos», el detalle de un pedido y el seguimiento cargaron correctamente. No compartió capturas ni IDs de request para esta segunda ejecución; se registra como confirmación manual del operador. Al recibir su confirmación, restauré `G1_WEB_ORIGIN` a `qa/c001-staging` nuevamente. El despliegue `dep-dcbpd2brjlhs73c9a0rg` quedó `live` a las 05:33:37 UTC del 08/12/2026 sobre el commit Backend `8c86e65ca5fb25e9cce71a209d93430700fc3991`.
+Giuliano indicó que se alineó temporalmente `G1_WEB_ORIGIN` de Render staging con el Preview #241, inició sesión y confirmó que cargaron la lista «Mis pedidos», el detalle de un pedido y el seguimiento; este último solo se comprobó antes del despacho. No compartió capturas ni IDs de request para esta segunda ejecución; se registra como QA reportado, sin trazabilidad por request. Luego se restauró Render staging al alias `qa/c001-staging`. El despliegue `dep-dcbpd2brjlhs73c9a0rg` quedó `live` a las 05:33:37 UTC del 08/12/2026 sobre el commit Backend `8c86e65ca5fb25e9cce71a209d93430700fc3991`.
 
 ## Revisión adicional de Inicio, carrito y favoritos · 08/12/2026
 
