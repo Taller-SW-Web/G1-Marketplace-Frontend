@@ -5,11 +5,11 @@ import { OrderList } from "../../src/features/orders/OrderList";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 describe("F-031 reorder action in order list", () => {
-  it("displays the verified product and requests its price with the exact SKU", async () => {
+  it("displays the verified product and its historical unit price", async () => {
     const sku = "ADI-ENT22-AZU-M";
     const fetchMock = vi.fn((url: string) => {
       const body = url.includes("/lines")
-        ? { data: [{ sku, quantity: 1, product: {
+        ? { data: [{ sku, quantity: 1, purchaseUnitPrice: { amount: 0, currency: "PEN" }, product: {
           productId: "product-1", slug: "ent22-inka-athletics", name: "adidas Entrada 22",
           image: { url: "https://images.example/entrada.jpg", alt: "Camiseta azul" },
         } }] }
@@ -22,8 +22,8 @@ describe("F-031 reorder action in order list", () => {
     const { container } = render(<OrderList orders={[{ orderId: "PED-2026-00001", state: "PAGADO", total: { amount: 94.9, currency: "PEN" }, createdAt: "2026-12-03T18:30:00Z" }]} />);
     expect(await screen.findByText("adidas Entrada 22")).toBeDefined();
     expect(container.querySelector(".orders-redesign__line img")?.getAttribute("src")).toBe("https://images.example/entrada.jpg");
-    expect(await screen.findByText(/Precio actual:.*79[.,]90/)).toBeDefined();
-    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(`/api/catalog/products/ent22-inka-athletics/price?sku=${sku}`);
+    expect(await screen.findByText(/Precio al que se compró:.*0[.,]00/)).toBeDefined();
+    expect(fetchMock.mock.calls.some(([url]) => url.includes("/price"))).toBe(false);
     expect(fetchMock.mock.calls.some(([url]) => url.includes("q=ENT22"))).toBe(false);
   });
   it("shows historical quantity and total while catalog data is unavailable", async () => {
