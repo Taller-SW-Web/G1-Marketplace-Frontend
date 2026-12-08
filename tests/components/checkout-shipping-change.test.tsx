@@ -50,9 +50,9 @@ async function startCheckout(fetchMock: ReturnType<typeof createCheckoutFetch>["
   fireEvent.click(await screen.findByRole("button", { name: "Continuar al resumen" }));
   await screen.findByRole("heading", { name: "Resumen de envío" });
   fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
-  await screen.findByRole("heading", { name: "Confirma la simulación" });
+  await screen.findByRole("heading", { name: "Sin cobro real" });
   fireEvent.click(screen.getByRole("checkbox"));
-  fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+  fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
   await screen.findByRole("heading", { name: "Datos de contacto" });
   fireEvent.change(screen.getByLabelText("Nombre completo"), { target: { value: "Ana Prueba" } });
   fireEvent.change(screen.getByLabelText("Número de documento"), { target: { value: "12345678" } });

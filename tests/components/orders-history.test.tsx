@@ -30,11 +30,18 @@ const twoOrders = {
 function mockFetch(body: unknown, init: { status?: number; source?: string } = {}) {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (init.source) headers.set("x-orders-source", init.source);
-  const fetchMock = vi.fn().mockResolvedValue(
-    new Response(JSON.stringify(body), { status: init.status ?? 200, headers }),
-  );
+  const fetchMock = vi.fn((url: string) => Promise.resolve(
+    url.startsWith("/api/orders/me?")
+      ? new Response(JSON.stringify(body), { status: init.status ?? 200, headers })
+      : url.includes("/lines")
+        ? new Response(JSON.stringify({ data: [] }), { status: 200 })
+        : new Response(JSON.stringify({ data: [], page: { number: 0, size: 6, totalElements: 0, totalPages: 0 } }), { status: 200 }),
+  ));
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+function historyCalls(fetchMock: ReturnType<typeof mockFetch>) {
+  return fetchMock.mock.calls.filter(([url]) => String(url).startsWith("/api/orders/me?"));
 }
 
 describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
@@ -54,7 +61,7 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     expect(screen.getAllByText("PED-MOCK-002").length).toBeGreaterThan(0);
     expect(screen.getByRole("status").textContent).toBe("Datos sintéticos de prueba (MOCK)");
     expect(screen.getByText("Mostrando 1–2 de 2 pedidos")).toBeDefined();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(historyCalls(fetchMock)).toHaveLength(1);
     expect(String(fetchMock.mock.calls[0][0])).toBe("/api/orders/me?page=0&pageSize=10");
   });
 
@@ -73,9 +80,9 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
       headers: { "Content-Type": "application/json", "x-orders-source": "MOCK" },
     }));
 
-    expect(await screen.findAllByText("PED-MOCK-001")).toHaveLength(2);
+    expect(await screen.findAllByText("PED-MOCK-001")).toHaveLength(1);
     expect(screen.queryByRole("status", { name: "Cargando tus pedidos" })).toBe(null);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).startsWith("/api/orders/me?"))).toHaveLength(1);
   });
 
   it("no envía identidad del cliente desde el navegador", async () => {
@@ -83,7 +90,7 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     render(<OrdersHistory initialPage={0} />);
     await screen.findAllByText("PED-MOCK-001");
 
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit?];
     expect(String(url)).not.toMatch(/cliente|customer/i);
     expect(JSON.stringify(init)).not.toMatch(/cliente|customer|authorization/i);
   });
@@ -100,8 +107,8 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     const { container } = render(<OrdersHistory initialPage={0} />);
     await screen.findAllByText("PED-MOCK-001");
 
-    expect(container.querySelectorAll('a[href^="/mis-pedidos/"]').length).toBe(4);
-    expect(screen.getAllByRole("link", { name: /ver detalle/i })).toHaveLength(4);
+    expect(container.querySelectorAll('a[href^="/mis-pedidos/"]').length).toBe(2);
+    expect(screen.getAllByRole("link", { name: /ver detalle/i })).toHaveLength(2);
     expect(container.querySelector('a[href="/mis-pedidos/PED-MOCK-001"]')).toBeDefined();
   });
 
@@ -147,7 +154,7 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
       initialFilters={{ state: "PAGADO", from: "2026-09-01", to: "2026-09-30" }}
     />);
 
-    expect(await screen.findAllByText("PED-MOCK-001")).toHaveLength(2);
+    expect(await screen.findAllByText("PED-MOCK-001")).toHaveLength(1);
     expect(screen.getByText("Mostrando 3–4 de 5 pedidos")).toBeDefined();
     expect(screen.getByText("Página 2 de 3")).toBeDefined();
 
@@ -164,9 +171,10 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
       headers: { "Content-Type": "application/json" },
     });
     const { rerender } = render(<OrdersHistory initialPage={0} />);
-    expect(await screen.findAllByText("PED-MOCK-001")).toHaveLength(2);
+    expect(await screen.findAllByText("PED-MOCK-001")).toHaveLength(1);
 
-    fetchMock.mockResolvedValueOnce(unauthorized);
+    fetchMock.mockImplementation((url: string) => Promise.resolve(url.startsWith("/api/orders/me?")
+      ? unauthorized : new Response(JSON.stringify({ data: [] }), { status: 200 })));
     rerender(<OrdersHistory initialPage={1} />);
     expect(screen.getByRole("status", { name: "Cargando tus pedidos" })).toBeDefined();
     expect(screen.queryByText("PED-MOCK-001")).toBe(null);
@@ -174,7 +182,7 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     expect(await screen.findByText("Inicia sesión para ver tus pedidos")).toBeDefined();
     expect(screen.queryByText("PED-MOCK-001")).toBe(null);
     expect(screen.queryByText("Datos sintéticos de prueba (MOCK)")).toBe(null);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(historyCalls(fetchMock)).toHaveLength(2);
   });
 
   it("página fuera de rango redirige a la última página disponible", async () => {
@@ -197,7 +205,7 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
 
     expect(push).toHaveBeenLastCalledWith("/mis-pedidos?page=0&state=PAGADO&from=2026-10-10&to=2026-10-10");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(historyCalls(fetchMock)).toHaveLength(1);
   });
 
   it("F-029 blocks an inverted or over-one-year range before navigation", async () => {
@@ -210,14 +218,14 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
 
     expect(push).not.toHaveBeenCalled();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(historyCalls(fetchMock)).toHaveLength(1);
     expect(screen.getByText("La fecha inicial no puede ser posterior a la fecha final.")).toBeDefined();
 
     fireEvent.change(screen.getByLabelText(/Desde/), { target: { value: "2025-10-01" } });
     fireEvent.change(screen.getByLabelText(/Hasta/), { target: { value: "2026-10-02" } });
     fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
     expect(push).not.toHaveBeenCalled();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(historyCalls(fetchMock)).toHaveLength(1);
     expect(screen.getAllByText("El rango no puede superar un año.")).toHaveLength(2);
   });
 
@@ -238,16 +246,13 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     render(<OrdersHistory initialPage={0} />);
 
     expect(await screen.findByText("No pudimos cargar tus pedidos")).toBeDefined();
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify(twoOrders), {
-        status: 200,
-        headers: { "x-orders-source": "MOCK" },
-      }),
-    );
+    fetchMock.mockImplementation((url: string) => Promise.resolve(url.startsWith("/api/orders/me?")
+      ? new Response(JSON.stringify(twoOrders), { status: 200, headers: { "x-orders-source": "MOCK" } })
+      : new Response(JSON.stringify({ data: [] }), { status: 200 })));
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
 
     expect((await screen.findAllByText("PED-MOCK-001")).length).toBeGreaterThan(0);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(historyCalls(fetchMock)).toHaveLength(2);
   });
 
   it("error 401: pide iniciar sesión", async () => {

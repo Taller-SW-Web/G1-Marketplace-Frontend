@@ -98,13 +98,49 @@ function isReorderResponse(value: unknown): value is ReorderResponse {
     && (value.added.length > 0 || value.adjustments.length > 0);
 }
 
-export async function reorderOrder(orderId: string, idempotencyKey: string): Promise<ReorderResponse> {
+export type ReorderSelection = { sku: string; quantity: number; unitPrice: { amount: number; currency: string } };
+export type ReorderPreviewLine = {
+  sku: string;
+  description?: string;
+  product?: { name: string; variantLabel?: string; image?: { url: string } };
+} & ({ status: "AVAILABLE"; maxQuantity: number; unitPrice: ReorderSelection["unitPrice"] }
+  | { status: "NOT_AVAILABLE" | "OUT_OF_STOCK" | "STOCK_LIMIT" | "COMMERCE_DATA_UNAVAILABLE" });
+
+function isPreviewLine(value: unknown): value is ReorderPreviewLine {
+  if (!isRecord(value) || typeof value.sku !== "string" || !value.sku ||
+      (value.description !== undefined && typeof value.description !== "string")) return false;
+  if (value.product !== undefined) {
+    if (!isRecord(value.product) || typeof value.product.name !== "string") return false;
+    if (value.product.variantLabel !== undefined && typeof value.product.variantLabel !== "string") return false;
+    const image = value.product.image;
+    if (image !== undefined && (!isRecord(image) || typeof image.url !== "string" || !image.url.startsWith("https://"))) return false;
+  }
+  if (value.status !== "AVAILABLE") return ["NOT_AVAILABLE", "OUT_OF_STOCK", "STOCK_LIMIT", "COMMERCE_DATA_UNAVAILABLE"].includes(String(value.status));
+  return typeof value.maxQuantity === "number" && Number.isInteger(value.maxQuantity) && value.maxQuantity > 0 &&
+    value.maxQuantity <= 99 && isRecord(value.unitPrice) && typeof value.unitPrice.amount === "number" &&
+    Number.isFinite(value.unitPrice.amount) && value.unitPrice.amount > 0 &&
+    typeof value.unitPrice.currency === "string" && /^[A-Z]{3}$/.test(value.unitPrice.currency);
+}
+
+export async function readReorderPreview(orderId: string, signal: AbortSignal): Promise<ReorderPreviewLine[]> {
+  const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/reorder-preview`, { cache: "no-store", signal });
+  if (!response.ok) throw new OrdersRequestError("REORDER_UNAVAILABLE", "No pudimos consultar los artículos para volver a comprar.");
+  const payload: unknown = await response.json();
+  if (!isRecord(payload) || !Array.isArray(payload.data) || !payload.data.every(isPreviewLine) ||
+      new Set(payload.data.map(line => line.sku)).size !== payload.data.length) {
+    throw new OrdersRequestError("INVALID_RESPONSE", "No pudimos interpretar los artículos del pedido.");
+  }
+  return payload.data;
+}
+
+export async function reorderOrder(orderId: string, idempotencyKey: string, items?: ReorderSelection[]): Promise<ReorderResponse> {
   let response: Response;
   try {
     response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/reorder`, {
       method: "POST",
       cache: "no-store",
-      headers: { "Idempotency-Key": idempotencyKey },
+      headers: { "Idempotency-Key": idempotencyKey, ...(items ? { "Content-Type": "application/json" } : {}) },
+      ...(items ? { body: JSON.stringify({ items }) } : {}),
     });
   } catch {
     throw new OrdersRequestError(
@@ -120,6 +156,7 @@ export async function reorderOrder(orderId: string, idempotencyKey: string): Pro
       ? "Inicia sesión para volver a agregar estos productos."
       : code === "ORDER_NOT_AVAILABLE" ? "No encontramos un pedido disponible para tu cuenta."
       : code === "CART_CONFLICT" ? "El carrito cambió. Actualízalo e inténtalo nuevamente."
+      : code === "REORDER_PRICE_CHANGED" ? "Cambió el precio de un artículo. Actualiza los productos y revisa los nuevos precios."
       : code === "REORDER_UNAVAILABLE" || code === "ORDERS_INTEGRATION_UNAVAILABLE"
         || code === "COMMERCE_DATA_UNAVAILABLE"
         ? "No pudimos confirmar el resultado. Revisa el carrito antes de volver a intentarlo."

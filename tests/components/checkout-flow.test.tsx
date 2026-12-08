@@ -23,9 +23,9 @@ describe("CheckoutFlow local fixtures", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
     await screen.findByRole("heading", { name: "Datos de contacto" });
-    expect((await screen.findByRole("status")).textContent).toMatch(/Disponibilidad revalidada \(MOCK\)/);
+    expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("option", { name: "DNI" })).toBeDefined();
     expect(screen.getByRole("option", { name: "RUC" })).toBeDefined();
     expect(screen.getByRole("option", { name: "CE" })).toBeDefined();
@@ -58,33 +58,35 @@ describe("CheckoutFlow local fixtures", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Copiar código de pedido PED-MOCK-/ }));
     expect((await screen.findByRole("status")).textContent).toContain("Código de pedido copiado.");
     expect(clipboardWrite).toHaveBeenCalledWith(expect.stringMatching(/^PED-MOCK-/));
-    expect(screen.getByText(/Resultado local/)).toBeDefined();
-    expect(screen.getByText("PAGADO (fixture)")).toBeDefined();
-    expect(screen.getByRole("region", { name: "¡Pedido confirmado!" }).textContent).toMatch(/no hubo cobro real\./i);
+    expect(screen.queryByText(/Resultado local|\(fixture\)|por fixture|Operación de prueba/)).toBeNull();
+    expect(screen.getByText("PAGADO")).toBeDefined();
+    expect(screen.getByRole("region", { name: "¡Pedido confirmado!" }).textContent).toMatch(/no hubo ningún cargo real\./i);
     expect(screen.queryByText(/Estamos registrando tu pedido/)).toBeNull();
   });
 
-  it("offers selectable promo codes in the local checkout summary", async () => {
+  it("shows a clean summary without test hints, sample codes or technical notes", async () => {
     render(<CheckoutFlow />);
     fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
     await screen.findByRole("heading", { name: "Resumen de envío" });
 
-    const promoCode = screen.getByLabelText("Código promocional") as HTMLInputElement;
-    fireEvent.click(screen.getByRole("button", { name: "Seleccionar código SAVE20" }));
-    expect(promoCode.value).toBe("SAVE20");
-    expect(screen.getByText("Cómo se calculan los importes").closest("details")?.open).toBe(false);
+    expect(screen.getByLabelText("Código promocional")).toBeDefined();
+    expect(screen.getByText("Ingresa tu código promocional")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Seleccionar código SAVE20" })).toBeNull();
+    expect(screen.queryByText(/Prueba SAVE20|Prueba uno de estos/)).toBeNull();
+    expect(screen.queryByText("Cómo se calculan los importes")).toBeNull();
+    expect(screen.queryByText(/Fixtures locales|compra simulada|demostración/)).toBeNull();
+    expect(screen.getByText(/^Cotización vigente hasta/)).toBeDefined();
   });
 
-  it("labels backend-mock and BFF homologation quotes accurately", () => {
+  it("does not show quote source labels to the buyer", () => {
     const quote = createFixtureQuote("ADR-MOCK-0001");
     const props = { quote, backendMockEnabled: true, expired: false, invalid: false, stockUnavailable: false };
     const { rerender } = render(<CheckoutQuoteContainer {...props} bff={false}><span /></CheckoutQuoteContainer>);
 
-    expect(screen.getByText(/^Cotización Backend MOCK · vence/)).toBeDefined();
+    expect(screen.queryByText(/Backend MOCK|homologación|demostración/)).toBeNull();
 
     rerender(<CheckoutQuoteContainer {...props} bff><span /></CheckoutQuoteContainer>);
-    expect(screen.getByText(/^Cotización de homologación · vence/)).toBeDefined();
-    expect(screen.queryByText(/Cotización Backend MOCK/)).toBeNull();
+    expect(screen.queryByText(/Backend MOCK|homologación|demostración/)).toBeNull();
   });
 
   it("shows and quotes the current cart when checkout starts from the cart", async () => {
@@ -119,7 +121,7 @@ describe("CheckoutFlow local fixtures", () => {
     await screen.findByRole("heading", { name: "Resumen de envío" });
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
-    expect((screen.getByRole("button", { name: "Registrar consentimiento" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Preparar compra simulada" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("heading", { name: "Datos de contacto" })).toBe(null);
   });
 
@@ -132,11 +134,11 @@ describe("CheckoutFlow local fixtures", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
     await screen.findByRole("heading", { name: "Resumen de envío" });
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
-    await screen.findByRole("heading", { name: "Confirma la simulación" });
+    await screen.findByRole("heading", { name: "Sin cobro real" });
     expect(progress.querySelector('[aria-current="step"]')?.textContent).toContain("Pago");
 
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
     await screen.findByRole("heading", { name: "Datos de contacto" });
     fireEvent.click(screen.getByRole("button", { name: "Crear pedido" }));
 
@@ -177,7 +179,8 @@ describe("CheckoutFlow local fixtures", () => {
       <CheckoutTotalsSummary quote={quote} />
     </>);
 
-    expect(screen.getByText("Dirección de prueba (MOCK)")).toBeDefined();
+    expect(screen.queryByText("Dirección de prueba (MOCK)")).toBeNull();
+    expect(screen.getByText("Entrega en")).toBeDefined();
     expect(screen.getByText(/Casa: Av\. Lima 123, Miraflores/)).toBeDefined();
     expect(screen.getByText(/Disponibilidad G6 \(REAL\): ADI-ENT22-AZU-M: Disponible/)).toBeDefined();
     expect(screen.getAllByText("No cotizado")).toHaveLength(2);

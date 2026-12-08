@@ -19,7 +19,9 @@ for (const { name, width, height } of checkoutViewports) {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/checkout");
-    await expect(page.getByText("Fixtures locales")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Finaliza tu compra" })).toBeVisible();
+    await expect(page.getByText("Elige dónde entregaremos tu pedido.")).toBeVisible();
+    await expect(page.getByText(/Fixtures locales|Datos de prueba|Escenario local aislado/)).toHaveCount(0);
     await page.getByRole("button", { name: "Continuar al resumen" }).click();
     await expect(page.getByRole("heading", { name: "Resumen de envío" })).toBeVisible();
     await captureCheckoutState(page, testInfo, "v011-resumen");
@@ -29,10 +31,10 @@ for (const { name, width, height } of checkoutViewports) {
     await captureCheckoutState(page, testInfo, "v011-cupon-aplicado");
     await page.getByRole("button", { name: "Continuar al pago simulado" }).click();
     await expect(page.getByRole("heading", { name: "Pago simulado" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Registrar consentimiento" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Preparar compra simulada" })).toBeDisabled();
     await captureCheckoutState(page, testInfo, "v012-pago-simulado");
     await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: "Registrar consentimiento" }).click();
+    await page.getByRole("button", { name: "Preparar compra simulada" }).click();
     await expect(page.getByRole("heading", { name: "Datos de contacto" })).toBeVisible();
     await captureCheckoutState(page, testInfo, "v013-creacion-orden");
     await page.getByLabel("Nombre completo").fill("Ana Prueba");
@@ -46,8 +48,8 @@ for (const { name, width, height } of checkoutViewports) {
     await expect(confirmationIcon).toHaveCount(0);
     await page.getByRole("button", { name: "Crear pedido" }).press("Enter");
     await expect(page.getByRole("heading", { name: "¡Pedido confirmado!" })).toBeFocused();
-    await expect(page.getByText("Resultado local · SUCCEEDED/PAGADO")).toBeVisible();
-    await expect(page.getByText("PAGADO (fixture)")).toBeVisible();
+    await expect(page.getByText(/Resultado local|SUCCEEDED/)).toHaveCount(0);
+    await expect(page.getByText("PAGADO", { exact: true })).toBeVisible();
     await expect(confirmationIcon).toHaveCSS("animation-name", "checkout-confirmation-enter");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(confirmationIcon).toHaveCSS("animation-name", "none");
@@ -110,7 +112,7 @@ for (const { name, width, height } of checkoutViewports) {
     stage = 2;
     await page.getByRole("button", { name: "Reintentar verificación" }).click();
     await expect(paid).toBeVisible();
-    await expect(page.getByText("Estado verificado · SUCCEEDED/PAGADO")).toBeVisible();
+    await expect(page.getByText("Confirmamos tu pedido. El pago fue simulado: no hubo ningún cargo real.")).toBeVisible();
     await expect(page.getByText("No pudimos registrar el pedido. Conservamos la operación para verificarla.", { exact: true })).toHaveCount(0);
     expect(requests).toEqual(expect.arrayContaining([
       { stage: 0, method: "GET" }, { stage: 1, method: "GET" }, { stage: 2, method: "GET" },
@@ -122,6 +124,7 @@ for (const { name, width, height } of checkoutViewports) {
 
 test("F-015/F-024 local integration fixtures stay isolated per SKU and cannot create orders", async ({ page }) => {
   test.skip(process.env.NEXT_PUBLIC_CHECKOUT_MODE === "backend-mock", "runs only with local checkout fixtures");
+  test.skip(!process.env.CHECKOUT_QA, "el selector de escenarios locales solo existe con CHECKOUT_QA=1");
   for (const scenario of [
     { name: /Nike Pitch/, sku: "NIK-PITCH-05", total: /102\.40/ },
     { name: /adidas Shorts/, sku: "ADI-ENT22-AZU-M", total: /92\.40/ },
