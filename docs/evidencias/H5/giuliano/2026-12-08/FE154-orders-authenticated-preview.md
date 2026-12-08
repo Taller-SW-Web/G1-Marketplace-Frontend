@@ -17,9 +17,13 @@ La comprobación del API solo registró status, fuente y conteo. No se guardaron
 
 ## Configuración usada y restaurada
 
-Para habilitar el acceso durante el retest se alineó temporalmente `G1_WEB_ORIGIN` de **Render staging** con el alias del Preview #241. Después de completar las lecturas, la variable se restauró al alias QA que tenía antes: [Preview `qa/c001-staging`](https://g1-marketplace-frontend-git-qa-f233b3-andres-projects-3859b690.vercel.app/). El despliegue de restauración `dep-dcbojq3m8hqs7387ffg0` quedó `live` a las 04:39:35 UTC del 08/12/2026, SHA Backend `2ab8ec74514c5f260cd48c2d3a218a4d236cf521`. Solo se modificó staging; no se tocó Production ni deployments oficiales.
+Para habilitar el acceso durante el retest se alineó temporalmente `G1_WEB_ORIGIN` de **Render staging** con el alias del Preview #241. Tras el primer recorrido, la variable se restauró al alias QA que tenía antes: [Preview `qa/c001-staging`](https://g1-marketplace-frontend-git-qa-f233b3-andres-projects-3859b690.vercel.app/); el despliegue `dep-dcbojq3m8hqs7387ffg0` quedó `live` a las 04:39:35 UTC del 08/12/2026. Solo se modificó staging; no se tocó Production ni deployments oficiales.
 
 El backend valida un solo origen exacto. Tras restaurar el alias QA, nuevas operaciones de autenticación iniciadas desde el alias #241 no están habilitadas con la configuración actual. Para que QA y la Preview #241 puedan iniciar sesión a la vez, hace falta permitir ambos orígenes en staging o coordinar otra ventana de cambio.
+
+## Confirmación manual posterior · 08/12/2026
+
+Giuliano indicó que volvió a configurar el origen para el Preview #241, inició sesión y confirmó que la lista «Mis pedidos», el detalle de un pedido y el seguimiento cargaron correctamente. No compartió capturas ni IDs de request para esta segunda ejecución; se registra como confirmación manual del operador. Al recibir su confirmación, restauré `G1_WEB_ORIGIN` a `qa/c001-staging` nuevamente. El despliegue `dep-dcbpd2brjlhs73c9a0rg` quedó `live` a las 05:33:37 UTC del 08/12/2026 sobre el commit Backend `8c86e65ca5fb25e9cce71a209d93430700fc3991`.
 
 ## Alcance pendiente de FE #154
 
