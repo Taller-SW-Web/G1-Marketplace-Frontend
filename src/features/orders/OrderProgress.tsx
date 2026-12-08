@@ -26,7 +26,7 @@ export function orderStateTone(state: string) {
   }
 }
 
-export function OrderProgress({ state }: { state: string }) {
+export function OrderProgress({ state, history }: { state: string; history?: Array<{ state: string; at: string }> }) {
   if (state === "ANULADO") {
     return <p className="order-progress-cancelled" role="note">Este pedido fue anulado. No continuará con la preparación ni el despacho.</p>;
   }
@@ -35,9 +35,13 @@ export function OrderProgress({ state }: { state: string }) {
   return <ol className="order-progress" aria-label="Avance del pedido">
     {steps.map((step, index) => {
       const status = index < current || (index === current && state === "ENTREGADO") ? "is-done" : index === current ? "is-current" : "";
+      const event = history?.find((item) => item.state === step.state);
       return <li key={step.state} className={status} aria-current={index === current ? "step" : undefined}>
         <span className="order-progress__marker" aria-hidden="true">{status === "is-done" ? "✓" : index + 1}</span>
         <span className="order-progress__label">{step.label}{status === "is-done" && <span className="sr-only"> (completado)</span>}</span>
+        {event && <time dateTime={event.at}>{new Intl.DateTimeFormat("es-PE", {
+          day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "America/Lima",
+        }).format(new Date(event.at))}</time>}
       </li>;
     })}
   </ol>;

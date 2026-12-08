@@ -3,6 +3,8 @@ import type {
   OrderTracking,
   OrdersSource,
   OrderSummary,
+  OrderDetail,
+  OrderLine,
 } from "./types";
 import type { OrderFilters } from "./filters";
 
@@ -53,7 +55,7 @@ export class OrdersRequestError extends Error {
   }
 }
 
-export async function readOrderDetail(orderId: string, signal: AbortSignal): Promise<OrderSummary> {
+export async function readOrderDetail(orderId: string, signal: AbortSignal): Promise<OrderDetail> {
   const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, { signal, cache: "no-store" });
   if (response.status === 403 || response.status === 404) {
     throw new OrdersRequestError("ORDER_NOT_AVAILABLE", "No encontramos un pedido disponible para tu cuenta.");
@@ -68,7 +70,45 @@ export async function readOrderDetail(orderId: string, signal: AbortSignal): Pro
     throw new OrdersRequestError("INVALID_RESPONSE", "Recibimos un detalle que no pudimos interpretar.");
   }
   const { state, total, createdAt } = payload;
-  return { orderId, state, total, createdAt };
+  const fields: Record<string, unknown> = payload as OrderSummary & Record<string, unknown>;
+  const payment = isRecord(fields.payment) ? fields.payment : {};
+  const delivery = isRecord(fields.delivery) ? fields.delivery : {};
+  const asAmount = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+  const asText = (value: unknown) => typeof value === "string" ? value.trim() || undefined : undefined;
+  return {
+    orderId, state, total, createdAt,
+    payment: { subtotal: asAmount(payment.subtotal), discount: asAmount(payment.discount), shipping: asAmount(payment.shipping) },
+    delivery: { address: asText(delivery.address), district: asText(delivery.district),
+      province: asText(delivery.province), department: asText(delivery.department) },
+    history: Array.isArray(fields.history) ? fields.history.filter(isMilestone) : [],
+  };
+}
+
+function isOrderLine(value: unknown): value is OrderLine {
+  if (!isRecord(value) || typeof value.sku !== "string" || !value.sku ||
+      !Number.isSafeInteger(value.quantity) || Number(value.quantity) < 1 ||
+      (value.description !== undefined && typeof value.description !== "string")) return false;
+  const price = value.purchaseUnitPrice;
+  if (price !== undefined && (!isRecord(price) || typeof price.amount !== "number" ||
+      !Number.isFinite(price.amount) || price.amount < 0 || typeof price.currency !== "string" ||
+      !/^[A-Z]{3}$/.test(price.currency))) return false;
+  const product = value.product;
+  if (product === undefined) return true;
+  if (!isRecord(product) || typeof product.productId !== "string" || typeof product.slug !== "string" ||
+      typeof product.name !== "string") return false;
+  const image = product.image;
+  return image === undefined || (isRecord(image) && typeof image.url === "string" &&
+    image.url.startsWith("https://") && typeof image.alt === "string");
+}
+
+export async function readOrderLines(orderId: string, signal: AbortSignal): Promise<OrderLine[]> {
+  const response = await fetch("/api/orders/" + encodeURIComponent(orderId) + "/lines", { cache: "no-store", signal });
+  if (!response.ok) throw new OrdersRequestError("ORDER_LINES_UNAVAILABLE", "No pudimos cargar los productos de este pedido.");
+  const payload: unknown = await response.json();
+  if (!isRecord(payload) || !Array.isArray(payload.data) || !payload.data.every(isOrderLine)) {
+    throw new OrdersRequestError("INVALID_RESPONSE", "No pudimos interpretar los productos de este pedido.");
+  }
+  return payload.data;
 }
 
 export type ReorderAdjustmentReason =
