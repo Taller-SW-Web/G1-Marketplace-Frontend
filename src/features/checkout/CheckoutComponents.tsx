@@ -8,17 +8,19 @@ import { OrderEmailNotice } from "./OrderEmailNotice";
 import { formatCheckoutMoney, type CheckoutAddress } from "./fixtures";
 import type { CheckoutOperation, Contact } from "./api";
 import type { CheckoutQuote } from "./fixtures";
-import { CheckoutOrderSummary } from "./CheckoutSteps";
+import { CheckoutOrderSummary, CheckoutTotalsDetails } from "./CheckoutSteps";
+import { checkoutQaEnabled } from "./qa";
 
 const checkoutSteps = ["Dirección", "Resumen", "Pago", "Confirmación"];
 
-export function CheckoutProgress({ currentStep }: { currentStep: number }) {
+/** `completed` marca también el paso actual como terminado (pedido confirmado), conservando `aria-current`. */
+export function CheckoutProgress({ currentStep, completed = false }: { currentStep: number; completed?: boolean }) {
   return <nav className="checkout-progress-nav" aria-label="Progreso de compra">
     <ol className="checkout-progress">
       {checkoutSteps.map((label, index) => {
-        const complete = index < currentStep;
+        const complete = index < currentStep || (completed && index === currentStep);
         const current = index === currentStep;
-        return <li key={label} className={`${complete ? "is-complete" : ""}${current ? " is-current" : ""}`.trim()}
+        return <li key={label} className={`${complete ? "is-complete" : ""}${current && !complete ? " is-current" : ""}`.trim()}
           aria-current={current ? "step" : undefined}>
           <span className="checkout-progress-marker" aria-hidden="true">{complete ? "✓" : index + 1}</span>
           <span className="checkout-progress-label">{label}</span>
@@ -32,6 +34,7 @@ export function CheckoutSummaryAside({ quote, address, cartItems }: { quote: Che
   return <aside className="checkout-summary-aside" aria-labelledby="checkout-aside-title">
     <h2 id="checkout-aside-title">Resumen de tu compra</h2>
     <CheckoutOrderSummary quote={quote} address={address} cartItems={cartItems} />
+    <CheckoutTotalsDetails quote={quote} />
   </aside>;
 }
 
@@ -40,26 +43,27 @@ type PaymentSimulationFormProps = {
   busy: boolean;
   disabled: boolean;
   hasPreparationAttempt: boolean;
-  total: number;
   onConsentChange: (consented: boolean) => void;
   onSubmit: () => void;
   onBack: () => void;
 };
 
-export function PaymentSimulationForm({ consented, busy, disabled, hasPreparationAttempt, total, onConsentChange, onSubmit, onBack }: PaymentSimulationFormProps) {
+export function PaymentSimulationForm({ consented, busy, disabled, hasPreparationAttempt, onConsentChange, onSubmit, onBack }: PaymentSimulationFormProps) {
   return <section className="checkout-card" aria-labelledby="prepare-title">
-    <h2 id="prepare-title">Confirma la simulación</h2>
-    <p>Al continuar, registraremos tu consentimiento. El pedido aún no existe y no se inicia un cobro real.</p>
+    <div className="checkout-simulation-notice">
+      <h2 id="prepare-title">Sin cobro real</h2>
+      <p>No se realizará ningún cobro real ni se solicitarán datos de tarjeta. Volveremos a validar precios, promociones, envío y disponibilidad.</p>
+    </div>
     <label className="checkout-consent"><input type="checkbox" checked={consented} onChange={(event) => onConsentChange(event.target.checked)} />Entiendo que esta compra es una simulación y no habrá cobro real.</label>
-    <p>Total estimado: <strong>{formatCheckoutMoney(total)}</strong></p>
-    <div className="checkout-actions"><Button variant="tertiary" onClick={onBack}>Volver al resumen</Button><Button onClick={onSubmit} loading={busy} disabled={disabled}>{hasPreparationAttempt ? "Reintentar misma preparación" : "Registrar consentimiento"}</Button></div>
+    {!consented && <p id="prepare-help" className="checkout-muted">Marca la casilla para continuar.</p>}
+    <div className="checkout-actions"><Button variant="tertiary" onClick={onBack}>Volver al resumen</Button><Button onClick={onSubmit} loading={busy} disabled={disabled} aria-describedby={consented ? undefined : "prepare-help"}>{hasPreparationAttempt ? "Volver a intentar" : "Preparar compra simulada"}</Button></div>
   </section>;
 }
 
-type PreparationOutcomeProps = Pick<PaymentSimulationFormProps, "consented" | "busy" | "hasPreparationAttempt" | "onConsentChange" | "onSubmit" | "onBack"> & { quote: CheckoutQuote; expired: boolean; quoteInvalid: boolean };
+type PreparationOutcomeProps = Pick<PaymentSimulationFormProps, "consented" | "busy" | "hasPreparationAttempt" | "onConsentChange" | "onSubmit" | "onBack"> & { expired: boolean; quoteInvalid: boolean };
 
-export function PreparationOutcome({ quote, consented, busy, expired, quoteInvalid, hasPreparationAttempt, onConsentChange, onSubmit, onBack }: PreparationOutcomeProps) {
-  return <PaymentSimulationForm consented={consented} busy={busy} disabled={!consented || expired || quoteInvalid} hasPreparationAttempt={hasPreparationAttempt} total={quote.total} onConsentChange={onConsentChange} onSubmit={onSubmit} onBack={onBack} />;
+export function PreparationOutcome({ consented, busy, expired, quoteInvalid, hasPreparationAttempt, onConsentChange, onSubmit, onBack }: PreparationOutcomeProps) {
+  return <PaymentSimulationForm consented={consented} busy={busy} disabled={!consented || expired || quoteInvalid} hasPreparationAttempt={hasPreparationAttempt} onConsentChange={onConsentChange} onSubmit={onSubmit} onBack={onBack} />;
 }
 
 type OrderCreationFormProps = {
@@ -145,7 +149,7 @@ export function OrderCreationForm({ contact, errors, busy, focusErrorRequest, on
       error={visibleErrors.phone} onChange={change("phone")} onBlur={() => setTouched((current) => ({ ...current, phone: true }))} />
     <TextField id={fieldId("email")} name="email" label="Correo electrónico" type="email" autoComplete="email" required maxLength={254} value={contact.email}
       error={visibleErrors.email} onChange={change("email")} onBlur={() => setTouched((current) => ({ ...current, email: true }))} />
-    <p className="checkout-muted">No te pediremos datos de tarjeta. La confirmación sólo ocurre cuando Ventas informe el estado PAGADO.</p>
+    <p className="checkout-muted">No te pediremos datos de tarjeta. Tu pedido se confirma cuando Ventas registre el pago simulado.</p>
     <div className="checkout-actions"><Button variant="tertiary" onClick={onBack}>Volver al resumen</Button><Button type="submit" loading={busy}>{submitLabel ?? "Crear pedido"}</Button></div>
   </form>;
 }
@@ -186,12 +190,23 @@ export function OrderConfirmationSummary({ orderId, operationId, operation, quot
     confirmationTitleRef.current?.focus();
   }, []);
 
+  const simulationLabel = bff ? "Pago simulado confirmado por Ventas"
+    : checkoutQaEnabled ? (backendMockEnabled ? "Pago simulado confirmado por Backend MOCK" : "Pago simulado confirmado por fixture")
+      : "Pago simulado confirmado";
+  // "Ver mi pedido" solo existe cuando hay un pedido real que consultar: en modo BFF abre el detalle en Mis pedidos.
+  const orderLink = bff ? `/mis-pedidos/${encodeURIComponent(orderId)}`
+    : backendMockEnabled && operation ? `/checkout/confirmado/${encodeURIComponent(orderId)}?operationId=${encodeURIComponent(operationId)}`
+      : null;
+  const discount = quote?.discount ?? 0;
+
   return <div className="checkout-confirmation" role="region" aria-labelledby="confirmed-title">
     <header className="checkout-confirmation-hero" aria-labelledby="confirmed-title">
       <span className="checkout-confirmation-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m5 12.5 4.2 4.2L19 7" /></svg></span>
-      <p className="checkout-success-tag">{bff ? "Estado verificado por BFF · PAGADO" : backendMockEnabled ? "Prueba verificada · SUCCEEDED/PAGADO" : "Resultado local · SUCCEEDED/PAGADO"}</p>
+      {checkoutQaEnabled && <p className="checkout-success-tag">{bff ? "Estado verificado por BFF · PAGADO" : backendMockEnabled ? "Prueba verificada · SUCCEEDED/PAGADO" : "Resultado local · SUCCEEDED/PAGADO"}</p>}
       <h2 ref={confirmationTitleRef} id="confirmed-title" tabIndex={-1}>¡Pedido confirmado!</h2>
-      <p>{bff ? "Ventas confirmó el estado PAGADO. El pago lo simula Ventas: no hubo cobro real." : backendMockEnabled ? "El entorno de prueba reportó el estado PAGADO. No hubo cobro real." : "Este escenario local simula una respuesta verificada de Ventas. No se llamó al Backend y no hubo cobro real."}</p>
+      <p>{checkoutQaEnabled
+        ? (bff ? "Ventas confirmó el estado PAGADO. El pago lo simula Ventas: no hubo cobro real." : backendMockEnabled ? "El entorno de prueba reportó el estado PAGADO. No hubo cobro real." : "Este escenario local simula una respuesta verificada de Ventas. No se llamó al Backend y no hubo cobro real.")
+        : "Confirmamos tu pedido. El pago fue simulado: no hubo ningún cargo real."}</p>
     </header>
     <div className="checkout-confirmation-grid">
       <section className="checkout-card checkout-confirmation-details" aria-labelledby="confirmation-details-title">
@@ -199,27 +214,26 @@ export function OrderConfirmationSummary({ orderId, operationId, operation, quot
         <div className="checkout-order-code"><div><span>Código de tu pedido</span><code>{orderId}</code></div>
           <Button variant="secondary" onClick={onCopy} aria-label={`Copiar código de pedido ${orderId}`}>Copiar código</Button></div>
         <dl className="checkout-confirmation-facts">
-          <div><dt>Estado de la orden</dt><dd><span className="checkout-status-pill">PAGADO{backendMockEnabled || bff ? "" : " (fixture)"}</span></dd></div>
+          <div><dt>Estado del pedido</dt><dd><span className="checkout-status-pill">PAGADO{checkoutQaEnabled && !backendMockEnabled && !bff ? " (fixture)" : ""}</span><small>{simulationLabel}</small></dd></div>
           {operation?.orderCreatedAt && <div><dt>Fecha de registro</dt><dd>{new Date(operation.orderCreatedAt).toLocaleString("es-PE")}</dd></div>}
-          <div className="checkout-simulation-note"><dt>Simulación de pago</dt><dd>{bff ? "Pago simulado confirmado por Ventas" : backendMockEnabled ? "Pago simulado confirmado por Backend MOCK" : "Pago simulado confirmado por fixture"}<small>Sin cobro real ejecutado</small></dd></div>
         </dl>
-        <p className="checkout-muted">Operación de prueba {operationId.slice(0, 8)}…</p>
+        {checkoutQaEnabled && <p className="checkout-muted">Operación de prueba {operationId.slice(0, 8)}…</p>}
       </section>
       <section className="checkout-card checkout-confirmation-items" aria-labelledby="confirmation-items-title">
         <h3 id="confirmation-items-title">Resumen de productos</h3>
         <CheckoutItems items={quote?.lines ?? []} cartItems={cartItems} />
         {quote && <dl className="checkout-totals">
           <div><dt>Subtotal</dt><dd>{formatCheckoutMoney(quote.subtotal)}</dd></div>
+          {discount > 0 && <div><dt>Descuento</dt><dd>−{formatCheckoutMoney(discount)}</dd></div>}
           <div><dt>Envío</dt><dd>{formatCheckoutMoney(quote.shipping)}</dd></div>
-          <div><dt>Descuento</dt><dd>−{formatCheckoutMoney(quote.discount)}</dd></div>
           <div className="checkout-total"><dt>Total confirmado</dt><dd>{formatCheckoutMoney(operation?.orderTotal ?? quote.total)}</dd></div>
         </dl>}
-        <OrderEmailNotice orderConfirmed preview />
+        <OrderEmailNotice orderConfirmed />
       </section>
     </div>
     <div className="checkout-actions checkout-confirmation-actions">
-      {backendMockEnabled && operation && <Link className="button button--secondary button--md" href={`/checkout/confirmado/${encodeURIComponent(orderId)}?operationId=${encodeURIComponent(operationId)}`}>Ver mi pedido</Link>}
-      <Button onClick={() => window.location.assign("/")}>Seguir comprando</Button>
+      <Button variant={orderLink ? "secondary" : "primary"} onClick={() => window.location.assign("/")}>Seguir comprando</Button>
+      {orderLink && <Link className="button button--primary button--md" href={orderLink}>Ver mi pedido</Link>}
     </div>
     {copyMessage && <p role="status" aria-live="polite" className="checkout-copy-status">{copyMessage}</p>}
   </div>;

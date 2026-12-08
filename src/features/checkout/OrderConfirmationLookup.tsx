@@ -6,6 +6,7 @@ import { Button } from "../../shared/ui/Button";
 import { OrderEmailNotice } from "./OrderEmailNotice";
 import { backendMockEnabled, checkoutApi, checkoutErrorMessage, isVerifiedPaidOperation, type CheckoutOperation } from "./api";
 import { formatCheckoutMoney } from "./fixtures";
+import { checkoutQaEnabled } from "./qa";
 
 type LookupState = "loading" | "paid" | "pending" | "failed" | "error" | "fixture";
 
@@ -56,22 +57,22 @@ export function OrderConfirmationLookup({ orderId, operationId }: { orderId: str
   return (
     <main className="checkout-page container">
       <header className="checkout-heading">
-        <p className="checkout-eyebrow">{backendMockEnabled ? "Consulta verificada · entorno local" : "Fixture local"}</p>
+        {checkoutQaEnabled && <p className="checkout-eyebrow">{backendMockEnabled ? "Consulta verificada · entorno local" : "Fixture local"}</p>}
         <h1>Estado del pedido</h1>
       </header>
       <section className="checkout-card" aria-live="polite">
         {state === "loading" && <p role="status">Consultando el estado del pedido…</p>}
         {isCurrentPaidOrder && <div className="checkout-success">
-          <p className="checkout-success-tag">Estado verificado · SUCCEEDED/PAGADO</p>
+          {checkoutQaEnabled && <p className="checkout-success-tag">Estado verificado · SUCCEEDED/PAGADO</p>}
           <h2>¡Pedido confirmado!</h2>
-          <p>Ventas confirmó el pago simulado. No hubo cobro real.</p>
+          <p>Confirmamos tu pedido. El pago fue simulado: no hubo ningún cargo real.</p>
           <dl className="checkout-totals">
             <div><dt>Código de pedido</dt><dd><code>{orderId}</code></dd></div>
             <div><dt>Estado</dt><dd>PAGADO</dd></div>
             <div className="checkout-total"><dt>Total confirmado</dt><dd>{formatCheckoutMoney(operation.orderTotal!)}</dd></div>
             <div><dt>Fecha del pedido</dt><dd>{new Date(operation.orderCreatedAt!).toLocaleString("es-PE")}</dd></div>
           </dl>
-          <OrderEmailNotice orderConfirmed preview />
+          <OrderEmailNotice orderConfirmed />
           <div className="checkout-actions">
             <Button variant="secondary" onClick={copyOrderCode} aria-label={`Copiar código de pedido ${orderId}`}>Copiar código</Button>
             <Button onClick={() => window.location.assign("/catalogo")}>Seguir comprando</Button>
