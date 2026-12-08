@@ -163,6 +163,40 @@ test("SIMULADA: browser timeout preserves q and retries successfully", async ({
   expect(searchTerms).toEqual(["polo", "polo"]);
 });
 
+test("MOCK: HTTP 504 CATALOG_TIMEOUT preserves q and retries", async ({
+  page,
+}) => {
+  let timedOut = true;
+  await page.route("**/api/catalog/products*", async (route) => {
+    if (timedOut) {
+      await route.fulfill({
+        status: 504,
+        json: { code: "CATALOG_TIMEOUT" },
+      });
+    } else {
+      await route.continue();
+    }
+  });
+
+  await page.goto("/catalogo?q=polo");
+  await expect(page.locator('p[role="alert"]')).toHaveText(
+    "El catálogo tardó demasiado en responder. Inténtalo nuevamente.",
+  );
+  await expect(
+    page.getByRole("heading", { name: /No encontramos productos/ }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("searchbox")).toHaveValue("polo");
+  const retry = page
+    .getByRole("region", { name: "Productos del catálogo" })
+    .getByRole("button", { name: "Reintentar" });
+  await expect(retry).toBeVisible();
+
+  timedOut = false;
+  await retry.click();
+  await expect(page.locator(".product-card")).toHaveCount(8);
+  await expect(page.getByRole("searchbox")).toHaveValue("polo");
+});
+
 test("out-of-range page offers recovery without retry loop", async ({
   page,
 }) => {

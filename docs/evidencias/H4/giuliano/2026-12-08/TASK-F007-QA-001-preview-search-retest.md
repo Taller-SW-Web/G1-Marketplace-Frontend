@@ -44,19 +44,19 @@ En el estado vacío el botón accesible **Limpiar búsqueda** y el enlace **Ver 
 
 ## Regresiones focales simuladas
 
-Se corrigieron las aserciones/selectores obsoletos de dos pruebas existentes. En `tests/catalog.spec.ts` se añadió un caso determinista de timeout de transporte simulado en la capa del navegador y reintento hacia el BFF local configurado como MOCK; no llama a G6 ni representa un timeout integrado. Las cuatro pruebas focales pasaron con la configuración estándar:
+En el commit `78ec3d3` se corrigieron aserciones/selectores obsoletos de dos pruebas existentes, sin duplicar casos. Luego se cubrieron por separado el timeout de transporte del navegador y la respuesta HTTP 504 `CATALOG_TIMEOUT` del BFF simulado. Los dos casos son locales y simulados; no llaman a G6 ni acreditan fallos en Render.
 
 ```text
-CI=1 NEXT_TELEMETRY_DISABLED=1 npx playwright test --config playwright.config.ts tests/catalog.spec.ts -g 'SIMULADA: browser timeout preserves q and retries successfully|MOCK: slow old response cannot overwrite new query|MOCK: recoverable provider 503 preserves q and retries|query 1/121 characters never requests products'
-4 passed (10.2s)
+CI=1 NEXT_TELEMETRY_DISABLED=1 npx playwright test --config playwright.config.ts tests/catalog.spec.ts -g 'SIMULADA: browser timeout preserves q and retries successfully|MOCK: HTTP 504 CATALOG_TIMEOUT preserves q and retries|MOCK: slow old response cannot overwrite new query|MOCK: recoverable provider 503 preserves q and retries|query 1/121 characters never requests products'
+5 passed
 ```
 
 - La carrera demora 650 ms la respuesta anterior de `running` y comprueba que no reemplace los resultados de `polo`.
-- El 503 y el reintento se simulan con `page.route`; este test está marcado **MOCK** y no representa un fallo REAL de G6.
-- El caso **SIMULADA** aborta la primera petición del navegador con `timedout`; el segundo intento llega únicamente al BFF local con `BFF_MODE=mock`. No simula ni acredita timeout de G6/APIM, timeout de BFF o propagación upstream.
+- El 503 y la respuesta HTTP 504 se simulan con `page.route`; son casos **MOCK**, no fallos reales de G6.
+- El caso **SIMULADA** aborta la primera petición del navegador con `timedout`; el segundo intento llega únicamente al BFF local configurado como mock. No simula ni acredita timeout de G6/APIM, timeout de BFF o propagación upstream.
 - El caso 1/121 comprueba que no se haga la llamada de productos.
 
-Validación local en worktree limpio de Frontend `50d32a1189722e0976de968b491e958a60c49ee`; Playwright levantó FE `127.0.0.1:3100` y Backend local `28ab802` en `BFF_MODE=mock`, `CATALOG_SOURCE=mock`, `USE_MOCKS=true`. `npm run build`, `npm run typecheck`, `npx eslint tests/catalog.spec.ts` y los cuatro casos focales pasaron. El runner registra errores Prisma de la llamada automática `/api/cart/current` porque la fixture apunta a `127.0.0.1:1`; esto es ajeno a las solicitudes de catálogo y los cuatro asserts focales pasaron. La prueba no llama a G6 ni a un proveedor real.
+Validación local: Playwright inicia FE en `127.0.0.1:3100` y Backend local `28ab802` con `BFF_MODE=mock`, `CATALOG_SOURCE=mock`, `USE_MOCKS=true`. `npm run build`, `npm run typecheck`, `npx eslint tests/catalog.spec.ts`, `git diff --check` y los cinco casos focales pasan. El runner registra errores Prisma de la llamada automática `/api/cart/current` porque la fixture apunta a `127.0.0.1:1`; es ajeno a las solicitudes de catálogo y los asserts focales pasan. El build pasó al permitir la ejecución local de procesos; la primera ejecución en sandbox restringido no pudo iniciar `tsc --showConfig` (`spawnSync /usr/bin/node-22 EPERM`). No se llamó a G6 ni a un proveedor real.
 
 ## Pendientes de #30
 
