@@ -12,6 +12,25 @@ const reasons = {
 const price = (amount: number, currency: string) =>
   new Intl.NumberFormat("es-PE", { style: "currency", currency }).format(amount);
 const attemptKey = (orderId: string) => `marketplace:reorder-selection:${orderId}`;
+const validAttemptKey = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+
+function readSavedSelection(orderId: string): ReorderSelection[] | null {
+  const raw = sessionStorage.getItem(attemptKey(orderId));
+  if (!raw) return null;
+  const attempt = JSON.parse(raw);
+  if (typeof attempt?.key !== "string" || !validAttemptKey.test(attempt.key) || typeof attempt.signature !== "string") {
+    throw new Error("Invalid saved attempt");
+  }
+  const items: ReorderSelection[] = JSON.parse(attempt.signature);
+  if (!Array.isArray(items) || !items.length || items.length > 50 ||
+      !items.every(item => item && typeof item.sku === "string" && /^[A-Za-z0-9._-]{1,100}$/.test(item.sku) &&
+        Number.isInteger(item.quantity) && item.quantity >= 1 && item.quantity <= 99 &&
+        item.unitPrice && Number.isFinite(item.unitPrice.amount) && item.unitPrice.amount > 0 &&
+        typeof item.unitPrice.currency === "string" && /^[A-Z]{3}$/.test(item.unitPrice.currency))) {
+    throw new Error("Invalid saved selection");
+  }
+  return items;
+}
 
 function savedAttempt(orderId: string, items: ReorderSelection[]) {
   const storageKey = attemptKey(orderId);
@@ -19,8 +38,7 @@ function savedAttempt(orderId: string, items: ReorderSelection[]) {
   const raw = sessionStorage.getItem(storageKey);
   if (raw) {
     const value = JSON.parse(raw);
-    if (value.signature === signature && typeof value.key === "string" &&
-        /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value.key)) return value.key as string;
+    if (value.signature === signature && typeof value.key === "string" && validAttemptKey.test(value.key)) return value.key as string;
     throw new Error("La selección anterior quedó sin confirmar. Revisa tu carrito antes de iniciar otra recompra.");
   }
   const key = crypto.randomUUID();
@@ -62,17 +80,7 @@ export function SelectiveReorder({ orderId, compact, ResultDialog }: {
       if (controller.signal.aborted) return;
       setLines(data);
       const first = data.find(item => item.status === "AVAILABLE");
-      setSelection(first ? { [first.sku]: 1 } : {});
-      // An unresolved POST must keep its original quantities and key for a retry.
-      try {
-        const raw = sessionStorage.getItem(attemptKey(orderId));
-        if (!raw) return;
-        const previous = JSON.parse(JSON.parse(raw).signature) as ReorderSelection[];
-        if (Array.isArray(previous) && previous.length) {
-          setPending(previous);
-          setSelection(Object.fromEntries(previous.map(item => [item.sku, item.quantity])));
-        }
-      } catch { /* Submission checks that the attempt can be recovered. */ }
+      setSelection(previous => Object.keys(previous).length ? previous : first ? { [first.sku]: 1 } : {});
     }).catch(() => {
       if (!controller.signal.aborted) setError("No pudimos cargar los artículos. Inténtalo nuevamente.");
     });
@@ -85,15 +93,28 @@ export function SelectiveReorder({ orderId, compact, ResultDialog }: {
       ? [{ sku: item.sku, quantity, unitPrice: item.unitPrice }] : [];
   });
   const totals = new Map<string, number>();
-  for (const item of items) {
+  const shownItems = pending ?? items;
+  for (const item of shownItems) {
     const { amount, currency } = item.unitPrice;
     totals.set(currency, (totals.get(currency) ?? 0) + amount * item.quantity);
   }
-  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
+  const itemCount = shownItems.reduce((sum, item) => sum + item.quantity, 0);
+
+  function openSelector() {
+    let previous: ReorderSelection[] | null = null;
+    try { previous = readSavedSelection(orderId); }
+    catch { /* Submission refuses to replace an unreadable stored attempt. */ }
+    setPending(previous);
+    setSelection(previous ? Object.fromEntries(previous.map(item => [item.sku, item.quantity])) : {});
+    setLines(null);
+    setError("");
+    setOpen(true);
+  }
 
   function refresh() {
     setError("");
     setLines(null);
+    if (!pending) setSelection({});
     setReload(value => value + 1);
   }
 
@@ -147,7 +168,7 @@ export function SelectiveReorder({ orderId, compact, ResultDialog }: {
 
   return <>
     {!compact && <h2 id="reorder-action-heading">Comprar de nuevo</h2>}
-    <Button variant="primary" onClick={() => { setLines(null); setError(""); setOpen(true); }}>Comprar de nuevo</Button>
+    <Button variant="primary" onClick={openSelector}>Comprar de nuevo</Button>
     {open && <dialog ref={dialog} className="selective-reorder" aria-labelledby={title} onCancel={event => { event.preventDefault(); if (!busy) setOpen(false); }}>
       <header><h2 id={title}>Comprar de nuevo</h2><button type="button" aria-label="Cerrar" disabled={busy} onClick={() => setOpen(false)}>×</button></header>
       <p>Elige los artículos y ajusta las cantidades.</p>
