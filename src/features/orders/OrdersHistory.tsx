@@ -33,12 +33,13 @@ function OrderLoading() {
   );
 }
 
-function OrdersResults({ data, source, filters, onClearFilters, reorderEnabled }: {
+function OrdersResults({ data, source, filters, onClearFilters, reorderEnabled, selectiveReorder }: {
   data: OrdersHistoryResponse;
   source: OrdersSource;
   filters: OrderFilters;
   onClearFilters: () => void;
   reorderEnabled: boolean;
+  selectiveReorder: boolean;
 }) {
   const { page } = data;
   const from = page.totalElements === 0 ? 0 : page.number * page.size + 1;
@@ -67,7 +68,7 @@ function OrdersResults({ data, source, filters, onClearFilters, reorderEnabled }
         />
       ) : (
         <>
-          <OrderList orders={data.data} reorderEnabled={reorderEnabled} />
+          <OrderList orders={data.data} reorderEnabled={reorderEnabled} selectiveReorder={selectiveReorder} />
           <p className="orders-count" aria-live="polite">
             Mostrando {from}–{to} de {page.totalElements} {page.totalElements === 1 ? "pedido" : "pedidos"}
           </p>
@@ -104,10 +105,11 @@ function Pagination({ page, totalPages, filters }: { page: number; totalPages: n
   );
 }
 
-export function OrdersHistoryContainer({ initialPage, initialFilters = {}, reorderEnabled = false }: {
+export function OrdersHistoryContainer({ initialPage, initialFilters = {}, reorderEnabled = false, selectiveReorder = false }: {
   initialPage: number;
   initialFilters?: OrderFilters;
   reorderEnabled?: boolean;
+  selectiveReorder?: boolean;
 }) {
   const router = useRouter();
   const stateFilter = initialFilters.state ?? "";
@@ -229,7 +231,7 @@ export function OrdersHistoryContainer({ initialPage, initialFilters = {}, reord
           }
         />
       )}
-      {state.status === "ready" && <OrdersResults data={state.data} source={state.source} onClearFilters={clearFilters} reorderEnabled={reorderEnabled} filters={{
+      {state.status === "ready" && <OrdersResults data={state.data} source={state.source} onClearFilters={clearFilters} reorderEnabled={reorderEnabled} selectiveReorder={selectiveReorder} filters={{
         ...(stateFilter ? { state: stateFilter as NonNullable<OrderFilters["state"]> } : {}),
         ...(fromFilter ? { from: fromFilter } : {}),
         ...(toFilter ? { to: toFilter } : {}),
