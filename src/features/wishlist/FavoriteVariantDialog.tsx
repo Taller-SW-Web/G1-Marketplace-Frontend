@@ -180,12 +180,18 @@ export function FavoriteVariantDialog({ variant, onClose, onAdded }: Props) {
           )}
 
           <footer className={styles.variantDialogFooter}>
-            <Link
-              className="text-link"
-              href={`/productos/${encodeURIComponent(variant.slug)}?returnTo=%2Ffavoritos`}
-            >
-              Ver ficha completa
-            </Link>
+            {isBusy ? (
+              <span className={styles.variantDialogLinkDisabled} aria-disabled="true">
+                Ver ficha completa
+              </span>
+            ) : (
+              <Link
+                className="text-link"
+                href={`/productos/${encodeURIComponent(variant.slug)}?returnTo=%2Ffavoritos`}
+              >
+                Ver ficha completa
+              </Link>
+            )}
             <button
               type="button"
               className={styles.variantDialogCancel}

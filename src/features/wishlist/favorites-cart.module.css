@@ -141,3 +141,9 @@
 .variantDialogCancel:hover {
   background: #f4f4f5;
 }
+
+.variantDialogLinkDisabled {
+  color: #a1a1aa;
+  cursor: not-allowed;
+  user-select: none;
+}
