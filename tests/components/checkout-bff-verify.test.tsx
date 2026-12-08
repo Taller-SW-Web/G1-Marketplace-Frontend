@@ -45,7 +45,7 @@ async function reachOrderForm() {
   fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
   await screen.findByRole("heading", { name: "Pago simulado" });
   fireEvent.click(screen.getByRole("checkbox"));
-  fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+  fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
   await screen.findByRole("heading", { name: "Datos de contacto" });
 }
 
@@ -100,14 +100,14 @@ describe("checkout recovery belongs to the current operation", () => {
 });
 
 describe("CheckoutFlow in bff mode: verification is read-only", () => {
-  it("labels the quote as homologation instead of Backend MOCK", async () => {
+  it("shows the quote validity without exposing homologation or Backend MOCK labels", async () => {
     render(<CheckoutFlow />);
     await screen.findByText(/Se encontraron 2 productos/);
     fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
     await screen.findByRole("heading", { name: "Resumen de envío" });
 
-    expect(screen.getByText(/^Cotización de homologación · vence/)).toBeDefined();
-    expect(screen.queryByText(/Cotización Backend MOCK/)).toBeNull();
+    expect(screen.getByText(/^Cotización vigente hasta/)).toBeDefined();
+    expect(screen.queryByText(/homologación|Backend MOCK|BFF/)).toBeNull();
   });
 
   it("disables continuing and hides coupons when benefits were not quoted", async () => {
@@ -146,7 +146,7 @@ describe("CheckoutFlow in bff mode: verification is read-only", () => {
   it("shows the bff labels and never resends the order while verifying a SUBMITTED operation that needs recovery", async () => {
     api.getOperation.mockResolvedValueOnce({ checkoutOperationId: "operation-1", state: "SUBMITTED", recoveryRequired: true });
     await reachOrderForm();
-    expect(screen.getByText(/Conectado al BFF/)).toBeDefined();
+    expect(screen.queryByText(/Conectado al BFF/)).toBeNull();
     fillContact();
     fireEvent.click(screen.getByRole("button", { name: "Crear pedido" }));
     const verify = await screen.findByRole("button", { name: "Verificar operación original" });
@@ -253,7 +253,7 @@ describe("CheckoutFlow in bff mode: verification is read-only", () => {
 
     api.prepare.mockResolvedValueOnce({ checkoutOperationId: "operation-2", state: "PREPARED" });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
     await screen.findByRole("heading", { name: "Datos de contacto" });
     expect(api.prepare).toHaveBeenCalledTimes(2);
     expect(api.prepare.mock.calls[1]?.[2]).not.toBe(api.prepare.mock.calls[0]?.[2]);

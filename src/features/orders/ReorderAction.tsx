@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { Button } from "@/shared/ui/Button";
 import { OrdersRequestError, reorderOrder, type ReorderResponse } from "./api";
+import { SelectiveReorder } from "./SelectiveReorder";
 
 const adjustmentLabels: Record<ReorderResponse["adjustments"][number]["reason"], string> = {
   NOT_AVAILABLE: "Ya no está disponible",
@@ -90,7 +91,12 @@ export function ReorderAction({ busy, onReorder, compact = false, orderId }: {
   </div>;
 }
 
-export function OrderReorderControl({ orderId, compact = false }: { orderId: string; compact?: boolean }) {
+export function OrderReorderControl({ orderId, compact = false, selective = false }: { orderId: string; compact?: boolean; selective?: boolean }) {
+  return selective ? <SelectiveReorder orderId={orderId} compact={compact} ResultDialog={ReorderResultDialog} />
+    : <LegacyReorderControl orderId={orderId} compact={compact} />;
+}
+
+function LegacyReorderControl({ orderId, compact }: { orderId: string; compact: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ code: string; message: string } | null>(null);

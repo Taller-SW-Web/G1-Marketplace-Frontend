@@ -24,6 +24,6 @@ export default async function MyOrdersPage({
   return <OrdersHistoryContainer
     initialPage={initialPage}
     initialFilters={initialFilters}
-    reorderEnabled={process.env.REORDER_UI_ENABLED === "true"}
+    reorderEnabled={process.env.REORDER_UI_ENABLED === "true"} selectiveReorder={process.env.REORDER_SELECTION_UI_ENABLED === "true"}
   />;
 }

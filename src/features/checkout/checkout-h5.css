@@ -213,6 +213,22 @@
   line-height: 1.55;
 }
 
+.checkout-simulation-notice {
+  padding: 16px 18px;
+  border-left: 4px solid var(--action-primary);
+  border-radius: var(--radius-sm);
+  background: var(--surface-cloud);
+}
+
+.checkout-simulation-notice h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.checkout-simulation-notice p {
+  margin: 0;
+}
+
 .checkout-consent {
   margin: 20px 0;
   padding: 18px;
@@ -411,13 +427,13 @@
   overflow-wrap: anywhere;
 }
 
-.checkout-confirmation-facts .checkout-simulation-note {
+.checkout-confirmation-facts > div:only-child {
   grid-column: 1 / -1;
 }
 
-.checkout-simulation-note dd small {
+.checkout-confirmation-facts dd small {
   display: block;
-  margin-top: 4px;
+  margin-top: 6px;
   color: var(--text-secondary);
   font-weight: 400;
 }
@@ -448,7 +464,7 @@
 }
 
 .checkout-confirmation-actions {
-  justify-content: flex-start;
+  justify-content: flex-end;
   margin-top: 0;
 }
 
@@ -595,10 +611,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .checkout-confirmation-facts .checkout-simulation-note {
-    grid-column: auto;
-  }
-
   .checkout-order-code {
     align-items: stretch;
     flex-direction: column;
@@ -613,7 +625,7 @@
 
 /* Checkout polish: shared Marketplace palette, quieter surfaces, clearer action hierarchy. */
 .checkout-progress-nav {
-  max-width: 1040px;
+  max-width: none;
   margin-bottom: 32px;
 }
 
@@ -957,4 +969,34 @@
   .checkout-progress {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* Total del resumen lateral: etiqueta a la izquierda, importe a la derecha, sin caja gris. */
+.checkout-summary-aside .checkout-totals .checkout-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 8px 0 0;
+  padding: 16px 0 0;
+  border: 0;
+  border-top: 2px solid var(--surface-ink);
+  border-radius: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.checkout-summary-aside .checkout-totals .checkout-total dt {
+  min-width: 0;
+}
+
+.checkout-summary-aside .checkout-totals .checkout-total dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: Oswald, "Roboto Condensed", system-ui, sans-serif;
+  font-size: 30px;
+  line-height: 1.1;
+  white-space: nowrap;
 }

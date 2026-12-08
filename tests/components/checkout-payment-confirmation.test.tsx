@@ -50,7 +50,7 @@ async function reachPreparation() {
 
 async function reachOrderForm() {
   await reachPreparation();
-  fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+  fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
   await screen.findByRole("heading", { name: "Datos de contacto" });
 }
 
@@ -64,22 +64,22 @@ function fillContact() {
 describe("Checkout payment and confirmation acceptance", () => {
   const paidOperation = { checkoutOperationId: "op-1", state: "SUCCEEDED", orderId: "PED-1", orderState: "PAGADO", orderTotal: 110, orderCreatedAt: "2026-10-27T10:00:00Z" } as const;
 
-  it("labels BFF confirmations explicitly and keeps the email notice as a preview", () => {
+  it("confirms a BFF order without technical labels, keeping the simulated-payment disclosure", () => {
     render(<OrderConfirmationSummary orderId="PED-1" operationId="op-1" operation={paidOperation} quote={null}
       backendMockEnabled bff copyMessage="" onCopy={vi.fn()} />);
 
-    expect(screen.getByText("Estado verificado por BFF · PAGADO")).toBeDefined();
-    expect(screen.getByText("Ventas confirmó el estado PAGADO. El pago lo simula Ventas: no hubo cobro real.")).toBeDefined();
+    expect(screen.queryByText(/BFF|SUCCEEDED|Operación de prueba|Vista previa/)).toBeNull();
+    expect(screen.getByText("Confirmamos tu pedido. El pago fue simulado: no hubo ningún cargo real.")).toBeDefined();
+    expect(screen.getByText("PAGADO")).toBeDefined();
     expect(screen.getByText("Pago simulado confirmado por Ventas")).toBeDefined();
-    expect(screen.queryByText(/Backend MOCK confirmó/)).toBeNull();
-    expect(screen.getByRole("note").textContent).toContain("Vista previa:");
+    expect(screen.getByRole("note").textContent).toContain("Te enviaremos una confirmación al correo registrado.");
   });
 
   it("sends only one preparation request for rapid repeated submits", async () => {
     let resolvePreparation!: (value: { checkoutOperationId: string; state: string }) => void;
     api.prepare.mockImplementationOnce(() => new Promise((resolve) => { resolvePreparation = resolve; }));
     await reachPreparation();
-    const button = screen.getByRole("button", { name: "Registrar consentimiento" });
+    const button = screen.getByRole("button", { name: "Preparar compra simulada" });
     fireEvent.click(button);
     fireEvent.click(button);
     expect(api.prepare).toHaveBeenCalledTimes(1);
@@ -95,7 +95,6 @@ describe("Checkout payment and confirmation acceptance", () => {
     fireEvent.click(screen.getByRole("button", { name: "Crear pedido" }));
     expect(await screen.findByRole("button", { name: "Verificar operación original" })).toBeDefined();
     expect(screen.queryByRole("heading", { name: "¡Pedido confirmado!" })).toBeNull();
-    expect(screen.getByRole("note").textContent).toContain("se verificará al preparar la compra");
   });
 
   it("keeps contact transient in browser storage while creating the order", async () => {
@@ -157,7 +156,7 @@ describe("Checkout payment and confirmation acceptance", () => {
 
     const title = await screen.findByRole("heading", { name: "¡Pedido confirmado!" });
     await waitFor(() => expect(document.activeElement).toBe(title));
-    expect(screen.getByRole("note").textContent).toContain("Vista previa:");
+    expect(screen.getByRole("note").textContent).toContain("Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.");
     expect(screen.queryByText("ana@example.test")).toBeNull();
   });
 
@@ -173,7 +172,7 @@ describe("Checkout payment and confirmation acceptance", () => {
     fireEvent.click(verify);
 
     await screen.findByRole("heading", { name: "¡Pedido confirmado!" });
-    expect(screen.getByRole("note").textContent).toContain("Vista previa:");
+    expect(screen.getByRole("note").textContent).toContain("Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.");
     expect(api.getOperation).toHaveBeenCalledTimes(2);
     expect(api.createOrder).not.toHaveBeenCalled();
   });

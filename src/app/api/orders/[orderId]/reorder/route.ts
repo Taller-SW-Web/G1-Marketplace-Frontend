@@ -21,7 +21,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ or
     return Response.json({ error: { code: "IDEMPOTENCY_KEY_REQUIRED" } }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
   try {
-    if ((await request.text()).length > 0) {
+    const input = await request.text();
+    if (input && (input.length > 16_384 || process.env.REORDER_SELECTION_UI_ENABLED !== "true" ||
+      request.headers.get("content-type")?.split(";")[0] !== "application/json")) {
       return Response.json({ error: { code: "EMPTY_BODY_REQUIRED" } }, { status: 400, headers: { "Cache-Control": "no-store" } });
     }
     const url = marketplaceApiEndpoint(`/api/v1/orders/${encodeURIComponent(orderId)}/reorder`);
@@ -29,10 +31,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ or
     const cookieName = request.cookies.has("__Host-g1_session") ? "__Host-g1_session" : "g1_session";
     const response = await marketplaceApiFetch(url, {
       method: "POST",
+      ...(input ? { body: input } : {}),
       cache: "no-store",
       redirect: "error",
       headers: {
         Accept: "application/json",
+        ...(input ? { "Content-Type": "application/json" } : {}),
         Origin: request.nextUrl.origin,
         "Idempotency-Key": idempotencyKey,
         ...(sessionCookie && /^[A-Za-z0-9_-]{43}$/.test(sessionCookie) ? { Cookie: `${cookieName}=${sessionCookie}` } : {}),

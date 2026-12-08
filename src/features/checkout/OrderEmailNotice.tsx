@@ -1,12 +1,14 @@
 type OrderEmailNoticeProps = {
-  orderConfirmed: boolean;
+  /** Modos local-fixtures y backend-mock: no se envía ningún correo, así que se aclara que es una vista previa. */
   preview?: boolean;
+  orderConfirmed: boolean;
 };
 
 export function OrderEmailNotice({ orderConfirmed, preview = false }: OrderEmailNoticeProps) {
   if (!orderConfirmed) return null;
 
-  // F-034 exposes no delivery status or authorized recipient in the checkout response.
+  // F-034 exposes no delivery status or authorized recipient in the checkout response:
+  // the copy only promises future processing, never delivery.
   return (
     <div className="checkout-email-notice" role="note">
       <div>

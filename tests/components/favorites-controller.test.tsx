@@ -139,7 +139,33 @@ describe("favorites cart integration state", () => {
       .mockRejectedValueOnce(new WishlistError("UNAUTHORIZED", 401));
     const { controller, expired } = setup({ addToCart }); await controller.load(); await controller.addToCart("P-1");
     expect(controller.getSnapshot().notices[0].redirectUrl).toBe("/productos/producto-1");
+    expect(controller.getSnapshot().variantSelection).toMatchObject({
+      productId: "P-1",
+      slug: "producto-1",
+      name: "Producto 1",
+    });
+    controller.closeVariantSelection("P-1");
+    expect(controller.getSnapshot().variantSelection).toBeNull();
+    expect(controller.getSnapshot().notices).toHaveLength(0);
     await controller.addToCart("P-1"); expect(expired).toHaveBeenCalledOnce();
     expect(controller.getSnapshot().items).toEqual([]);
+  });
+  it("replaces variant selection with a success notice when completeVariantSelection runs", async () => {
+    const addToCart = vi.fn().mockRejectedValueOnce(new WishlistError("VARIANT_SELECTION_REQUIRED", 422, "/productos/producto-1"));
+    const { controller } = setup({ addToCart });
+    await controller.load();
+    await controller.addToCart("P-1");
+    expect(controller.getSnapshot().variantSelection?.productId).toBe("P-1");
+
+    controller.completeVariantSelection("P-1");
+    const snap = controller.getSnapshot();
+    expect(snap.variantSelection).toBeNull();
+    expect(snap.items).toEqual(products);
+    expect(snap.notices).toHaveLength(1);
+    expect(snap.notices[0]).toMatchObject({
+      id: "cart:P-1",
+      kind: "success",
+      title: "Producto agregado",
+    });
   });
 });
