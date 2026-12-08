@@ -1,18 +1,12 @@
 import Link from "next/link";
-import type { OrderSummary } from "./types";
+import type { OrderLine, OrderSummary } from "./types";
+import { readOrderLines } from "./api";
 import { OrderReorderControl } from "./ReorderAction";
 import { useEffect, useState } from "react";
 import { isCatalogPage, readCatalog } from "@/features/catalog/api";
 import type { ProductCardDTO } from "@/features/catalog/types";
 import { loadListingPrice } from "@/features/catalog/hooks/useListingPrice";
 
-type Line = {
-  sku: string;
-  quantity: number;
-  description?: string;
-  product?: { productId: string; slug: string; name: string; image?: { url: string; alt: string } };
-  purchaseUnitPrice?: { amount: number; currency: string };
-};
 const placeholder = "/images/product-placeholder.svg";
 
 function MoreProduct({ product }: { product: ProductCardDTO }) {
@@ -86,7 +80,7 @@ function StatusBadge({ state }: { state: string }) {
 
 /** Responsive presentation of the current page of the customer's orders. */
 export function OrderList({ orders, reorderEnabled = false, selectiveReorder = false }: { orders: OrderSummary[]; reorderEnabled?: boolean; selectiveReorder?: boolean }) {
-  const [lines, setLines] = useState<Record<string, Line[] | null>>({});
+  const [lines, setLines] = useState<Record<string, OrderLine[] | null>>({});
   useEffect(() => {
     const controller = new AbortController();
     queueMicrotask(() => { if (!controller.signal.aborted) setLines({}); });
@@ -94,19 +88,7 @@ export function OrderList({ orders, reorderEnabled = false, selectiveReorder = f
     const worker = async () => {
       while (!controller.signal.aborted && cursor < orders.length) {
         const order = orders[cursor++];
-        let result: Line[] | null = null;
-        try {
-          const response = await fetch(`/api/orders/${encodeURIComponent(order.orderId)}/lines`, { cache: "no-store", signal: controller.signal });
-          if (response.ok) {
-            const payload: unknown = await response.json();
-            if (payload && typeof payload === "object" && Array.isArray((payload as { data?: unknown }).data)) {
-              const data = (payload as { data: unknown[] }).data;
-              if (data.every(item => item && typeof item === "object" && typeof (item as Line).sku === "string" && Number.isSafeInteger((item as Line).quantity) && (item as Line).quantity > 0)) {
-                result = data as Line[];
-              }
-            }
-          }
-        } catch { /* Keep the order summary when its lines are unavailable. */ }
+        const result = await readOrderLines(order.orderId, controller.signal).catch(() => null);
         if (!controller.signal.aborted) setLines(current => ({ ...current, [order.orderId]: result }));
       }
     };
