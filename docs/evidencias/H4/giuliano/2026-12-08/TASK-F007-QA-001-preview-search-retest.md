@@ -48,7 +48,7 @@ En el commit `78ec3d3` se corrigieron aserciones/selectores obsoletos de dos pru
 
 ```text
 CI=1 NEXT_TELEMETRY_DISABLED=1 npx playwright test --config playwright.config.ts tests/catalog.spec.ts -g 'SIMULADA: browser timeout preserves q and retries successfully|MOCK: HTTP 504 CATALOG_TIMEOUT preserves q and retries|MOCK: slow old response cannot overwrite new query|MOCK: recoverable provider 503 preserves q and retries|query 1/121 characters never requests products'
-5 passed
+5 passed (12.2s), run from `981d57e`
 ```
 
 - La carrera demora 650 ms la respuesta anterior de `running` y comprueba que no reemplace los resultados de `polo`.
