@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { FavoritesList } from "./FavoritesList";
+import { FavoriteVariantDialog } from "./FavoriteVariantDialog";
 import { FavoritesHeading } from "./FavoritesHeading";
 import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -53,9 +54,13 @@ export function FavoritesExperience({ state, controller, returnPath = "/favorito
     const target = card?.querySelector<HTMLElement>("h3") ?? root.current?.querySelector<HTMLElement>(".favorites-empty h2") ?? root.current?.querySelector<HTMLElement>("#favorites-title");
     target?.setAttribute("tabindex", "-1"); target?.focus();
   }, [state.focus]);
+  const activeVariantId = state.variantSelection?.productId;
+  const visibleNotices = activeVariantId
+    ? state.notices.filter(notice => notice.id !== `cart:${activeVariantId}`)
+    : state.notices;
   const feedback = <>
     {state.queryError && state.items.length > 0 && <div className="favorites-notice favorites-notice--error"><p role="alert">{state.queryError} Tus productos visibles se conservan.</p><Button onClick={() => void controller.load()}>Reintentar consulta</Button></div>}
-    {state.notices.map(notice => <NoticeView key={notice.id} notice={notice} controller={controller} />)}
+    {visibleNotices.map(notice => <NoticeView key={notice.id} notice={notice} controller={controller} />)}
   </>;
   if (state.expired) return <div ref={root}><FavoritesHeading description="Tu sesión terminó." /><EmptyState className="favorites-empty" title="Inicia sesión para continuar" description="Ocultamos tus favoritos para proteger tu información." actions={<Button disabled title="Próximamente">Iniciar sesión</Button>} /></div>;
   if (state.status === "loading") return <FavoritesLoading />;
@@ -86,5 +91,10 @@ export function FavoritesExperience({ state, controller, returnPath = "/favorito
       })}
       {state.undos.length > 3 && <p className="sr-only">Hay {state.undos.length - 3} avisos pendientes. Su tiempo todavía no ha comenzado.</p>}
     </div>
+    <FavoriteVariantDialog
+      variant={state.variantSelection ?? null}
+      onClose={() => controller.closeVariantSelection(state.variantSelection?.productId)}
+      onAdded={(productId) => controller.completeVariantSelection(productId)}
+    />
   </div>;
 }
