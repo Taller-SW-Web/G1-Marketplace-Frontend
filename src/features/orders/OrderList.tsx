@@ -3,7 +3,6 @@ import type { OrderSummary } from "./types";
 import { OrderReorderControl } from "./ReorderAction";
 import { useEffect, useState } from "react";
 import { isCatalogPage, readCatalog } from "@/features/catalog/api";
-import { fetchProductPrice } from "@/features/catalog/services/product-price.service";
 import type { ProductCardDTO } from "@/features/catalog/types";
 import { loadListingPrice } from "@/features/catalog/hooks/useListingPrice";
 
@@ -12,22 +11,9 @@ type Line = {
   quantity: number;
   description?: string;
   product?: { productId: string; slug: string; name: string; image?: { url: string; alt: string } };
-  price?: number;
-  currency?: string;
+  purchaseUnitPrice?: { amount: number; currency: string };
 };
 const placeholder = "/images/product-placeholder.svg";
-
-async function addCurrentPrice(line: Line, signal: AbortSignal): Promise<Line> {
-  if (!line.product) return line;
-  const { slug, productId } = line.product;
-  try {
-    const { data } = await fetchProductPrice(slug, line.sku, AbortSignal.any([signal, AbortSignal.timeout(5000)]));
-    if (data.productId === productId && data.sku === line.sku) {
-      return { ...line, price: data.price.saleAmount ?? data.price.regularAmount, currency: data.price.currency };
-    }
-  } catch { /* Keep the product visible without an unconfirmed price. */ }
-  return line;
-}
 
 function MoreProduct({ product }: { product: ProductCardDTO }) {
   const [price, setPrice] = useState<{ amount: number; currency: string }>();
@@ -116,10 +102,7 @@ export function OrderList({ orders, reorderEnabled = false }: { orders: OrderSum
             if (payload && typeof payload === "object" && Array.isArray((payload as { data?: unknown }).data)) {
               const data = (payload as { data: unknown[] }).data;
               if (data.every(item => item && typeof item === "object" && typeof (item as Line).sku === "string" && Number.isSafeInteger((item as Line).quantity) && (item as Line).quantity > 0)) {
-                const orderLines = data as Line[];
-                if (controller.signal.aborted) return;
-                setLines(current => ({ ...current, [order.orderId]: orderLines }));
-                result = await Promise.all(orderLines.map(line => addCurrentPrice(line, controller.signal)));
+                result = data as Line[];
               }
             }
           }
@@ -139,7 +122,7 @@ export function OrderList({ orders, reorderEnabled = false }: { orders: OrderSum
           : (lines[order.orderId] ?? []).map(line => <div className="orders-redesign__line" key={line.sku}>
             <img src={line.product?.image?.url ?? placeholder} alt="" loading="lazy" width="96" height="96" onError={event => { event.currentTarget.src = placeholder; }} />
             <div><strong>{line.product?.name ?? line.description ?? `Producto ${line.sku}`}</strong><small>SKU: {line.sku}</small><span>Cantidad: {line.quantity}</span>
-              {line.price !== undefined && line.currency && <span>Precio actual: {new Intl.NumberFormat("es-PE", { style: "currency", currency: line.currency }).format(line.price)} c/u</span>}
+              {line.purchaseUnitPrice && Number.isFinite(line.purchaseUnitPrice.amount) && line.purchaseUnitPrice.amount >= 0 && /^[A-Z]{3}$/.test(line.purchaseUnitPrice.currency) && <span className="orders-purchase-price">Precio al que se compró: {new Intl.NumberFormat("es-PE", { style: "currency", currency: line.purchaseUnitPrice.currency }).format(line.purchaseUnitPrice.amount)} c/u</span>}
             </div>
           </div>)}
         </div>

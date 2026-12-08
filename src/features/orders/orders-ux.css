@@ -316,3 +316,4 @@
   .order-progress li, :is(.orders-page, .order-detail-page) .illustration__spark { animation: none; }
   .orders-page .orders-table tbody tr:hover .order-status, .orders-page .order-card:hover .order-status { transform: none; }
 }
+.orders-redesign__line .orders-purchase-price { color: #a23d08; font-weight: 600; }
