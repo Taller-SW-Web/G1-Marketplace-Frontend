@@ -156,7 +156,7 @@ describe("Checkout payment and confirmation acceptance", () => {
 
     const title = await screen.findByRole("heading", { name: "¡Pedido confirmado!" });
     await waitFor(() => expect(document.activeElement).toBe(title));
-    expect(screen.getByRole("note").textContent).toContain("Te enviaremos una confirmación al correo registrado.");
+    expect(screen.getByRole("note").textContent).toContain("Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.");
     expect(screen.queryByText("ana@example.test")).toBeNull();
   });
 
@@ -172,7 +172,7 @@ describe("Checkout payment and confirmation acceptance", () => {
     fireEvent.click(verify);
 
     await screen.findByRole("heading", { name: "¡Pedido confirmado!" });
-    expect(screen.getByRole("note").textContent).toContain("Te enviaremos una confirmación al correo registrado.");
+    expect(screen.getByRole("note").textContent).toContain("Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.");
     expect(api.getOperation).toHaveBeenCalledTimes(2);
     expect(api.createOrder).not.toHaveBeenCalled();
   });

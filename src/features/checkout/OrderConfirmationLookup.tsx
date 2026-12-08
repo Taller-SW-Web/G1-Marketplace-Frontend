@@ -72,7 +72,7 @@ export function OrderConfirmationLookup({ orderId, operationId }: { orderId: str
             <div className="checkout-total"><dt>Total confirmado</dt><dd>{formatCheckoutMoney(operation.orderTotal!)}</dd></div>
             <div><dt>Fecha del pedido</dt><dd>{new Date(operation.orderCreatedAt!).toLocaleString("es-PE")}</dd></div>
           </dl>
-          <OrderEmailNotice orderConfirmed />
+          <OrderEmailNotice orderConfirmed preview />
           <div className="checkout-actions">
             <Button variant="secondary" onClick={copyOrderCode} aria-label={`Copiar código de pedido ${orderId}`}>Copiar código</Button>
             <Button onClick={() => window.location.assign("/catalogo")}>Seguir comprando</Button>

@@ -41,7 +41,7 @@ for (const { name, width, height } of checkoutViewports) {
     await page.getByLabel("Número de documento").fill("12345678");
     await page.getByLabel("Teléfono").fill("999999999");
     await page.getByLabel("Correo electrónico").fill("ana@example.test");
-    const emailNoticeCopy = "Te enviaremos una confirmación al correo registrado.";
+    const emailNoticeCopy = "Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.";
     const notice = page.getByRole("note").filter({ hasText: "Confirmación por correo" });
     const confirmationIcon = page.locator(".checkout-confirmation-icon");
     await expect(notice).toHaveCount(0);

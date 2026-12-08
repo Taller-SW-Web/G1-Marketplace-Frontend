@@ -13,6 +13,14 @@ function renderSummary(props: { bff?: boolean; backendMockEnabled?: boolean; dis
 }
 
 describe("Order confirmation (V-014)", () => {
+  it("labels the email notice as a preview in local-fixtures and backend-mock, where no email is sent", () => {
+    for (const backendMockEnabled of [false, true]) {
+      const { unmount } = renderSummary({ bff: false, backendMockEnabled });
+      expect(screen.getByRole("note").textContent).toContain("Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.");
+      unmount();
+    }
+  });
+
   it("links the BFF confirmation to the order detail as the primary action, next to Seguir comprando", () => {
     renderSummary({ bff: true, backendMockEnabled: true });
 

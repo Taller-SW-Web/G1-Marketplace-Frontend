@@ -228,7 +228,7 @@ export function OrderConfirmationSummary({ orderId, operationId, operation, quot
           <div><dt>Envío</dt><dd>{formatCheckoutMoney(quote.shipping)}</dd></div>
           <div className="checkout-total"><dt>Total confirmado</dt><dd>{formatCheckoutMoney(operation?.orderTotal ?? quote.total)}</dd></div>
         </dl>}
-        <OrderEmailNotice orderConfirmed />
+        <OrderEmailNotice orderConfirmed preview={!bff} />
       </section>
     </div>
     <div className="checkout-actions checkout-confirmation-actions">
