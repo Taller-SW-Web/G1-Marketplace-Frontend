@@ -98,7 +98,7 @@ test("pagination retains criteria, updates focus and respects first/last", async
   await expect(page.locator(".product-card")).toHaveCount(16);
 });
 
-test("recoverable provider error stays an error, preserves q and retries", async ({
+test("MOCK: recoverable provider 503 preserves q and retries", async ({
   page,
 }) => {
   let fail = true;
@@ -120,7 +120,10 @@ test("recoverable provider error stays an error, preserves q and retries", async
   await expect(page.getByRole("searchbox")).toHaveValue("polo");
   await page.screenshot({ path: "test-results/figma-catalogo-error-1280.png", fullPage: true });
   fail = false;
-  await page.getByRole("button", { name: "Reintentar" }).click();
+  await page
+    .getByRole("region", { name: "Productos del catálogo" })
+    .getByRole("button", { name: "Reintentar" })
+    .click();
   await expect(page.locator(".product-card")).toHaveCount(8);
 });
 
@@ -150,7 +153,7 @@ test("unapproved URL criteria rejected and upstream details not exposed", async 
   await expect(page.locator(".product-card")).toHaveCount(0);
 });
 
-test("slow old response cannot overwrite new query", async ({ page }) => {
+test("MOCK: slow old response cannot overwrite new query", async ({ page }) => {
   await page.route("**/api/catalog/products?q=running", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 650));
     try {
@@ -162,9 +165,12 @@ test("slow old response cannot overwrite new query", async ({ page }) => {
   await page.goto("/catalogo?q=running");
   await page.getByRole("searchbox").fill("polo");
   await page.getByRole("button", { name: "Buscar" }).click();
+  await expect(page).toHaveURL("/catalogo?q=polo");
+  await expect(
+    page.getByRole("button", { name: "Quitar búsqueda polo" }),
+  ).toBeVisible();
   await expect(page.locator(".product-card")).toHaveCount(8);
   await expect(page.locator(".product-grid")).toContainText("Polo");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("polo");
 });
 
 test("mobile fits viewport, uses visible labels and exposes keyboard focus", async ({

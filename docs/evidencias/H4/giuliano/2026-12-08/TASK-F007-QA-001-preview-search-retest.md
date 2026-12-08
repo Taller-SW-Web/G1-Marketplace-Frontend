@@ -1,0 +1,60 @@
+# FE #30 — búsqueda: retest Preview del 08/12/2026
+
+**Issue:** [Marketplace Frontend #30](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/issues/30)
+**Deployment:** Preview `qa/c001-staging`, `dpl_EiuXVkmoeFmmMw2sqRfPWAM6dquN` (`READY`)
+**URL:** https://g1-marketplace-frontend-6ydyoq48b-andres-projects-3859b690.vercel.app/catalogo
+**Source FE:** `7c0738785031c0a5e998a24105c645c953bcb955`
+**Backend staging:** Render `g1-marketplace-backend-staging`, deploy `b6c933e`
+**Ventana coordinada:** 18:53–19:00 UTC / 13:53–14:00 Lima. El reset del buscador vacío se observó a las 19:00:29 UTC, 29 segundos después de esa ventana.
+
+La navegación fue directa al host Preview desde el navegador Playwright existente. No se inició sesión, no apareció SSO, y no se usó OIDC ni un enlace temporal compartido. Las solicitudes de catálogo fueron de lectura.
+
+## UI en Preview
+
+| Caso | Resultado UI y HTTP | Request ID FE/BFF |
+| --- | --- | --- |
+| Consulta `G6 QA Marketplace Desempate` | URL conserva `q`; muestra 2 productos homónimos; GET 200, `X-Catalog-Source: REAL`, `no-store`, `totalElements=2`. | `a644fd1a-99d6-4449-af69-62ab2ba3363d` |
+| Control sin coincidencias `giuliano-control-no-match-20261208` | URL conserva `q`; muestra 0 productos, el mensaje **No encontramos productos con estos criterios** y el criterio aplicado. GET 200/REAL/no-store, `data=[]`, `totalElements=0`. | `a01c3423-c196-4ec1-a0d4-253962eccf7d` |
+| Longitud 1 (`a`) | El formulario muestra el error de longitud; la URL no cambia y no se observó GET de productos con la consulta. | No hubo solicitud ni ID. |
+| Longitud 121 (`x` repetida) | El formulario muestra el error de longitud; la URL no cambia y no se observó GET de productos con la consulta. | No hubo solicitud ni ID. |
+| Consulta vacía enviada con Enter | Tras vaciar el campo, Enter devuelve a `/catalogo`; muestra 50 productos. GET 200/REAL, `totalElements=50`. | `2916183f-438b-4050-9876-2c8e3058e3f2` |
+
+La respuesta de búsqueda positiva incluyó `traceparent=00-0de2a0e757b94425a53282dae72ffc3a-a41aa639adcf477b-01`; la respuesta vacía incluyó `traceparent=00-c75f9640d0464ae2b3fef4757404e9fc-56fc2cd5c441472a-01`. Son valores visibles en las respuestas FE; no acreditan propagación ni trazabilidad upstream de APIM/G6.
+
+## Staging BFF en la ventana coordinada
+
+El agente de Backend #49 consultó el servicio Render staging en la misma ventana. Sus IDs son distintos de los recibidos por FE y no se obtuvo correlación de proveedor/G6 por petición; por ello se informan como evidencia paralela, no como correlación 1:1:
+
+| Caso API | Resultado staging | Request ID BFF |
+| --- | --- | --- |
+| Búsqueda positiva de los dos productos | GET 200/REAL; 2 resultados, orden `NAME_ASC`. | `79de744f-58d4-4cd1-ab7e-31db6df33ed3` |
+| Consulta sintética sin coincidencias | GET 200/REAL; 0 resultados, `data=[]`. | `e0632e7c-cf9f-440e-93c8-3fe970203808` |
+| Longitud 1 (`a`) | GET 400, `INVALID_SEARCH_QUERY`, rechazado antes del proveedor. | `3676d628-22e1-46c3-90f5-12167b2babc1` |
+| Longitud 2 (`xx`) | GET 200/REAL; límite inferior inclusivo aceptado. | `81e01d70-c17f-485c-a61a-5334829f7902` |
+| Longitud 120 (`x` repetida) | GET 200/REAL; límite superior inclusivo aceptado. | `658c3b6c-a2c0-4cbf-a5b8-8964ceba5943` |
+| Longitud 121 (`x` repetida) | GET 400, `INVALID_SEARCH_QUERY`, rechazado antes del proveedor. | `59fdd6ee-54a1-47af-aa2b-3802231003fc` |
+
+Los logs de Render confirman estos IDs/status y muestran `queryHash`; no exponen un ID de proveedor ni una traza G6 para las consultas de productos.
+
+## Limpieza desde el estado vacío
+
+En el estado vacío el botón accesible **Limpiar búsqueda** y el enlace **Ver catálogo completo** aparecieron en la UI. El primer viewport medía 1584×697 CSS px y el botón quedaba debajo del borde (`y=709`). Se amplió el viewport a 1584×1000; se confirmó que el botón estaba visible y habilitado y que su centro apuntaba al texto del botón. Aun así, `scrollIntoViewIfNeeded()` y los intentos `click({trial:true})` de Playwright expiraron esperando estabilidad (30 s y 5 s); el enlace también expiró al intentar click. No se forzó una interacción. Por tanto, el click de **Limpiar búsqueda** desde el estado sin resultados no está verificado funcionalmente. El reset de la tabla anterior acredita la ruta de consulta vacía con Enter, no ese botón.
+
+## Regresiones focales simuladas
+
+Se corrigieron las aserciones/selectores obsoletos de dos pruebas existentes; no se agregaron casos duplicados. En `tests/catalog.spec.ts` las tres pruebas focales pasaron con la configuración estándar:
+
+```text
+CI=1 NEXT_TELEMETRY_DISABLED=1 npx playwright test --config playwright.config.ts tests/catalog.spec.ts -g 'MOCK: slow old response cannot overwrite new query|MOCK: recoverable provider 503 preserves q and retries|query 1/121 characters never requests products'
+3 passed (11.7s)
+```
+
+- La carrera demora 650 ms la respuesta anterior de `running` y comprueba que no reemplace los resultados de `polo`.
+- El 503 y el reintento se simulan con `page.route`; este test está marcado **MOCK** y no representa un fallo REAL de G6.
+- El caso 1/121 comprueba que no se haga la llamada de productos.
+
+El runner de Backend del test registra errores Prisma de la llamada automática `/api/cart/current` porque su fixture apunta a `127.0.0.1:1`; los tres asserts de búsqueda pasaron. `npm run typecheck`, `npx eslint tests/catalog.spec.ts` y `npm run build` pasaron. El primer build ejecutado dentro del sandbox restringido recibió salida vacía de `tsc --showConfig` (`spawnSync /usr/bin/node-22 EPERM` al diagnosticar); el mismo build pasó completo cuando se permitió la ejecución local de procesos.
+
+## Pendientes de #30
+
+No se provocó 503 ni timeout REAL contra G6 ni se obtuvo correlación de traza upstream. El error/reintento real queda como gate externo de G6/OPS y ventana compartida con G7; el mock no lo acredita. También queda sin confirmar el click de **Limpiar búsqueda** desde el estado vacío. Este retest no cierra ni marca aceptada la issue.
