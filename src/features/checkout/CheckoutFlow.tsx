@@ -30,6 +30,7 @@ import {
 import { backendMockEnabled, checkoutApi, checkoutErrorMessage, CheckoutApiError, isVerifiedPaidOperation, type CheckoutCartSnapshot, type CheckoutOperation, type Contact, type ShippingPriceChange } from "./api";
 import { checkoutOperationReducer, initialCheckoutOperationState } from "./checkout-operation-state";
 import { CheckoutProgress, CheckoutSummaryAside, OrderConfirmationContainer, OrderCreationForm, OrderSubmissionStatus, PreparationOutcome, type ContactField, type ContactFieldErrors } from "./CheckoutComponents";
+import { checkoutQaEnabled } from "./qa";
 import "./checkout.css";
 import "./checkout-h5.css";
 
@@ -148,11 +149,12 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
         : "Finaliza tu compra";
   const pageDescription = step === "summary" && readOnlyG6Quote
     ? "Consulta de precio y disponibilidad, sin cotización de envío ni compra."
-    : step === "summary" ? "Verifica tus productos, dirección y plazo estimado antes de continuar con la compra simulada."
-    : step === "prepare" ? "Revisa tu cotización y confirma que comprendes la simulación antes de preparar tu compra."
+    : step === "summary" ? "Revisa tus productos, la dirección de entrega y el total estimado antes de continuar."
+    : step === "prepare" ? "Revisa el total y confirma para continuar."
       : orderNotPrepared ? "Necesitas preparar de nuevo la operación antes de crear el pedido."
-      : step === "order" ? "Completa tus datos de contacto para registrar el pedido de prueba."
-        : "Datos de prueba · no se realizan cobros reales";
+      : step === "order" ? "Completa tus datos de contacto para registrar tu pedido."
+        : checkoutQaEnabled ? "Datos de prueba · no se realizan cobros reales"
+        : "Elige dónde entregaremos tu pedido.";
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
@@ -513,9 +515,14 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
       const revalidationSource = operation.revalidationSource === "G6_REAL" ? "G6 (REAL)"
         : operation.revalidationSource === "G5_FIXTURE" ? "fixture G5"
           : operation.revalidationSource === "MOCK" ? "MOCK" : "no informada";
-      setNotice(operation.revalidatedAt
-        ? `Disponibilidad revalidada (${revalidationSource}) a las ${new Date(operation.revalidatedAt).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}.`
-        : `Preparación completada; el backend no informó la fuente ni la hora de revalidación (${revalidationSource}).`);
+      const revalidatedTime = operation.revalidatedAt
+        ? new Date(operation.revalidatedAt).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })
+        : null;
+      setNotice(checkoutQaEnabled
+        ? (revalidatedTime
+          ? `Disponibilidad revalidada (${revalidationSource}) a las ${revalidatedTime}`
+          : `Preparación completada; el backend no informó la fuente ni la hora de revalidación (${revalidationSource}).`)
+        : "");
       setContactFieldErrors({});
       setContactErrorFocusRequest(0);
       setStep("order");
@@ -757,16 +764,16 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
 
   return (
     <main className="checkout-page container">
-      <CheckoutProgress currentStep={currentProgressStep} />
+      <CheckoutProgress currentStep={currentProgressStep} completed={step === "confirmed"} />
       {step !== "confirmed" && <header className="checkout-heading">
-        <p className="checkout-eyebrow">{quote?.sources?.pricing === "G6_REAL" && quote.sources.shipping === "NOT_QUOTED"
+        {checkoutQaEnabled && <p className="checkout-eyebrow">{quote?.sources?.pricing === "G6_REAL" && quote.sources.shipping === "NOT_QUOTED"
           ? "Precio y disponibilidad G6 (REAL) · dirección de prueba (MOCK) · solo lectura"
-          : checkoutBffEnabled ? "Conectado al BFF · compra de homologación" : backendMockEnabled ? "Backend MOCK · entorno local" : "Fixtures locales"}</p>
+          : checkoutBffEnabled ? "Conectado al BFF · compra de homologación" : backendMockEnabled ? "Backend MOCK · entorno local" : "Fixtures locales"}</p>}
         <h1 ref={headingRef} tabIndex={-1}>{pageHeading}</h1>
         <p className="checkout-heading-description">{pageDescription}</p>
       </header>}
       {notice && step !== "order" && step !== "confirmed" && <p role="alert" className="checkout-error">{notice}</p>}
-      {!usesCurrentCart && !checkoutBffEnabled && step === "address" && <fieldset className="checkout-scenario-picker">
+      {checkoutQaEnabled && !usesCurrentCart && !checkoutBffEnabled && step === "address" && <fieldset className="checkout-scenario-picker">
         <legend>Escenario local aislado</legend>
         <p>Solo simula carrito, cotización y beneficios; no prepara ni crea pedidos.</p>
         <label><input type="radio" name="checkout-scenario" checked={fixtureScenario === "default"}
@@ -822,8 +829,8 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
             {quote.sources?.benefits === "NOT_QUOTED"
               ? <p className="checkout-muted" role="note">Promociones no consultadas en esta prueba.</p>
               : <CouponForm value={coupon} busy={busy} disabled={quoteInvalid || expired}
-                hint={backendMockEnabled ? "Ingresa tu código promocional" : "Prueba SAVE20 o DEPORTE20"}
-                suggestedCodes={!backendMockEnabled && !checkoutBffEnabled ? ["SAVE20", "DEPORTE20"] : undefined}
+                hint={checkoutQaEnabled && !backendMockEnabled ? "Prueba SAVE20 o DEPORTE20" : "Ingresa tu código promocional"}
+                suggestedCodes={checkoutQaEnabled && !backendMockEnabled && !checkoutBffEnabled ? ["SAVE20", "DEPORTE20"] : undefined}
                 message={couponMessage} onChange={setCoupon} onSubmit={applyCoupon} />}
             {!backendMockEnabled && fixtureScenario !== "default" &&
               <p role="status" className="checkout-scenario-note">Escenario de integración local: no se preparará ni creará ningún pedido.</p>}
@@ -843,7 +850,7 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
         </div>
       </CheckoutQuoteContainer>}
       {step === "prepare" && quote && <div className="checkout-step-layout">
-        <PreparationOutcome quote={quote} consented={consented} busy={busy} expired={expired} quoteInvalid={quoteInvalid} hasPreparationAttempt={hasPreparationAttempt} onConsentChange={setConsented} onSubmit={prepare} onBack={returnToSummaryDuringPreparation} />
+        <PreparationOutcome consented={consented} busy={busy} expired={expired} quoteInvalid={quoteInvalid} hasPreparationAttempt={hasPreparationAttempt} onConsentChange={setConsented} onSubmit={prepare} onBack={returnToSummaryDuringPreparation} />
         <CheckoutSummaryAside quote={quote} address={selectedAddress} cartItems={cartSnapshot?.items ?? []} />
       </div>}
       {step === "order" && quote && <div className="checkout-step-layout">

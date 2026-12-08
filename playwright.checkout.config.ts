@@ -26,6 +26,8 @@ export default defineConfig({
     url: "http://127.0.0.1:3101/checkout",
     env: {
       NEXT_TELEMETRY_DISABLED: "1",
+      // CHECKOUT_QA=1 activa las etiquetas técnicas y el selector de escenarios locales.
+      NEXT_PUBLIC_CHECKOUT_QA: process.env.CHECKOUT_QA ? "true" : "false",
       ...(checkoutImageHosts ? { CSP_IMG_HOSTS: checkoutImageHosts } : {}),
     },
     reuseExistingServer: false,
