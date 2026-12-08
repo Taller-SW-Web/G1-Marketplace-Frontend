@@ -5,7 +5,7 @@
 **URL:** https://g1-marketplace-frontend-6ydyoq48b-andres-projects-3859b690.vercel.app/catalogo
 **Source FE:** `7c0738785031c0a5e998a24105c645c953bcb955`
 **Backend staging:** Render `g1-marketplace-backend-staging`, deploy `b6c933e`
-**Ventana coordinada:** 18:53–19:00 UTC / 13:53–14:00 Lima. El reset del buscador vacío se observó a las 19:00:29 UTC, 29 segundos después de esa ventana.
+**Ventana coordinada:** 18:53–19:00 UTC / 13:53–14:00 Lima. El reset del buscador vacío con Enter se observó a las 19:00:29 UTC, 29 segundos después de esa ventana. Se hizo una revalidación adicional del botón a las 19:28:54 UTC.
 
 La navegación fue directa al host Preview desde el navegador Playwright existente. No se inició sesión, no apareció SSO, y no se usó OIDC ni un enlace temporal compartido. Las solicitudes de catálogo fueron de lectura.
 
@@ -38,7 +38,9 @@ Los logs de Render confirman estos IDs/status y muestran `queryHash`; no exponen
 
 ## Limpieza desde el estado vacío
 
-En el estado vacío el botón accesible **Limpiar búsqueda** y el enlace **Ver catálogo completo** aparecieron en la UI. El primer viewport medía 1584×697 CSS px y el botón quedaba debajo del borde (`y=709`). Se amplió el viewport a 1584×1000; se confirmó que el botón estaba visible y habilitado y que su centro apuntaba al texto del botón. Aun así, `scrollIntoViewIfNeeded()` y los intentos `click({trial:true})` de Playwright expiraron esperando estabilidad (30 s y 5 s); el enlace también expiró al intentar click. No se forzó una interacción. Por tanto, el click de **Limpiar búsqueda** desde el estado sin resultados no está verificado funcionalmente. El reset de la tabla anterior acredita la ruta de consulta vacía con Enter, no ese botón.
+En el estado vacío el botón accesible **Limpiar búsqueda** y el enlace **Ver catálogo completo** aparecieron en la UI. El primer viewport medía 1584×697 CSS px y el botón quedaba debajo del borde (`y=709`). Se amplió el viewport a 1584×1000; se confirmó que el botón estaba visible y habilitado y que su centro apuntaba al texto del botón. Aun así, `scrollIntoViewIfNeeded()` y los intentos `click({trial:true})` de Playwright expiraron esperando estabilidad (30 s y 5 s); el enlace también expiró al intentar click. No forcé una interacción. Ese primer intento solo confirmó el control presente; la revalidación independiente que sigue sí verifica el click desde resultados vacíos. El reset anterior acredita además la ruta de consulta vacía con Enter.
+
+**Revalidación independiente del root:** en otra pestaña del mismo Preview, se abrió `/catalogo?q=giuliano-control-no-match-20261208`, se esperó la región **No encontramos productos con estos criterios** y se pulsó **Limpiar búsqueda** con un click normal. La UI volvió a `/catalogo` y mostró 50 productos. El GET posterior fue 200/REAL, `totalElements=50`, request ID `1d5b80aa-e5b1-47ab-87c6-e007ae2c5d46`, a las 19:28:54 UTC (1883 ms). Con este corte queda verificado el botón desde el estado vacío.
 
 ## Regresiones focales simuladas
 
@@ -57,4 +59,4 @@ El runner de Backend del test registra errores Prisma de la llamada automática 
 
 ## Pendientes de #30
 
-No se provocó 503 ni timeout REAL contra G6 ni se obtuvo correlación de traza upstream. El error/reintento real queda como gate externo de G6/OPS y ventana compartida con G7; el mock no lo acredita. También queda sin confirmar el click de **Limpiar búsqueda** desde el estado vacío. Este retest no cierra ni marca aceptada la issue.
+No se provocó 503 ni timeout REAL contra G6 ni se obtuvo correlación de traza upstream. El error/reintento real queda como gate externo de G6/OPS y ventana compartida con G7; el mock no lo acredita. Este retest no cierra ni marca aceptada la issue.
