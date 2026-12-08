@@ -91,6 +91,9 @@ describe("FavoriteVariantDialog inside FavoritesExperience (F-039)", () => {
     expect(dialog).not.toBeNull();
     expect(dialog?.getAttribute("closedby")).toBe("any");
     expect(dialog?.hasAttribute("open")).toBe(true);
+    expect(screen.getByRole("link", { name: "Ver ficha completa" }).getAttribute("href")).toBe(
+      "/productos/adidas-copa-pure-2-league-fg?returnTo=%2Ffavoritos",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Confirmar talla 42" }));
 
@@ -107,7 +110,7 @@ describe("FavoriteVariantDialog inside FavoritesExperience (F-039)", () => {
     expect(screen.getByText("Producto agregado")).toBeTruthy();
   });
 
-  it("blocks close, cancel, backdrop, and Esc dismissal while add-to-cart is in flight", async () => {
+  it("blocks close, cancel, navigation, backdrop, and Esc dismissal while add-to-cart is in flight", async () => {
     mockIsBusy = true;
     const controller = new FavoritesController({
       list: async () => sampleProducts,
@@ -129,6 +132,8 @@ describe("FavoriteVariantDialog inside FavoritesExperience (F-039)", () => {
     expect(closeBtn.hasAttribute("disabled")).toBe(true);
     expect(cancelBtn.hasAttribute("disabled")).toBe(true);
     expect(dialog.getAttribute("closedby")).toBe("none");
+    expect(screen.queryByRole("link", { name: "Ver ficha completa" })).toBeNull();
+    expect(screen.getByText("Ver ficha completa").getAttribute("aria-disabled")).toBe("true");
 
     const cancelEvent = new Event("cancel", { cancelable: true });
     dialog.dispatchEvent(cancelEvent);
