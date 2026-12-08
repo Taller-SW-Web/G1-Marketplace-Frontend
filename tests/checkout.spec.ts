@@ -114,6 +114,106 @@ for (const { name, width, height } of checkoutViewports) {
   });
 }
 
+test("FE #102 controlled timeout recovers the same operation without another order POST", async ({ page, context }, testInfo) => {
+  test.skip(process.env.NEXT_PUBLIC_CHECKOUT_MODE !== "bff", "requires BFF UI with isolated browser fixtures");
+  test.setTimeout(90_000);
+
+  const operationId = "11111111-2222-4333-8444-555555555102";
+  const orderId = "PED-2026-00902";
+  const addressId = "QA-ADDRESS";
+  const sku = "SKU-QA-102";
+  const order = {
+    orderId,
+    total: { amount: 83.91, currency: "PEN" },
+    createdAt: new Date().toISOString(),
+  };
+  const orderPosts: string[] = [];
+  const operationReads: string[] = [];
+  let transportElapsedMs = 0;
+  let paidBySales = false;
+
+  await context.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== testInfo.project.use.baseURL) return route.abort("blockedbyclient");
+    const reply = (data: unknown, status = 200) => route.fulfill({ status, json: { data } });
+    switch (url.pathname) {
+      case "/api/cart/current":
+        return reply({ cartId: "QA-CART", version: 7, items: [{ sku, quantity: 1 }] });
+      case "/api/checkout/delivery-addresses":
+        return reply([{ addressId, label: "Casa QA", street: "Calle de prueba", district: "Lince", province: "Lima", department: "Lima" }]);
+      case "/api/checkout/quotes":
+        return reply({
+          quoteId: "QA-QUOTE", expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          addressId, cartVersion: 7, lines: [{ sku, quantity: 1 }],
+          subtotal: { amount: 75.91 },
+          shipping: { amount: 8, estimatedDays: 2 },
+          discount: { amount: 0 }, total: order.total,
+        });
+      case "/api/checkout/preparations":
+        return reply({ checkoutOperationId: operationId, state: "PREPARED" }, 201);
+      case "/api/checkout/orders": {
+        expect(request.method()).toBe("POST");
+        orderPosts.push(request.postDataJSON().checkoutOperationId);
+        const startedAt = performance.now();
+        await new Promise((resolve) => setTimeout(resolve, 21_000));
+        transportElapsedMs = Math.round(performance.now() - startedAt);
+        return route.abort("timedout");
+      }
+      case `/api/checkout/operations/${operationId}`:
+        expect(request.method()).toBe("GET");
+        operationReads.push(url.pathname);
+        return paidBySales
+          ? reply({ checkoutOperationId: operationId, state: "SUCCEEDED", order: { ...order, state: "PAGADO" } })
+          : reply({ checkoutOperationId: operationId, state: "SUBMITTED", recoveryRequired: true, order: { ...order, state: "CREADO" } }, 202);
+      default:
+        return route.continue();
+    }
+  });
+
+  await page.goto("/checkout");
+  await page.getByRole("button", { name: "Continuar al resumen" }).click();
+  await page.getByRole("button", { name: "Continuar al pago simulado" }).click();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Registrar consentimiento" }).click();
+  await page.getByLabel("Nombre completo").fill("Checkout QA");
+  await page.getByLabel("Número de documento").fill("12345678");
+  await page.getByLabel("Teléfono").fill("999999999");
+  await page.getByLabel("Correo electrónico").fill("checkout@example.test");
+  const paid = page.getByRole("heading", { name: "¡Pedido confirmado!" });
+  await expect(paid).toHaveCount(0);
+  const requestFailed = page.waitForEvent("requestfailed", (request) =>
+    new URL(request.url()).pathname === "/api/checkout/orders");
+  await page.getByRole("button", { name: "Crear pedido" }).click();
+  const browserError = (await requestFailed).failure()?.errorText;
+  expect(browserError).toBe("net::ERR_TIMED_OUT");
+  expect(transportElapsedMs).toBeGreaterThan(20_000);
+
+  const verify = page.getByRole("button", { name: "Verificar operación original" });
+  await expect(verify).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /resultado|verificar/i })).toBeVisible();
+  await expect(paid).toHaveCount(0);
+  await captureCheckoutState(page, testInfo, "fe102-resultado-incierto");
+
+  const pending = page.waitForResponse((response) => response.url().endsWith(`/operations/${operationId}`));
+  await verify.click();
+  expect((await pending).status()).toBe(202);
+  await expect(page.getByRole("button", { name: "Reintentar con la misma operación" })).toBeVisible();
+  await expect(paid).toHaveCount(0);
+
+  paidBySales = true;
+  const recovered = page.waitForResponse((response) => response.url().endsWith(`/operations/${operationId}`));
+  await verify.click();
+  expect((await recovered).status()).toBe(200);
+  await expect(paid).toBeVisible();
+  await expect(page.getByText(orderId).first()).toBeVisible();
+  expect(orderPosts).toEqual([operationId]);
+  expect(operationReads.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(operationReads)).toEqual(new Set([`/api/checkout/operations/${operationId}`]));
+  await captureCheckoutState(page, testInfo, "fe102-operacion-recuperada");
+  console.log(JSON.stringify({ browserError, transportElapsedMs, operationId, orderId, orderPostCount: orderPosts.length, operationReads: operationReads.length }));
+});
+
 test("F-015/F-024 local integration fixtures stay isolated per SKU and cannot create orders", async ({ page }) => {
   test.skip(process.env.NEXT_PUBLIC_CHECKOUT_MODE === "backend-mock", "runs only with local checkout fixtures");
   for (const scenario of [
