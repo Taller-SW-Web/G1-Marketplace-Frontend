@@ -3,37 +3,29 @@ import type { OrderSummary } from "./types";
 import { OrderReorderControl } from "./ReorderAction";
 import { useEffect, useState } from "react";
 import { isCatalogPage, readCatalog } from "@/features/catalog/api";
-import { fetchProductVariants } from "@/features/catalog/services/product-variants.service";
 import { fetchProductPrice } from "@/features/catalog/services/product-price.service";
 import type { ProductCardDTO } from "@/features/catalog/types";
 import { loadListingPrice } from "@/features/catalog/hooks/useListingPrice";
 
-type Line = { sku: string; quantity: number; description?: string; name?: string; image?: string; price?: number; currency?: string };
+type Line = {
+  sku: string;
+  quantity: number;
+  description?: string;
+  product?: { productId: string; slug: string; name: string; image?: { url: string; alt: string } };
+  price?: number;
+  currency?: string;
+};
 const placeholder = "/images/product-placeholder.svg";
 
-async function enrichLine(line: Line, signal: AbortSignal): Promise<Line> {
-  const code = line.sku.split("-").find(part => /^(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{4,20}$/i.test(part));
-  if (!code) return line;
+async function addCurrentPrice(line: Line, signal: AbortSignal): Promise<Line> {
+  if (!line.product) return line;
+  const { slug, productId } = line.product;
   try {
-    const { data } = await readCatalog(`products?${new URLSearchParams({ q: code, pageSize: "3" })}`, isCatalogPage, signal);
-    for (const product of data.data) {
-      const variants = await fetchProductVariants(product.slug, signal);
-      const matchesSku = variants.data.hasVariants
-        ? variants.data.variants.some(variant => variant.sku === line.sku)
-        : variants.data.baseSku === line.sku;
-      if (variants.data.productId !== product.productId || !matchesSku) continue;
-      const variant = variants.data.variants.find(item => item.sku === line.sku);
-      const found: Line = { ...line, name: product.name, image: variant?.image?.url ?? product.image?.url };
-      try {
-        const { data: current } = await fetchProductPrice(product.slug, line.sku, signal);
-        if (current.productId === product.productId && current.sku === line.sku) {
-          found.price = current.price.saleAmount ?? current.price.regularAmount;
-          found.currency = current.price.currency;
-        }
-      } catch { /* Show the item without an unconfirmed price. */ }
-      return found;
+    const { data } = await fetchProductPrice(slug, line.sku, AbortSignal.any([signal, AbortSignal.timeout(5000)]));
+    if (data.productId === productId && data.sku === line.sku) {
+      return { ...line, price: data.price.saleAmount ?? data.price.regularAmount, currency: data.price.currency };
     }
-  } catch { /* A catalog outage must not hide the order. */ }
+  } catch { /* Keep the product visible without an unconfirmed price. */ }
   return line;
 }
 
@@ -124,7 +116,10 @@ export function OrderList({ orders, reorderEnabled = false }: { orders: OrderSum
             if (payload && typeof payload === "object" && Array.isArray((payload as { data?: unknown }).data)) {
               const data = (payload as { data: unknown[] }).data;
               if (data.every(item => item && typeof item === "object" && typeof (item as Line).sku === "string" && Number.isSafeInteger((item as Line).quantity) && (item as Line).quantity > 0)) {
-                result = await Promise.all(data.map(item => enrichLine(item as Line, controller.signal)));
+                const orderLines = data as Line[];
+                if (controller.signal.aborted) return;
+                setLines(current => ({ ...current, [order.orderId]: orderLines }));
+                result = await Promise.all(orderLines.map(line => addCurrentPrice(line, controller.signal)));
               }
             }
           }
@@ -142,8 +137,8 @@ export function OrderList({ orders, reorderEnabled = false }: { orders: OrderSum
         <div className="orders-redesign__products">{lines[order.orderId] === undefined ? <p>Cargando productos…</p>
           : lines[order.orderId] === null ? <p>No pudimos cargar los productos de este pedido.</p>
           : (lines[order.orderId] ?? []).map(line => <div className="orders-redesign__line" key={line.sku}>
-            <img src={line.image ?? placeholder} alt="" loading="lazy" width="96" height="96" onError={event => { event.currentTarget.src = placeholder; }} />
-            <div><strong>{line.name ?? line.description ?? `Producto ${line.sku}`}</strong><small>SKU: {line.sku}</small><span>Cantidad: {line.quantity}</span>
+            <img src={line.product?.image?.url ?? placeholder} alt="" loading="lazy" width="96" height="96" onError={event => { event.currentTarget.src = placeholder; }} />
+            <div><strong>{line.product?.name ?? line.description ?? `Producto ${line.sku}`}</strong><small>SKU: {line.sku}</small><span>Cantidad: {line.quantity}</span>
               {line.price !== undefined && line.currency && <span>Precio actual: {new Intl.NumberFormat("es-PE", { style: "currency", currency: line.currency }).format(line.price)} c/u</span>}
             </div>
           </div>)}
