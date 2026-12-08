@@ -14,8 +14,8 @@ describe("order detail and shipment presentation", () => {
       orderId, state: "PAGADO", total: { amount: 139.90, currency: "PEN" }, createdAt: "2026-11-26T15:00:00Z",
     })));
     render(<OrderDetailContainer orderId={orderId} />);
-    expect(screen.queryByRole("link", { name: "Ver seguimiento" })).toBeNull();
-    const tracking = await screen.findByRole("link", { name: "Ver seguimiento" });
+    expect(screen.queryByRole("link", { name: "Seguir envío" })).toBeNull();
+    const tracking = await screen.findByRole("link", { name: "Seguir envío" });
     expect(tracking.getAttribute("href")).toBe("/mis-pedidos/PED-2026-00001/seguimiento");
     expect(screen.getByText(orderId)).toBeDefined();
     expect(screen.getByText("PAGADO")).toBeDefined();
@@ -34,7 +34,7 @@ describe("order detail and shipment presentation", () => {
     render(<OrderDetailContainer orderId={orderId} />);
 
     expect(screen.getByRole("status").textContent).toBe("Cargando detalle del pedido…");
-    expect(screen.queryByRole("link", { name: "Ver seguimiento" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Seguir envío" })).toBeNull();
     await act(async () => {
       resolveFirst(Response.json({ error: { code: "ORDER_UNAVAILABLE" } }, { status: 503 }));
     });
@@ -42,12 +42,12 @@ describe("order detail and shipment presentation", () => {
     expect(screen.queryByText(orderId)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
-    expect(await screen.findByRole("heading", { name: "Resumen" })).toBeDefined();
+    expect(await screen.findByRole("heading", { name: "Resumen de pago" })).toBeDefined();
     expect(screen.getByText(orderId)).toBeDefined();
     expect(screen.getByText(/139[.,]90/)).toBeDefined();
     expect(screen.getByText(/26 de noviembre de 2026/i)).toBeDefined();
     expect(screen.getByText("DESPACHADO")).toBeDefined();
-    expect(screen.getByRole("link", { name: "Ver seguimiento" }).getAttribute("href"))
+    expect(screen.getByRole("link", { name: "Seguir envío" }).getAttribute("href"))
       .toBe(`/mis-pedidos/${orderId}/seguimiento`);
 
     const steps = within(screen.getByRole("list", { name: "Avance del pedido" })).getAllByRole("listitem");
@@ -57,7 +57,31 @@ describe("order detail and shipment presentation", () => {
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
       `/api/orders/${orderId}`,
       `/api/orders/${orderId}`,
+      `/api/orders/${orderId}/lines`,
     ]);
+  });
+
+  it("shows historical line amounts, applied discount, shipping, destination and dated progress", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
+      orderId, state: "DESPACHADO", total: { amount: 91, currency: "PEN" }, createdAt: "2026-11-26T15:00:00Z",
+      payment: { subtotal: 90, discount: 11, shipping: 12 },
+      delivery: { address: "Avenida de prueba 123", district: "Chorrillos", province: "Lima",
+        department: "Lima", reference: "Referencia privada" },
+      billing: { address: "Dirección de facturación de prueba" },
+      history: [{ state: "DESPACHADO", at: "2026-11-27T15:30:00Z" }],
+    })).mockResolvedValueOnce(Response.json({ data: [{
+      sku: "POLO-AZUL-M", quantity: 2, description: "Polo azul", purchaseUnitPrice: { amount: 45, currency: "PEN" },
+    }] })));
+    render(<OrderDetailContainer orderId={orderId} />);
+    const table = await screen.findByRole("table", { name: "Productos del pedido" });
+    expect(within(table).getByText("Polo azul")).toBeDefined();
+    expect(within(table).getByText(/45[.,]00/)).toBeDefined();
+    expect(within(table).getByText(/90[.,]00/)).toBeDefined();
+    expect(screen.getByText("Avenida de prueba 123, Chorrillos, Lima")).toBeDefined();
+    expect(screen.queryByText(/Referencia privada|Dirección de facturación de prueba/)).toBeNull();
+    expect(screen.getByText("Descuento aplicado")).toBeDefined();
+    expect(screen.getByText(/12[.,]00/)).toBeDefined();
+    expect(document.querySelector('time[datetime="2026-11-27T15:30:00Z"]')).not.toBeNull();
   });
 
   it.each([
@@ -91,7 +115,7 @@ describe("order detail and shipment presentation", () => {
     render(<OrderDetailContainer orderId={orderId} />);
     await screen.findByRole("heading", { name: "Pedido no disponible" });
     expect(screen.queryByText(orderId)).toBeNull();
-    expect(screen.queryByRole("link", { name: "Ver seguimiento" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Seguir envío" })).toBeNull();
   });
 
   it.each([403, 404])("shows no tracking data when opening a denied URL (%s)", async (status) => {
