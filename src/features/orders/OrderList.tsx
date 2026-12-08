@@ -99,7 +99,7 @@ function StatusBadge({ state }: { state: string }) {
 }
 
 /** Responsive presentation of the current page of the customer's orders. */
-export function OrderList({ orders, reorderEnabled = false }: { orders: OrderSummary[]; reorderEnabled?: boolean }) {
+export function OrderList({ orders, reorderEnabled = false, selectiveReorder = false }: { orders: OrderSummary[]; reorderEnabled?: boolean; selectiveReorder?: boolean }) {
   const [lines, setLines] = useState<Record<string, Line[] | null>>({});
   useEffect(() => {
     const controller = new AbortController();
@@ -145,7 +145,7 @@ export function OrderList({ orders, reorderEnabled = false }: { orders: OrderSum
         </div>
         <div className="orders-redesign__aside"><span>Total pagado: <strong>{formatMoney(order)}</strong></span>
           <Link className="button button--secondary button--sm" href={`/mis-pedidos/${encodeURIComponent(order.orderId)}`}>Ver detalle</Link>
-          {reorderEnabled && <OrderReorderControl orderId={order.orderId} compact />}
+          {reorderEnabled && <OrderReorderControl selective={selectiveReorder} orderId={order.orderId} compact />}
         </div>
       </div>
     </article>)}</div>

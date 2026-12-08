@@ -14,7 +14,7 @@ function money(amount: number, currency: string) {
   return new Intl.NumberFormat("es-PE", { style: "currency", currency }).format(amount);
 }
 
-export function OrderDetailContainer({ orderId, reorderEnabled = false }: { orderId: string; reorderEnabled?: boolean }) {
+export function OrderDetailContainer({ orderId, reorderEnabled = false, selectiveReorder = false }: { orderId: string; reorderEnabled?: boolean; selectiveReorder?: boolean }) {
   type Result = { key: string } & ({ detail: OrderSummary } | { error: { code: string; message: string } });
   const [result, setResult] = useState<Result | null>(null);
   const [retry, setRetry] = useState(0);
@@ -56,7 +56,7 @@ export function OrderDetailContainer({ orderId, reorderEnabled = false }: { orde
       </section>
       <p className="order-detail-cta"><Link className="button button--primary button--md" href={`/mis-pedidos/${encodeURIComponent(detail.orderId)}/seguimiento`}>Ver seguimiento</Link></p>
       {reorderEnabled && <section className="order-detail-section" aria-labelledby="reorder-action-heading">
-        <OrderReorderControl orderId={orderId} />
+        <OrderReorderControl selective={selectiveReorder} orderId={orderId} />
       </section>}
     </>}
   </main>;
