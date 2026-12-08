@@ -78,13 +78,16 @@ export async function readOrderDetail(orderId: string, signal: AbortSignal): Pro
   return {
     orderId, state, total, createdAt,
     payment: { subtotal: asAmount(payment.subtotal), discount: asAmount(payment.discount), shipping: asAmount(payment.shipping) },
-    delivery: { address: asText(delivery.address), district: asText(delivery.district),
-      province: asText(delivery.province), department: asText(delivery.department) },
+    delivery: { district: asText(delivery.district), province: asText(delivery.province) },
     history: Array.isArray(fields.history) ? fields.history.filter(isMilestone) : [],
   };
 }
 
-function isOrderLine(value: unknown): value is OrderLine {
+type LineWithUncheckedImage = Omit<OrderLine, "product"> & {
+  product?: Omit<NonNullable<OrderLine["product"]>, "image"> & { image?: unknown };
+};
+
+function isOrderLine(value: unknown): value is LineWithUncheckedImage {
   if (!isRecord(value) || typeof value.sku !== "string" || !value.sku ||
       !Number.isSafeInteger(value.quantity) || Number(value.quantity) < 1 ||
       (value.description !== undefined && typeof value.description !== "string")) return false;
@@ -93,12 +96,19 @@ function isOrderLine(value: unknown): value is OrderLine {
       !Number.isFinite(price.amount) || price.amount < 0 || typeof price.currency !== "string" ||
       !/^[A-Z]{3}$/.test(price.currency))) return false;
   const product = value.product;
-  if (product === undefined) return true;
-  if (!isRecord(product) || typeof product.productId !== "string" || typeof product.slug !== "string" ||
-      typeof product.name !== "string") return false;
-  const image = product.image;
-  return image === undefined || (isRecord(image) && typeof image.url === "string" &&
-    image.url.startsWith("https://") && typeof image.alt === "string");
+  return product === undefined || (isRecord(product) && typeof product.productId === "string" &&
+    typeof product.slug === "string" && typeof product.name === "string");
+}
+
+function withSafeOrderLineImage(line: LineWithUncheckedImage): OrderLine {
+  const { product, ...rest } = line;
+  if (!product) return rest;
+  const { image, ...identity } = product;
+  if (!isRecord(image) || typeof image.url !== "string" || !image.url.startsWith("https://") ||
+      !URL.canParse(image.url) || typeof image.alt !== "string") {
+    return { ...rest, product: identity };
+  }
+  return { ...rest, product: { ...identity, image: { url: image.url, alt: image.alt } } };
 }
 
 export async function readOrderLines(orderId: string, signal: AbortSignal): Promise<OrderLine[]> {
@@ -108,7 +118,7 @@ export async function readOrderLines(orderId: string, signal: AbortSignal): Prom
   if (!isRecord(payload) || !Array.isArray(payload.data) || !payload.data.every(isOrderLine)) {
     throw new OrdersRequestError("INVALID_RESPONSE", "No pudimos interpretar los productos de este pedido.");
   }
-  return payload.data;
+  return payload.data.map(withSafeOrderLineImage);
 }
 
 export type ReorderAdjustmentReason =

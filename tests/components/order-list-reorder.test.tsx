@@ -26,6 +26,28 @@ describe("F-031 reorder action in order list", () => {
     expect(fetchMock.mock.calls.some(([url]) => url.includes("/price"))).toBe(false);
     expect(fetchMock.mock.calls.some(([url]) => url.includes("q=ENT22"))).toBe(false);
   });
+  it("keeps both products visible when one thumbnail is not HTTPS", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(Response.json({
+      data: url.endsWith("/lines") ? [
+        { sku: "POLO", quantity: 2, purchaseUnitPrice: { amount: 20, currency: "PEN" }, product: {
+          productId: "polo", slug: "polo", name: "Polo azul", image: { url: "http://images.example/polo.jpg", alt: "" },
+        } },
+        { sku: "MEDIAS", quantity: 1, product: {
+          productId: "medias", slug: "medias", name: "Medias negras", image: { url: "https://images.example/medias.jpg", alt: "" },
+        } },
+      ] : [],
+    }))));
+    const { container } = render(<OrderList orders={[{
+      orderId: "PED-2026-00001", state: "PAGADO", total: { amount: 50, currency: "PEN" },
+      createdAt: "2026-09-27T18:30:00.000Z",
+    }]} />);
+    expect(await screen.findByText("Polo azul")).toBeDefined();
+    expect(screen.getByText("Medias negras")).toBeDefined();
+    expect(screen.getByText(/Precio al que se compró:.*20[.,]00/)).toBeDefined();
+    expect(Array.from(container.querySelectorAll(".orders-redesign__line img"), image => image.getAttribute("src")))
+      .toEqual(["/images/product-placeholder.svg", "https://images.example/medias.jpg"]);
+  });
+
   it("shows historical quantity and total while catalog data is unavailable", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(new Response(
       url.includes("/lines") ? JSON.stringify({ data: [{ sku: "SKU-A", description: "Zapatilla azul", quantity: 2 }] })
