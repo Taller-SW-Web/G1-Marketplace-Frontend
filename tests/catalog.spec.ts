@@ -127,6 +127,42 @@ test("MOCK: recoverable provider 503 preserves q and retries", async ({
   await expect(page.locator(".product-card")).toHaveCount(8);
 });
 
+test("SIMULADA: browser timeout preserves q and retries successfully", async ({
+  page,
+}) => {
+  let productRequests = 0;
+  const searchTerms: string[] = [];
+  await page.route("**/api/catalog/products*", async (route) => {
+    productRequests += 1;
+    searchTerms.push(new URL(route.request().url()).searchParams.get("q") ?? "");
+    if (productRequests === 1) {
+      // Simulate a client-side transport timeout before the request reaches the BFF.
+      await route.abort("timedout");
+    } else {
+      // The retry goes only to the local BFF fixture configured as MOCK.
+      await route.continue();
+    }
+  });
+
+  await page.goto("/catalogo?q=polo");
+  await expect(page.locator('p[role="alert"]')).toContainText(
+    "No pudimos cargar",
+  );
+  await expect(page.getByRole("searchbox")).toHaveValue("polo");
+  await expect(page).toHaveURL("/catalogo?q=polo");
+  expect(productRequests).toBe(1);
+  expect(searchTerms).toEqual(["polo"]);
+
+  await page
+    .getByRole("region", { name: "Productos del catálogo" })
+    .getByRole("button", { name: "Reintentar" })
+    .click();
+  await expect(page.locator(".product-card")).toHaveCount(8);
+  await expect(page).toHaveURL("/catalogo?q=polo");
+  expect(productRequests).toBe(2);
+  expect(searchTerms).toEqual(["polo", "polo"]);
+});
+
 test("out-of-range page offers recovery without retry loop", async ({
   page,
 }) => {

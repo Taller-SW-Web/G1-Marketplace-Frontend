@@ -44,18 +44,19 @@ En el estado vacío el botón accesible **Limpiar búsqueda** y el enlace **Ver 
 
 ## Regresiones focales simuladas
 
-Se corrigieron las aserciones/selectores obsoletos de dos pruebas existentes; no se agregaron casos duplicados. En `tests/catalog.spec.ts` las tres pruebas focales pasaron con la configuración estándar:
+Se corrigieron las aserciones/selectores obsoletos de dos pruebas existentes. En `tests/catalog.spec.ts` se añadió un caso determinista de timeout de transporte simulado en la capa del navegador y reintento hacia el BFF local configurado como MOCK; no llama a G6 ni representa un timeout integrado. Las cuatro pruebas focales pasaron con la configuración estándar:
 
 ```text
-CI=1 NEXT_TELEMETRY_DISABLED=1 npx playwright test --config playwright.config.ts tests/catalog.spec.ts -g 'MOCK: slow old response cannot overwrite new query|MOCK: recoverable provider 503 preserves q and retries|query 1/121 characters never requests products'
-3 passed (11.7s)
+CI=1 NEXT_TELEMETRY_DISABLED=1 npx playwright test --config playwright.config.ts tests/catalog.spec.ts -g 'SIMULADA: browser timeout preserves q and retries successfully|MOCK: slow old response cannot overwrite new query|MOCK: recoverable provider 503 preserves q and retries|query 1/121 characters never requests products'
+4 passed (10.2s)
 ```
 
 - La carrera demora 650 ms la respuesta anterior de `running` y comprueba que no reemplace los resultados de `polo`.
 - El 503 y el reintento se simulan con `page.route`; este test está marcado **MOCK** y no representa un fallo REAL de G6.
+- El caso **SIMULADA** aborta la primera petición del navegador con `timedout`; el segundo intento llega únicamente al BFF local con `BFF_MODE=mock`. No simula ni acredita timeout de G6/APIM, timeout de BFF o propagación upstream.
 - El caso 1/121 comprueba que no se haga la llamada de productos.
 
-El runner de Backend del test registra errores Prisma de la llamada automática `/api/cart/current` porque su fixture apunta a `127.0.0.1:1`; los tres asserts de búsqueda pasaron. `npm run typecheck`, `npx eslint tests/catalog.spec.ts` y `npm run build` pasaron. El primer build ejecutado dentro del sandbox restringido recibió salida vacía de `tsc --showConfig` (`spawnSync /usr/bin/node-22 EPERM` al diagnosticar); el mismo build pasó completo cuando se permitió la ejecución local de procesos.
+Validación local en worktree limpio de Frontend `50d32a1189722e0976de968b491e958a60c49ee`; Playwright levantó FE `127.0.0.1:3100` y Backend local `28ab802` en `BFF_MODE=mock`, `CATALOG_SOURCE=mock`, `USE_MOCKS=true`. `npm run build`, `npm run typecheck`, `npx eslint tests/catalog.spec.ts` y los cuatro casos focales pasaron. El runner registra errores Prisma de la llamada automática `/api/cart/current` porque la fixture apunta a `127.0.0.1:1`; esto es ajeno a las solicitudes de catálogo y los cuatro asserts focales pasaron. La prueba no llama a G6 ni a un proveedor real.
 
 ## Pendientes de #30
 
