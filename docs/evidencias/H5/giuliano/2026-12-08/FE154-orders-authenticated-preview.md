@@ -25,6 +25,18 @@ El backend valida un solo origen exacto. Tras restaurar el alias QA, nuevas oper
 
 Giuliano indicó que volvió a configurar el origen para el Preview #241, inició sesión y confirmó que la lista «Mis pedidos», el detalle de un pedido y el seguimiento cargaron correctamente. No compartió capturas ni IDs de request para esta segunda ejecución; se registra como confirmación manual del operador. Al recibir su confirmación, restauré `G1_WEB_ORIGIN` a `qa/c001-staging` nuevamente. El despliegue `dep-dcbpd2brjlhs73c9a0rg` quedó `live` a las 05:33:37 UTC del 08/12/2026 sobre el commit Backend `8c86e65ca5fb25e9cce71a209d93430700fc3991`.
 
+## Revisión adicional de Inicio, carrito y favoritos · 08/12/2026
+
+La Preview vigente de la rama es el deployment Vercel `dpl_BydBg7acVzWSYxbYYNJ6daZotwHf`, `READY`, SHA `0f0d7d05c27a20132eb747241c1ec7bfd55742c0`, `target: null` (Preview). En el navegador autenticado se hicieron lecturas GET y no se modificaron favoritos ni carrito.
+
+| Vista | Resultado observado | Límite |
+| --- | --- | --- |
+| V-005 · Inicio | `GET /api/catalog/home` devolvió `200`, `X-Catalog-Source: REAL`, 11 categorías y 1 destacado. La UI mostró Categorías, Destacados y beneficios; las cuatro secciones `.home-reveal` tenían texto, `visibility: visible` y `opacity: 1`; no había `role=alert`. Se pausó el carrusel para la captura estable. [Captura sin encabezado de cuenta](../../UX-013-014-estados/retest/v005-preview-0f0d-home-2026-12-08.png). | Confirma la carga integrada positiva y que no queda en blanco tras cargar. No se reprodujo una falla ni el reintento en esta versión; la captura no prueba `503 → Reintentar → 200`. |
+| V-008 · Carrito | `GET /api/cart/current` devolvió `200` con estado `OK` y 1 línea; se mostró el resumen del carrito, sin alertas. | No apareció `X-Cart-Source`; no se guardaron nombres, IDs ni precios. No se prueba la degradación con un proveedor caído. |
+| V-009 · Favoritos | La vista mostró «Aún no tienes favoritos», sin alertas. `GET /api/wishlist` devolvió `200` con lista vacía. | No apareció `X-Wishlist-Source` ni ID de request; no se atribuye la respuesta a una fuente REAL sin esa trazabilidad. |
+
+Los dos endpoints de wishlist/cart y sus estados vacíos/positivos ayudan a revisar la interfaz, pero no reemplazan la traza de G7 ni los casos negativos y recuperación.
+
 ## Alcance pendiente de FE #154
 
 Este retest cubre la lectura autenticada de lista, un detalle y el estado de seguimiento anterior al despacho. No acredita los demás estados de las 17 vistas, registro/recuperación de cuenta, favoritos, fallos integrados con recuperación en Catálogo, ni los escenarios de Checkout. Tampoco reemplaza la revisión UX independiente. V-005 conserva evidencia reportada de proveedor real y recuperación desde el navegador, pero el reintento automatizado para revisar el estado visual corregido en el Preview actual quedó esperando y no produjo nueva evidencia.
