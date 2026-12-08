@@ -77,8 +77,9 @@ export function OrderDetailContainer({ orderId, reorderEnabled = false, selectiv
           <OrderPayment detail={detail} />
           <section className="order-detail-section order-detail-delivery">
             <h2>Datos de entrega</h2>
-            <p><DetailIcon name="delivery" /><span>{Array.from(new Set([detail.delivery?.district, detail.delivery?.province].filter(Boolean))).join(", ")
-              || "Ubicación de entrega no disponible."}</span></p>
+            <p><DetailIcon name="delivery" /><span>{Array.from(new Set([detail.delivery?.address, detail.delivery?.district, detail.delivery?.province,
+              detail.delivery?.department].filter(Boolean))).join(", ")
+              || "Dirección de entrega no disponible."}</span></p>
           </section>
           {reorderEnabled && <section className="order-detail-section order-detail-reorder" aria-labelledby="reorder-action-heading">
             <OrderReorderControl selective={selectiveReorder} orderId={orderId} />

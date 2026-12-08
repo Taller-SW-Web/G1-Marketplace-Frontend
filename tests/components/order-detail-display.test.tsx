@@ -65,7 +65,9 @@ describe("order detail and shipment presentation", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
       orderId, state: "DESPACHADO", total: { amount: 91, currency: "PEN" }, createdAt: "2026-11-26T15:00:00Z",
       payment: { subtotal: 90, discount: 11, shipping: 12 },
-      delivery: { address: "Avenida de prueba 123", district: "Chorrillos", province: "Lima", department: "Departamento de prueba" },
+      delivery: { address: "Avenida de prueba 123", district: "Chorrillos", province: "Lima",
+        department: "Lima", reference: "Referencia privada" },
+      billing: { address: "Dirección de facturación de prueba" },
       history: [{ state: "DESPACHADO", at: "2026-11-27T15:30:00Z" }],
     })).mockResolvedValueOnce(Response.json({ data: [{
       sku: "POLO-AZUL-M", quantity: 2, description: "Polo azul", purchaseUnitPrice: { amount: 45, currency: "PEN" },
@@ -75,8 +77,8 @@ describe("order detail and shipment presentation", () => {
     expect(within(table).getByText("Polo azul")).toBeDefined();
     expect(within(table).getByText(/45[.,]00/)).toBeDefined();
     expect(within(table).getByText(/90[.,]00/)).toBeDefined();
-    expect(screen.getByText("Chorrillos, Lima")).toBeDefined();
-    expect(screen.queryByText(/Avenida de prueba|Departamento de prueba/)).toBeNull();
+    expect(screen.getByText("Avenida de prueba 123, Chorrillos, Lima")).toBeDefined();
+    expect(screen.queryByText(/Referencia privada|Dirección de facturación de prueba/)).toBeNull();
     expect(screen.getByText("Descuento aplicado")).toBeDefined();
     expect(screen.getByText(/12[.,]00/)).toBeDefined();
     expect(document.querySelector('time[datetime="2026-11-27T15:30:00Z"]')).not.toBeNull();

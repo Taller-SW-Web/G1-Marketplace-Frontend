@@ -7,7 +7,7 @@ export type OrderSummary = {
 
 export type OrderDetail = OrderSummary & {
   payment?: { subtotal?: number; discount?: number; shipping?: number };
-  delivery?: { district?: string; province?: string };
+  delivery?: { address?: string; district?: string; province?: string; department?: string };
   history?: Array<{ state: string; at: string }>;
 };
 

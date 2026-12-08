@@ -78,7 +78,8 @@ export async function readOrderDetail(orderId: string, signal: AbortSignal): Pro
   return {
     orderId, state, total, createdAt,
     payment: { subtotal: asAmount(payment.subtotal), discount: asAmount(payment.discount), shipping: asAmount(payment.shipping) },
-    delivery: { district: asText(delivery.district), province: asText(delivery.province) },
+    delivery: { address: asText(delivery.address), district: asText(delivery.district),
+      province: asText(delivery.province), department: asText(delivery.department) },
     history: Array.isArray(fields.history) ? fields.history.filter(isMilestone) : [],
   };
 }
