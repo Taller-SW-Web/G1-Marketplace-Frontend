@@ -27,6 +27,7 @@ export interface ProductVariantDTO {
 export interface ProductVariantsDTO {
   productId: string;
   hasVariants: boolean;
+  baseSku?: string;
   attributes: VariantAttributeDTO[];
   variants: ProductVariantDTO[];
 }
