@@ -182,9 +182,14 @@ export async function getCartApi(useMock: boolean = true): Promise<CartSnapshot>
       subtotal,
     };
   }
-  const res = await fetch('/api/cart/current', {
-    credentials: 'include',
-  });
+  let res: Response;
+  try {
+    res = await fetch('/api/cart/current', {
+      credentials: 'include',
+    });
+  } catch (error: unknown) {
+    throw new Error('No pudimos cargar la información de tu carrito. Inténtalo nuevamente.', { cause: error });
+  }
   if (!res.ok) {
     throw new Error(`Error ${res.status}: no se pudo obtener el carrito del backend`);
   }
