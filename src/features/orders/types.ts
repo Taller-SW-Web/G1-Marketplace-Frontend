@@ -5,6 +5,20 @@ export type OrderSummary = {
   createdAt: string;
 };
 
+export type OrderDetail = OrderSummary & {
+  payment?: { subtotal?: number; discount?: number; shipping?: number };
+  delivery?: { address?: string; district?: string; province?: string; department?: string };
+  history?: Array<{ state: string; at: string }>;
+};
+
+export type OrderLine = {
+  sku: string;
+  quantity: number;
+  description?: string;
+  product?: { productId: string; slug: string; name: string; image?: { url: string; alt: string } };
+  purchaseUnitPrice?: OrderSummary["total"];
+};
+
 export type OrderTracking = {
   state: string;
   estimatedDelivery?: string;
