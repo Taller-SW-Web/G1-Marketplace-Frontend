@@ -21,28 +21,35 @@ interface Props {
 export function FavoriteVariantDialog({ variant, onClose, onAdded }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const [cartError, setCartError] = useState<string | null>(null);
+  const [cartErrorState, setCartErrorState] = useState<{ productId: string; message: string } | null>(null);
   const activeProductIdRef = useRef<string | null>(null);
-  activeProductIdRef.current = variant?.productId ?? null;
+
+  const cartError = variant && cartErrorState?.productId === variant.productId ? cartErrorState.message : null;
 
   const { isBusy, addItem } = useAddCartItem({
     useMock: false,
     onSuccess: () => {
       const productId = activeProductIdRef.current;
-      setCartError(null);
+      setCartErrorState(null);
       dialogRef.current?.close("added");
       if (productId) onAdded(productId);
     },
     onError: (result) => {
-      setCartError(result.message || "No pudimos agregar esta variante al carrito.");
+      const productId = activeProductIdRef.current;
+      if (productId) {
+        setCartErrorState({
+          productId,
+          message: result.message || "No pudimos agregar esta variante al carrito.",
+        });
+      }
     },
   });
 
   useEffect(() => {
+    activeProductIdRef.current = variant?.productId ?? null;
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (variant) {
-      setCartError(null);
       if (!dialog.open && typeof dialog.showModal === "function") {
         dialog.showModal();
       }
@@ -91,7 +98,7 @@ export function FavoriteVariantDialog({ variant, onClose, onAdded }: Props) {
   const handleAdd = useCallback(
     (payload: AddToCartPayload) => {
       if (!variant) return;
-      setCartError(null);
+      setCartErrorState(null);
       void addItem(
         { sku: payload.sku, productId: variant.productId, quantity: payload.quantity },
         { name: variant.name, imageUrl: variant.image?.url },
