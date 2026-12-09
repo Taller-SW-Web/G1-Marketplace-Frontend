@@ -275,6 +275,62 @@ describe("order detail and shipment presentation", () => {
     expect(screen.queryByText(/Av\. de prueba|c\*\*\*@correo\.com|Polo azul/)).toBeNull();
   });
 
+  it("moves from preparation to the logistics view as soon as G2 creates the shipment", async () => {
+    const responses = [
+      Response.json({ error: { code: "TRACKING_NOT_READY" }, orderState: "EN_PREPARACION" }, { status: 202 }),
+      Response.json({ data: { state: "PENDIENTE_ASIGNACION", stateLabel: "En centro de despacho", milestones: [] } }),
+      Response.json({ data: { state: "ASIGNADO", stateLabel: "Asignado a repartidor", milestones: [
+        { state: "PENDIENTE_ASIGNACION", label: "En centro de despacho", at: "2026-12-07T14:00:00Z" },
+        { state: "ASIGNADO", label: "Asignado a repartidor", at: "2026-12-07T15:00:00Z" },
+      ] } }),
+    ];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/tracking")
+      ? responses.shift() : Response.json({ data: [] })));
+    render(<ShipmentTrackingContainer orderId="PED-TEST" />);
+
+    expect(await screen.findByRole("heading", { name: "Tu pedido está en preparación" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar seguimiento" }));
+    expect(await screen.findByLabelText("Estado actual: En centro de despacho")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar seguimiento" }));
+    expect(await screen.findByLabelText("Estado actual: Asignado a repartidor")).toBeDefined();
+    expect(screen.getByText("Asignado a repartidor", { selector: "strong" }).closest("li")?.getAttribute("aria-current")).toBe("step");
+  });
+
+  it.each(["both", "latest", "no-new-milestone"] as const)("refreshes after an unsuccessful delivery (%s)", async (history) => {
+    const firstDeparture = { state: "EN_CAMINO", label: "En camino", at: "2026-12-07T16:00:00Z" };
+    const failed = { state: "FALLIDO", label: "No entregado, regresando al centro", at: "2026-12-07T18:00:00Z" };
+    const secondDeparture = { state: "EN_CAMINO", label: "En camino", at: "2026-12-09T16:00:00Z" };
+    const retryMilestones = history === "both" ? [firstDeparture, failed, secondDeparture, secondDeparture]
+      : history === "latest" ? [secondDeparture] : [firstDeparture, failed];
+    const responses = [
+      Response.json({ data: { state: "FALLIDO", stateLabel: failed.label, milestones: [firstDeparture, failed] } }),
+      Response.json({ data: { state: "EN_CAMINO", stateLabel: "En camino", estimatedDelivery: "2026-12-09", milestones: retryMilestones } }),
+      Response.json({ data: { state: "DEVUELTO_A_ORIGEN", stateLabel: "Devuelto a origen", milestones: [
+        firstDeparture, failed, { state: "DEVUELTO_A_ORIGEN", label: "Devuelto a origen", at: "2026-12-09T19:00:00Z" },
+      ] } }),
+    ];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/tracking")
+      ? responses.shift() : Response.json({ data: [] })));
+    render(<ShipmentTrackingContainer orderId="PED-TEST" />);
+
+    expect(await screen.findByRole("heading", { name: "No se pudo entregar" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar seguimiento" }));
+    expect(await screen.findByLabelText("Estado actual: En camino")).toBeDefined();
+    expect(screen.queryByRole("heading", { name: "No se pudo entregar" })).toBeNull();
+    expect(screen.getByText(/miércoles,? 9 de diciembre/i)).toBeDefined();
+    const departures = screen.getAllByText("En camino", { selector: "strong" });
+    expect(departures).toHaveLength(history === "latest" ? 1 : 2);
+    const active = departures.at(-1)?.closest("li");
+    expect(active?.getAttribute("aria-current")).toBe("step");
+    expect(active?.querySelector("time")?.dateTime).toBe(history === "no-new-milestone" ? undefined : secondDeparture.at);
+    expect(Boolean(screen.queryByText("No entregado", { selector: "strong" }))).toBe(history !== "latest");
+
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar seguimiento" }));
+    expect(await screen.findByRole("heading", { name: "Despacho cerrado" })).toBeDefined();
+    expect(screen.queryByRole("heading", { name: "Entrega estimada" })).toBeNull();
+    expect(screen.getByText("Devuelto al origen", { selector: "strong" }).closest("li")?.getAttribute("aria-current")).toBe("step");
+  });
+
   it("shows the shipment timeline without exposing private source fields", () => {
     const fixtureWithExtraFields = {
       state: "DESPACHADO",

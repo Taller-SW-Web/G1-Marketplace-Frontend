@@ -1,6 +1,6 @@
 import type {
   OrdersHistoryResponse,
-  OrderTracking,
+  OrderTrackingResponse,
   OrdersSource,
   OrderSummary,
   OrderDetail,
@@ -227,9 +227,12 @@ export async function reorderOrder(orderId: string, idempotencyKey: string, item
   return data;
 }
 
-export async function readOrderTracking(orderId: string, signal: AbortSignal): Promise<OrderTracking | null> {
+export async function readOrderTracking(orderId: string, signal: AbortSignal): Promise<OrderTrackingResponse> {
   const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/tracking`, { signal, cache: "no-store" });
-  if (response.status === 202) return null;
+  if (response.status === 202) {
+    const pending: unknown = await response.json().catch(() => null);
+    return isRecord(pending) && pending.orderState === "EN_PREPARACION" ? { orderState: pending.orderState } : null;
+  }
   if (response.status === 401) {
     throw new OrdersRequestError("UNAUTHENTICATED", "Tu sesión venció. Inicia sesión para volver a consultar tus pedidos.");
   }
@@ -257,8 +260,11 @@ export async function readOrderTracking(orderId: string, signal: AbortSignal): P
   const deliveryText = (value: unknown) => typeof value === "string" ? value.trim() || undefined : undefined;
   return {
     state: data.state,
+    stateLabel: deliveryText(data.stateLabel),
     estimatedDelivery: typeof data.estimatedDelivery === "string" ? data.estimatedDelivery : undefined,
-    milestones: data.milestones,
+    milestones: data.milestones.map(({ state, at, ...fields }) => ({
+      state, at, label: isRecord(fields) ? deliveryText(fields.label) : undefined,
+    })),
     orderMilestones: Array.isArray(data.orderMilestones) ? data.orderMilestones.filter(isMilestone) : undefined,
     delivery: {
       address: deliveryText(delivery.address), district: deliveryText(delivery.district),

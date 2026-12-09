@@ -19,14 +19,19 @@ export type OrderLine = {
   purchaseUnitPrice?: OrderSummary["total"];
 };
 
+export type TrackingMilestone = { state: string; at: string; label?: string };
+
 export type OrderTracking = {
   state: string;
+  stateLabel?: string;
   estimatedDelivery?: string;
-  milestones: Array<{ state: string; at: string }>;
-  orderMilestones?: Array<{ state: string; at: string }>;
+  milestones: TrackingMilestone[];
+  orderMilestones?: TrackingMilestone[];
   delivery?: OrderDetail["delivery"];
   maskedContact?: { email?: string; phone?: string };
 };
+
+export type OrderTrackingResponse = OrderTracking | { orderState: "EN_PREPARACION" } | null;
 
 export type OrdersPageData = {
   number: number;

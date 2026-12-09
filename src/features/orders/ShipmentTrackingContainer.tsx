@@ -7,12 +7,12 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { TrackingIllustration } from "@/shared/ui/Illustrations";
 import { OrdersRequestError, readOrderLines, readOrderTracking } from "./api";
 import { isShipmentInTransit, shipmentLabel, shipmentStage, shipmentTone, ShipmentTimeline, TrackingIcon } from "./ShipmentTimeline";
-import type { OrderLine, OrderTracking } from "./types";
+import type { OrderLine, OrderTracking, OrderTrackingResponse } from "./types";
 import "./orders-ux.css";
 import "./shipment-tracking.css";
 
 type TrackingError = { code: string; message: string };
-type TrackingResult = { key: string; orderId: string; data?: OrderTracking | null; checkedAt?: string; error?: TrackingError };
+type TrackingResult = { key: string; orderId: string; data?: OrderTrackingResponse; checkedAt?: string; error?: TrackingError };
 
 const localDay = new Intl.DateTimeFormat("es-PE", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Lima" });
 const localDateTime = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Lima" });
@@ -27,11 +27,18 @@ export function ShipmentTrackingContainer({ orderId }: { orderId: string }) {
   const key = orderId + ":" + retry;
   const current = result?.orderId === orderId ? result : undefined;
   const loading = current?.key !== key;
-  const data = current?.data;
+  const response = current?.data;
+  const preparing = response != null && "orderState" in response;
+  const data = preparing ? null : response;
   const error = loading ? undefined : current?.error;
   const denied = error?.code === "ORDER_NOT_AVAILABLE";
   const unauthenticated = error?.code === "UNAUTHENTICATED";
   const available = Boolean(data);
+  const state = data?.state;
+  const stage = state ? shipmentStage(state) : undefined;
+  const badgeIcon = stage === "FALLIDO" ? "badge-failed" : stage === "DEVUELTO_A_ORIGEN" ? "badge-returned" : undefined;
+  const stateLabel = state ? shipmentLabel(state, data?.stateLabel) : undefined;
+  const badgeLabel = stage === "FALLIDO" ? "Entrega fallida" : stateLabel;
   const backHref = "/mis-pedidos/" + encodeURIComponent(orderId);
 
   useEffect(() => {
@@ -88,9 +95,11 @@ export function ShipmentTrackingContainer({ orderId }: { orderId: string }) {
         }}>Copiar</Button>}
       </div>
       {data && <>
-        <span className={"order-status tracking-state order-status--" + shipmentTone(data.state)} aria-label={"Estado actual: " + shipmentLabel(data.state)}>
-          {isShipmentInTransit(data.state) ? <><TrackingIcon name="truck" className="tracking-mobile-icon" /><TrackingIcon name="desktop-truck" className="tracking-desktop-icon" /></> : <span className="order-status__dot" aria-hidden="true" />}
-          {shipmentLabel(data.state)}
+        <span className={"order-status tracking-state order-status--" + shipmentTone(data.state)} aria-label={"Estado actual: " + badgeLabel}>
+          {badgeIcon ? <TrackingIcon name={badgeIcon} /> : isShipmentInTransit(data.state)
+            ? <><TrackingIcon name="truck" className="tracking-mobile-icon" /><TrackingIcon name="desktop-truck" className="tracking-desktop-icon" /></>
+            : <span className="order-status__dot" aria-hidden="true" />}
+          {badgeLabel}
         </span>
         {isShipmentInTransit(data.state) && <p className="tracking-status-note">Tu pedido ya fue despachado.</p>}
         {current?.checkedAt && <p className="tracking-consulted" aria-live="polite"><TrackingIcon name="clock" className="tracking-desktop-icon" />Última consulta <time dateTime={current.checkedAt}>{localDateTime.format(new Date(current.checkedAt))}</time></p>}
@@ -104,7 +113,9 @@ export function ShipmentTrackingContainer({ orderId }: { orderId: string }) {
       actions={denied ? undefined : unauthenticated ? <Link className="button button--primary button--md" href="/login?returnTo=%2Fmis-pedidos">Iniciar sesión</Link>
         : <Button variant="primary" onClick={() => setRetry(value => value + 1)}>Reintentar</Button>} />}
     {data === null && !loading && !error && <EmptyState className="tracking-pending" icon={<TrackingIllustration />}
-      title="El pedido aún no está en despacho" description="Puedes volver a consultar cuando cambie el estado." actions={refresh} />}
+      title={preparing ? "Tu pedido está en preparación" : "El pedido aún no está en despacho"}
+      description={preparing ? "Podrás ver los avances del envío cuando el centro de despacho reciba tu pedido." : "Puedes volver a consultar cuando cambie el estado."}
+      actions={refresh} />}
     {data && <div className="tracking-layout">
       <div className="tracking-context">
         <DeliveryDate tracking={data} />
@@ -112,7 +123,7 @@ export function ShipmentTrackingContainer({ orderId }: { orderId: string }) {
         <TrackingProducts lines={products?.orderId === orderId ? products.lines : undefined} />
       </div>
       <div className="tracking-main">
-        <ShipmentTimeline state={data.state} milestones={data.milestones} orderMilestones={data.orderMilestones} />
+        <ShipmentTimeline state={data.state} stateLabel={data.stateLabel} milestones={data.milestones} orderMilestones={data.orderMilestones} />
         <div className="tracking-refresh">
           {error && <p role="alert" className="tracking-update-error">{error.message}</p>}
           {refresh}
@@ -127,7 +138,17 @@ export function ShipmentTrackingContainer({ orderId }: { orderId: string }) {
 }
 
 function DeliveryDate({ tracking }: { tracking: OrderTracking }) {
-  const delivered = shipmentStage(tracking.state) === "ENTREGADO";
+  const stage = shipmentStage(tracking.state);
+  if (stage === "FALLIDO") return <section className="order-detail-section tracking-eta tracking-incident tracking-incident--failed">
+    <h2>No se pudo entregar</h2>
+    <p>El paquete está regresando al centro de despacho.</p>
+    <p className="tracking-incident-note">Próxima fecha de entrega por confirmar.</p>
+  </section>;
+  if (stage === "DEVUELTO_A_ORIGEN") return <section className="order-detail-section tracking-eta tracking-incident tracking-incident--returned">
+    <h2>Despacho cerrado</h2>
+    <p>El paquete volvió al centro y la entrega se cerró sin completarse.</p>
+  </section>;
+  const delivered = stage === "ENTREGADO";
   const cancelled = shipmentTone(tracking.state) === "cancelled";
   const deliveredAt = [...tracking.milestones]
     .filter(({ state }) => shipmentStage(state) === "ENTREGADO")
