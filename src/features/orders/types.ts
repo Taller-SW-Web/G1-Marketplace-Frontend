@@ -23,6 +23,9 @@ export type OrderTracking = {
   state: string;
   estimatedDelivery?: string;
   milestones: Array<{ state: string; at: string }>;
+  orderMilestones?: Array<{ state: string; at: string }>;
+  delivery?: OrderDetail["delivery"];
+  maskedContact?: { email?: string; phone?: string };
 };
 
 export type OrdersPageData = {
