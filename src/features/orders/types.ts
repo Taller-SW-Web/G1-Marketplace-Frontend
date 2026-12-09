@@ -32,8 +32,10 @@ export type OrdersPageData = {
   totalPages: number;
 };
 
+export type OrderHistoryEntry = OrderSummary & { lines?: OrderLine[] };
+
 export type OrdersHistoryResponse = {
-  data: OrderSummary[];
+  data: OrderHistoryEntry[];
   page: OrdersPageData;
 };
 
