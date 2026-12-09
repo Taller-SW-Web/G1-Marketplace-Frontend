@@ -61,6 +61,32 @@
 .tracking-event--pending .tracking-event__content { color: var(--text-secondary); }
 .tracking-event--pending .tracking-event__marker { color: var(--text-secondary); background: var(--surface-subtle); }
 
+.tracking-page .order-status--failed { color: var(--warning-strong); background: var(--warning-background); border-color: var(--warning); }
+.tracking-page .order-status--returned { color: var(--error-strong); background: var(--error-background); border-color: var(--error); }
+.tracking-page .tracking-incident--failed { background: var(--warning-background); border: 1px solid var(--warning); }
+.tracking-page .tracking-incident--returned { background: var(--error-background); border: 1px solid var(--error); }
+.tracking-incident p { margin: 0; }
+.tracking-incident p + p { margin-top: var(--spacing-xs); }
+.tracking-incident-note { font-size: .875rem; color: var(--text-secondary); }
+
+.tracking-events--logistics li {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-sm);
+}
+.tracking-events--logistics li:not(:last-child)::before { content: none; }
+.tracking-events--logistics .tracking-event__marker { display: inline-flex; width: auto; height: auto; border: 0; background: transparent; }
+.tracking-events--logistics .tracking-event__content { padding: 0; color: var(--text-primary); background: transparent; }
+.tracking-events--logistics .tracking-event--active { background: var(--info-background); }
+.tracking-events--logistics .tracking-event--failed { background: var(--warning-background); }
+.tracking-events--logistics .tracking-event--returned,
+.tracking-events--logistics .tracking-event--cancelled { background: var(--error-background); }
+.tracking-events--logistics .tracking-event--delivered { background: #eaf8ed; }
+.tracking-events--logistics .tracking-event__content time { white-space: nowrap; }
+
+
 @media (max-width: 48rem) {
   .tracking-desktop-icon { display: none; }
   .tracking-mobile-icon { display: inline-block; }
@@ -81,4 +107,6 @@
   .tracking-layout > *, .tracking-context > *, .tracking-main > * { grid-column: 1; grid-row: auto; }
   .tracking-refresh .button { width: 100%; }
   .tracking-event__content time, .tracking-event__content small { flex-basis: 100%; margin-inline-start: 0; }
+  .tracking-events--logistics .tracking-event__content time { flex-basis: auto; margin-inline-start: auto; }
+
 }
