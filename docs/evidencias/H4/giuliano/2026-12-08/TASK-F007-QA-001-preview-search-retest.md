@@ -35,6 +35,21 @@ Capturas aportadas por Giuliano:
 - [Recuperación HTTP 200 y 18 productos](./fe30-search-retry-chrome/02-retry-200.png)
 - [Headers de la respuesta REAL](./fe30-search-retry-chrome/03-response-headers.png)
 
+## Timeout simulado en la UI y reintento REAL · 08/12/2026, 21:56–21:58 Lima
+
+En el mismo Preview de `develop` (`408a93b`), Giuliano armó en DevTools Console un `window.fetch` shim de una sola coincidencia para `GET /api/catalog/products?q=adidas`. El shim devolvió al cliente un objeto `Response` HTTP `504` con `code=CATALOG_TIMEOUT`; el ID sintético registrado por Console fue `672a075d-47f4-4241-a71a-9e9b9c2a381c`. La UI mostró «El catálogo tardó demasiado en responder. Inténtalo nuevamente.» y conservó la consulta `adidas`.
+
+Al pulsar **Reintentar**, el shim dejó pasar la llamada real de la aplicación. La UI volvió a mostrar 18 productos. DevTools mostró la solicitud `products?q=adidas` con HTTP `200`; Giuliano confirmó `X-Catalog-Source: REAL` y compartió `X-Request-Id: a47a0bda-2b36-4fe7-87b1-637856d7648c`.
+
+Capturas:
+
+- [UI con timeout y consulta conservada](./fe30-search-retry-chrome/04-timeout-simulado-ui.png)
+- [Reintento 200 y 18 productos](./fe30-search-retry-chrome/05-retry-real-200.png)
+
+**Alcance:** el 504 fue simulado dentro de la pestaña; no fue una respuesta enviada por el BFF de Vercel ni aparece como transacción de red en Network. Este caso verifica que la UI interpreta `CATALOG_TIMEOUT` y conserva `q`; el reintento posterior sí llegó a la API real y su respuesta se etiquetó `REAL`. La respuesta de 504 de backend está cubierta aparte por la simulación desplegada del `CatalogModule` en [BE #49 PR #560](https://github.com/Taller-SW-Web/G1-Marketplace-Backend/pull/560), contra un fixture loopback y marcada `SIMULADA; NO-G6`.
+
+Se consultaron en modo lectura los logs de Render staging para `a47a0bda-2b36-4fe7-87b1-637856d7648c` en la ventana 02:57:30–03:00:00Z; esa consulta no encontró el ID. Por eso no se afirma correlación de esta nueva llamada con Render/G6. La correlación de la repetición anterior, request `7e03437b-e059-4a48-a614-8fcf9d991959`, permanece documentada arriba.
+
 Esta prueba confirma el manejo de un fallo de transporte simulado en el navegador y la recuperación de la UI. No representa un `503`/timeout HTTP del BFF ni una falla de G6/APIM, y no acredita trazabilidad upstream.
 
 ## Staging BFF en la ventana coordinada
@@ -78,8 +93,8 @@ Validación local: Playwright inicia FE en `127.0.0.1:3100` y Backend local `28a
 
 Con la aclaración de Jim, se aceptan fallos simulados siempre que la prueba ejercite nuestros despliegues y se identifique como simulación. Por ello, #30 no depende de que G6/OPS u otro grupo modifique su servicio ni de obtener una traza upstream; esos gates de integración se siguen en Backend #49, no en esta QA funcional.
 
-El error y la recuperación ya se probaron en el Preview desplegado de `develop` (`408a93b`): DevTools bloqueó la solicitud de búsqueda, la UI conservó `q` y mostró el estado de error, y al retirar el bloqueo el reintento devolvió `200 REAL` con 18 productos. La solicitud exitosa quedó correlacionada con el log de Render staging.
+El error de transporte y la recuperación ya se probaron en el Preview desplegado de `develop` (`408a93b`): DevTools bloqueó la búsqueda, la UI conservó `q` y mostró el estado de error; al retirar el bloqueo, el reintento devolvió `200 REAL` con 18 productos. El request `7e03437b-e059-4a48-a614-8fcf9d991959` quedó correlacionado con el log de Render staging.
 
-La prueba explícita de timeout sí necesita una corrida contra un Preview propio: el caso `504 CATALOG_TIMEOUT` y el `route.abort('timedout')` están cubiertos por regresiones Playwright locales, pero aún no se ejecutaron contra el build desplegado. En el Preview, el runner debe interceptar la primera solicitud a `/api/catalog/products*` y responder `504` con `{ "code": "CATALOG_TIMEOUT" }`; comprobar el mensaje de timeout, que `q` no cambie y que no aparezca el estado vacío; luego, dejar pasar «Reintentar» hacia el BFF staging y registrar su `200 REAL`, request ID y log Render. Debe etiquetarse **SIMULADA**; no se debe provocar ni atribuir un fallo real de G6. DevTools Request Conditions solo bloquea la solicitud y no puede crear ese status/body 504.
+La UI también recibió `504 CATALOG_TIMEOUT` desde un `Response` sintético de una sola vez inyectado en el `fetch` del navegador. La captura verifica el mensaje específico y que `q` persiste; al reintentar, el shim dejó pasar la llamada REAL, que devolvió 200/18 productos. Request ID sintético del primer estado: `672a075d-47f4-4241-a71a-9e9b9c2a381c`; request ID del retry: `a47a0bda-2b36-4fe7-87b1-637856d7648c`. No se obtuvo un log coincidente para este retry, y no se afirma una respuesta HTTP 504 del BFF de Preview ni un fallo real de G6.
 
-Tras documentar esa corrida de Preview, los criterios QA de #30 quedan disponibles para revisión independiente. La presente nota no cierra la issue ni cambia el estado de la PR conjunta #242.
+Con las comprobaciones focales ya documentadas y esta evidencia publicada, los criterios de FE #30 quedan disponibles para revisión independiente. La PR conjunta #242 continúa Draft por sus otras issues agrupadas; esta evidencia no cierra #30 ni cambia por sí sola el estado de esa PR.
