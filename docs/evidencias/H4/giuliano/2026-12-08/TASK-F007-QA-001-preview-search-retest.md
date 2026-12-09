@@ -74,6 +74,12 @@ CI=1 NEXT_TELEMETRY_DISABLED=1 npx playwright test --config playwright.config.ts
 
 Validación local: Playwright inicia FE en `127.0.0.1:3100` y Backend local `28ab802` con `BFF_MODE=mock`, `CATALOG_SOURCE=mock`, `USE_MOCKS=true`. `npm run build`, `npm run typecheck`, `npx eslint tests/catalog.spec.ts`, `git diff --check` y los cinco casos focales pasan. El runner registra errores Prisma de la llamada automática `/api/cart/current` porque la fixture apunta a `127.0.0.1:1`; es ajeno a las solicitudes de catálogo y los asserts focales pasan. El build pasó al permitir la ejecución local de procesos; la primera ejecución en sandbox restringido no pudo iniciar `tsc --showConfig` (`spawnSync /usr/bin/node-22 EPERM`). No se llamó a G6 ni a un proveedor real.
 
-## Pendientes de #30
+## Estado de error y timeout para #30
 
-El retest manual de bloqueo y recuperación en Chrome ya está documentado. Sigue pendiente provocar un `503`/timeout REAL contra G6 y obtener la correlación de traza upstream; es un gate externo de G6/OPS y de una ventana compartida con G7. El mock y el bloqueo de DevTools no lo acreditan. Este retest no cierra ni marca aceptada la issue.
+Con la aclaración de Jim, se aceptan fallos simulados siempre que la prueba ejercite nuestros despliegues y se identifique como simulación. Por ello, #30 no depende de que G6/OPS u otro grupo modifique su servicio ni de obtener una traza upstream; esos gates de integración se siguen en Backend #49, no en esta QA funcional.
+
+El error y la recuperación ya se probaron en el Preview desplegado de `develop` (`408a93b`): DevTools bloqueó la solicitud de búsqueda, la UI conservó `q` y mostró el estado de error, y al retirar el bloqueo el reintento devolvió `200 REAL` con 18 productos. La solicitud exitosa quedó correlacionada con el log de Render staging.
+
+La prueba explícita de timeout sí necesita una corrida contra un Preview propio: el caso `504 CATALOG_TIMEOUT` y el `route.abort('timedout')` están cubiertos por regresiones Playwright locales, pero aún no se ejecutaron contra el build desplegado. En el Preview, el runner debe interceptar la primera solicitud a `/api/catalog/products*` y responder `504` con `{ "code": "CATALOG_TIMEOUT" }`; comprobar el mensaje de timeout, que `q` no cambie y que no aparezca el estado vacío; luego, dejar pasar «Reintentar» hacia el BFF staging y registrar su `200 REAL`, request ID y log Render. Debe etiquetarse **SIMULADA**; no se debe provocar ni atribuir un fallo real de G6. DevTools Request Conditions solo bloquea la solicitud y no puede crear ese status/body 504.
+
+Tras documentar esa corrida de Preview, los criterios QA de #30 quedan disponibles para revisión independiente. La presente nota no cierra la issue ni cambia el estado de la PR conjunta #242.
