@@ -29,9 +29,12 @@ export async function readOrderCsatEligibility(orderId: string, signal?: AbortSi
 }
 
 export async function markOrderCsatShown(orderId: string, signal?: AbortSignal): Promise<void> {
-  await fetch(`/api/orders/${encodeURIComponent(orderId)}/csat/shown`, {
+  const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/csat/shown`, {
     method: 'POST', cache: 'no-store', signal,
-  }).catch(() => undefined);
+  });
+  if (!response.ok) {
+    throw new Error('Could not acknowledge CSAT prompt');
+  }
 }
 
 export async function submitOrderFeedback(orderId: string, draft: FeedbackDraft, signal: AbortSignal): Promise<FeedbackResult> {

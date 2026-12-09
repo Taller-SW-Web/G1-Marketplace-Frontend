@@ -1,7 +1,16 @@
-import { act, cleanup, renderHook, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, renderHook, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PostDeliveryFeedback, usePostDeliveryFeedback, type FeedbackResult, type ReasonCatalog } from "../../src/features/csat/PostDeliveryFeedback";
 import { OrderDeliveryFeedback } from "../../src/features/csat/OrderDeliveryFeedback";
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  });
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  });
+});
 
 afterEach(() => {
   cleanup();
@@ -88,4 +97,58 @@ it('hides invitation when GET /csat returns eligible=false', async () => {
   render(<OrderDeliveryFeedback orderId="PED-2026-00110" orderState="ENTREGADO" />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   expect(screen.queryByText('Evaluar entrega')).toBeNull();
+});
+
+it('blocks submission until POST /csat/shown returns 2xx (delayed /shown)', async () => {
+  let resolveShown!: (value: Response) => void;
+  const shownPromise = new Promise<Response>((resolve) => { resolveShown = resolve; });
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/csat')) return Response.json({ eligible: true }, { status: 200 });
+    if (url.endsWith('/csat/shown')) return shownPromise;
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(<OrderDeliveryFeedback orderId="PED-2026-00111" orderState="ENTREGADO" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Evaluar entrega' }));
+  fireEvent.click(screen.getByLabelText(/Bien/i));
+
+  const submitBtn = screen.getByRole('button', { name: 'Enviar evaluación' });
+  expect(submitBtn.hasAttribute('disabled')).toBe(true);
+  expect(screen.getByText(/Confirmando disponibilidad/i)).toBeTruthy();
+
+  await act(async () => {
+    resolveShown(new Response(null, { status: 204 }));
+  });
+  await waitFor(() => expect(submitBtn.hasAttribute('disabled')).toBe(false));
+});
+
+it('surfaces an explicit error and keeps submit disabled when POST /csat/shown fails, allowing retry', async () => {
+  let shownCalls = 0;
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/csat')) return Response.json({ eligible: true }, { status: 200 });
+    if (url.endsWith('/csat/shown')) {
+      shownCalls += 1;
+      return shownCalls === 1
+        ? Response.json({ code: 'CSAT_UNAVAILABLE' }, { status: 503 })
+        : new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(<OrderDeliveryFeedback orderId="PED-2026-00112" orderState="ENTREGADO" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Evaluar entrega' }));
+  fireEvent.click(screen.getByLabelText(/Bien/i));
+
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('No pudimos confirmar la disponibilidad de la evaluación');
+  const submitBtn = screen.getByRole('button', { name: 'Enviar evaluación' });
+  expect(submitBtn.hasAttribute('disabled')).toBe(true);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+  await waitFor(() => expect(submitBtn.hasAttribute('disabled')).toBe(false));
+  expect(screen.queryByRole('alert')).toBeNull();
 });

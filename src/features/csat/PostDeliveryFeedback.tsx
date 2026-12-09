@@ -37,18 +37,24 @@ export function usePostDeliveryFeedback(submit: (draft: FeedbackDraft, signal: A
   return { sentiment, reasons, comment, state, error, changeSentiment, setReasons, setComment, send, clear };
 }
 
-export function PostDeliveryFeedback({ orderId, eligible, identity, catalog, submit, onShown }: {
+export function PostDeliveryFeedback({ orderId, eligible, identity, catalog, submit, onShown, shownConfirmed = true, shownError, onRetryShown }: {
   orderId: string; eligible: boolean; identity: string | null; catalog: ReasonCatalog;
   submit(draft: FeedbackDraft, signal: AbortSignal): Promise<FeedbackResult>;
   onShown?: () => void;
+  shownConfirmed?: boolean;
+  shownError?: string;
+  onRetryShown?: () => void;
 }) {
   // Remount the private draft whenever the owner or order changes.
-  return identity ? <FeedbackSession key={`${identity}:${orderId}`} orderId={orderId} eligible={eligible} catalog={catalog} submit={submit} onShown={onShown} /> : null;
+  return identity ? <FeedbackSession key={`${identity}:${orderId}`} orderId={orderId} eligible={eligible} catalog={catalog} submit={submit} onShown={onShown} shownConfirmed={shownConfirmed} shownError={shownError} onRetryShown={onRetryShown} /> : null;
 }
 
-function FeedbackSession({ orderId, eligible, catalog, submit, onShown }: {
+function FeedbackSession({ orderId, eligible, catalog, submit, onShown, shownConfirmed = true, shownError, onRetryShown }: {
   orderId: string; eligible: boolean; catalog: ReasonCatalog; submit(draft: FeedbackDraft, signal: AbortSignal): Promise<FeedbackResult>;
   onShown?: () => void;
+  shownConfirmed?: boolean;
+  shownError?: string;
+  onRetryShown?: () => void;
 }) {
   const form = usePostDeliveryFeedback(submit);
   const [open, setOpen] = useState(false);
@@ -87,8 +93,10 @@ function FeedbackSession({ orderId, eligible, catalog, submit, onShown }: {
         <label className={styles.comment}>¿Quieres contarnos algo más? <span className={styles.optional}>Opcional</span><textarea disabled={busy} value={form.comment} maxLength={1000} rows={4} aria-describedby="feedback-count" onChange={event => form.setComment(event.target.value)} /></label>
         <p id="feedback-count" className={styles.counter}>{form.comment.length}/1000 caracteres</p>
         {form.sentiment === 'BAD' && <p className={styles.muted}>Esta evaluación no crea un reclamo automáticamente.</p>}
+        {!shownConfirmed && !shownError && <p role="status" className={styles.muted}>Confirmando disponibilidad para enviar…</p>}
+        {shownError && <div role="alert" className={styles.error}><p>{shownError}</p>{onRetryShown && <Button type="button" variant="tertiary" onClick={onRetryShown}>Reintentar</Button>}</div>}
         {form.error && <p role="alert" className={styles.error}>{form.error}</p>}
-        <div className={styles.actions}><Button type="submit" disabled={!form.sentiment || busy} loading={busy} loadingLabel="Enviando evaluación">{busy ? 'Enviando…' : 'Enviar evaluación'}</Button><Button variant="tertiary" disabled={busy} onClick={() => setOpen(false)}>Ahora no</Button></div>
+        <div className={styles.actions}><Button type="submit" disabled={!form.sentiment || busy || !shownConfirmed} loading={busy} loadingLabel="Enviando evaluación">{busy ? 'Enviando…' : 'Enviar evaluación'}</Button><Button variant="tertiary" disabled={busy} onClick={() => setOpen(false)}>Ahora no</Button></div>
         <p className={styles.footnote}>Cerrar no envía respuestas ni registra un descarte permanente.</p>
       </form>
     </dialog>
