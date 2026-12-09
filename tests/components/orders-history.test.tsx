@@ -62,7 +62,68 @@ describe("F-028 OrdersHistory (MOCK Hito 3)", () => {
     expect(screen.getByRole("status").textContent).toBe("Datos sintéticos de prueba (MOCK)");
     expect(screen.getByText("Mostrando 1–2 de 2 pedidos")).toBeDefined();
     expect(historyCalls(fetchMock)).toHaveLength(1);
-    expect(String(fetchMock.mock.calls[0][0])).toBe("/api/orders/me?page=0&pageSize=10");
+    expect(String(fetchMock.mock.calls[0][0])).toBe("/api/orders/me?page=0&pageSize=10&includeLines=true");
+  });
+
+  it("carga 10 y luego 4 pedidos con sus productos sin consultar líneas individuales", async () => {
+    const orders = Array.from({ length: 14 }, (_, index) => ({
+      ...twoOrders.data[0],
+      orderId: "PED-PRUEBA-" + (index + 1),
+      lines: index === 13 ? [] : [{
+        sku: "SKU-" + (index + 1),
+        quantity: 1,
+        description: "Producto de prueba " + (index + 1),
+        purchaseUnitPrice: { amount: 79.9, currency: "PEN" },
+      }],
+    }));
+    const fetchMock = vi.fn(async (url: string) => {
+      if (!url.startsWith("/api/orders/me?")) return Response.json({ data: [] });
+      const query = new URL(url, "https://marketplace.test").searchParams;
+      const number = Number(query.get("page"));
+      return Response.json({
+        data: orders.slice(number * 10, (number + 1) * 10),
+        page: { number, size: 10, totalElements: 14, totalPages: 2 },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { rerender } = render(<OrdersHistory initialPage={0} />);
+    expect(await screen.findByText("Mostrando 1–10 de 14 pedidos")).toBeDefined();
+    expect(screen.getByText("Producto de prueba 10")).toBeDefined();
+    expect(screen.queryByText("PED-PRUEBA-14")).toBeNull();
+
+    rerender(<OrdersHistory initialPage={1} />);
+    expect(await screen.findByText("Mostrando 11–14 de 14 pedidos")).toBeDefined();
+    expect(screen.getByText("Producto de prueba 13")).toBeDefined();
+    expect(screen.getByText("Este pedido no tiene productos registrados.")).toBeDefined();
+    expect(screen.getAllByRole("link", { name: "Ver detalle" })).toHaveLength(4);
+    expect(historyCalls(fetchMock)).toEqual([
+      ["/api/orders/me?page=0&pageSize=10&includeLines=true", expect.anything()],
+      ["/api/orders/me?page=1&pageSize=10&includeLines=true", expect.anything()],
+    ]);
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/lines"))).toBe(false);
+  });
+
+  it("consulta por separado solo el pedido sin líneas incluidas", async () => {
+    const fetchMock = mockFetch({ ...twoOrders, data: [
+      { ...twoOrders.data[0], lines: [] }, twoOrders.data[1],
+    ] });
+    render(<OrdersHistory initialPage={0} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/orders/PED-MOCK-002/lines", expect.anything()));
+    expect(fetchMock.mock.calls.some(([url]) => url === "/api/orders/PED-MOCK-001/lines")).toBe(false);
+  });
+
+  it("conserva el listado anterior si el backend aún rechaza includeLines", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("includeLines=true")) return Response.json({ code: "PARAMETRO_INVALIDO" }, { status: 400 });
+      return Response.json(url.startsWith("/api/orders/me?") ? twoOrders : { data: [] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<OrdersHistory initialPage={0} />);
+    expect(await screen.findByText("PED-MOCK-001")).toBeDefined();
+    expect(historyCalls(fetchMock).map(([url]) => url)).toEqual([
+      "/api/orders/me?page=0&pageSize=10&includeLines=true", "/api/orders/me?page=0&pageSize=10",
+    ]);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/orders/PED-MOCK-001/lines", expect.anything()));
   });
 
   it("transición de carga: anuncia el skeleton hasta recibir la lista", async () => {
