@@ -1,6 +1,12 @@
-import { act, renderHook, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { act, cleanup, renderHook, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { PostDeliveryFeedback, usePostDeliveryFeedback, type FeedbackResult, type ReasonCatalog } from "../../src/features/csat/PostDeliveryFeedback";
+import { OrderDeliveryFeedback } from "../../src/features/csat/OrderDeliveryFeedback";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const catalog: ReasonCatalog = { GOOD: [], REGULAR: [], BAD: [] };
 it('hides the invitation without identity or eligibility', () => {
@@ -42,4 +48,44 @@ it('blocks concurrent sends and ignores an aborted response after clearing', asy
   act(() => result.current.clear());
   await act(async () => { finish('submitted'); await first; });
   expect(result.current.state).toBe('editing'); expect(result.current.sentiment).toBeUndefined();
+});
+
+it('notifies onShown once when eligible invitation becomes visible', () => {
+  const onShown = vi.fn();
+  const view = render(<PostDeliveryFeedback orderId="PED-2026-00109" identity="A" eligible={false} catalog={catalog} submit={vi.fn()} onShown={onShown} />);
+  expect(onShown).not.toHaveBeenCalled();
+  view.rerender(<PostDeliveryFeedback orderId="PED-2026-00109" identity="A" eligible={true} catalog={catalog} submit={vi.fn()} onShown={onShown} />);
+  expect(onShown).toHaveBeenCalledTimes(1);
+  view.rerender(<PostDeliveryFeedback orderId="PED-2026-00109" identity="A" eligible={true} catalog={catalog} submit={vi.fn()} onShown={onShown} />);
+  expect(onShown).toHaveBeenCalledTimes(1);
+});
+
+it('checks CSAT eligibility and marks shown only for delivered orders', async () => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/csat')) return Response.json({ eligible: true }, { status: 200 });
+    if (url.endsWith('/csat/shown')) return new Response(null, { status: 204 });
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  const view = render(<OrderDeliveryFeedback orderId="PED-2026-00109" orderState="EN_TRANSITO" />);
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  view.rerender(<OrderDeliveryFeedback orderId="PED-2026-00109" orderState="ENTREGADO" />);
+  expect(await screen.findByText('Evaluar entrega')).toBeTruthy();
+
+  await waitFor(() => {
+    expect(fetchMock.mock.calls.some(([u]) => String(u) === '/api/orders/PED-2026-00109/csat')).toBe(true);
+    expect(fetchMock.mock.calls.some(([u]) => String(u) === '/api/orders/PED-2026-00109/csat/shown')).toBe(true);
+  });
+});
+
+it('hides invitation when GET /csat returns eligible=false', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ eligible: false }, { status: 200 }));
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(<OrderDeliveryFeedback orderId="PED-2026-00110" orderState="ENTREGADO" />);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  expect(screen.queryByText('Evaluar entrega')).toBeNull();
 });

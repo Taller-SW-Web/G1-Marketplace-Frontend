@@ -37,23 +37,32 @@ export function usePostDeliveryFeedback(submit: (draft: FeedbackDraft, signal: A
   return { sentiment, reasons, comment, state, error, changeSentiment, setReasons, setComment, send, clear };
 }
 
-export function PostDeliveryFeedback({ orderId, eligible, identity, catalog, submit }: {
+export function PostDeliveryFeedback({ orderId, eligible, identity, catalog, submit, onShown }: {
   orderId: string; eligible: boolean; identity: string | null; catalog: ReasonCatalog;
   submit(draft: FeedbackDraft, signal: AbortSignal): Promise<FeedbackResult>;
+  onShown?: () => void;
 }) {
   // Remount the private draft whenever the owner or order changes.
-  return identity ? <FeedbackSession key={`${identity}:${orderId}`} orderId={orderId} eligible={eligible} catalog={catalog} submit={submit} /> : null;
+  return identity ? <FeedbackSession key={`${identity}:${orderId}`} orderId={orderId} eligible={eligible} catalog={catalog} submit={submit} onShown={onShown} /> : null;
 }
 
-function FeedbackSession({ orderId, eligible, catalog, submit }: {
+function FeedbackSession({ orderId, eligible, catalog, submit, onShown }: {
   orderId: string; eligible: boolean; catalog: ReasonCatalog; submit(draft: FeedbackDraft, signal: AbortSignal): Promise<FeedbackResult>;
+  onShown?: () => void;
 }) {
   const form = usePostDeliveryFeedback(submit);
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const shownNotified = useRef(false);
   const busy = form.state === "sending";
+  useEffect(() => {
+    if (eligible && !hidden && !shownNotified.current) {
+      shownNotified.current = true;
+      onShown?.();
+    }
+  }, [eligible, hidden, onShown]);
   useEffect(() => {
     if (open && eligible) { dialog.current?.showModal(); title.current?.focus(); }
     else dialog.current?.close();
