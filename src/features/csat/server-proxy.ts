@@ -5,6 +5,14 @@ import { authRequestGuard, authWebEnabled, bffFetch } from "@/features/auth/serv
 import { errorResponse, privateHeaders } from "@/features/wishlist/server";
 
 const ORDER_ID_PATTERN = /^[A-Za-z0-9-]{1,100}$/;
+// Backend CsatService.submit chains assertDelivered (HTTP_TIMEOUT_MS <= 5s) + Postventa submit (CSAT_SUBMIT_TIMEOUT_MS, 15s default <= 30s).
+// Keep FE POST /csat >= HTTP_TIMEOUT_MS + CSAT_SUBMIT_TIMEOUT_MS + 5s network/persistence margin; override via CSAT_PROXY_TIMEOUT_MS if Backend changes.
+const DEFAULT_CSAT_SUBMIT_PROXY_TIMEOUT_MS = 25000;
+
+function resolveCsatSubmitTimeoutMs(): number {
+  const raw = Number(process.env.CSAT_PROXY_TIMEOUT_MS);
+  return Number.isInteger(raw) && raw >= 1000 && raw <= 60000 ? raw : DEFAULT_CSAT_SUBMIT_PROXY_TIMEOUT_MS;
+}
 
 const ALLOWED_UPSTREAM_CODES: Record<number, readonly string[]> = {
   400: ["INVALID_REQUEST"],
@@ -54,7 +62,7 @@ export async function proxyOrderCsatRequest(
       `/api/v1/orders/${encodeURIComponent(orderId)}/csat${subPath}`,
       method,
       body,
-      { timeoutMs: 8000 },
+      { timeoutMs: method === "POST" && subPath === "" ? resolveCsatSubmitTimeoutMs() : 8000 },
     );
 
     if (method === "GET" && upstream.status === 200) {
