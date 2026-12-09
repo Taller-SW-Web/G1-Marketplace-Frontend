@@ -67,4 +67,23 @@ describe("orders CSAT BFF routes", () => {
     expect(dupRes.status).toBe(409);
     expect(await dupRes.json()).toMatchObject({ code: "CSAT_ALREADY_SUBMITTED" });
   });
+
+  it("uses 25000ms default timeout for POST /csat and honors CSAT_PROXY_TIMEOUT_MS", async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 201 })));
+    const req = () => new NextRequest("http://localhost/api/orders/PED-2026-00109/csat", {
+      method: "POST",
+      headers: { Origin: "http://localhost", "Content-Type": "application/json" },
+      body: JSON.stringify({ sentiment: "GOOD", reasons: [], comment: "" }),
+    });
+
+    await postCsat(req(), { params: Promise.resolve({ orderId: "PED-2026-00109" }) });
+    expect(timeoutSpy).toHaveBeenCalledWith(25000);
+
+    vi.stubEnv("CSAT_PROXY_TIMEOUT_MS", "35000");
+    await postCsat(req(), { params: Promise.resolve({ orderId: "PED-2026-00109" }) });
+    expect(timeoutSpy).toHaveBeenCalledWith(35000);
+    vi.unstubAllEnvs();
+    timeoutSpy.mockRestore();
+  });
 });
