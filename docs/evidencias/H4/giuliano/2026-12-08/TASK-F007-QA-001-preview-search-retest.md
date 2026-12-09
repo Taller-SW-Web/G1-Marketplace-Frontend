@@ -21,6 +21,22 @@ La navegación fue directa al host Preview desde el navegador Playwright existen
 
 La respuesta de búsqueda positiva incluyó `traceparent=00-0de2a0e757b94425a53282dae72ffc3a-a41aa639adcf477b-01`; la respuesta vacía incluyó `traceparent=00-c75f9640d0464ae2b3fef4757404e9fc-56fc2cd5c441472a-01`. Son valores visibles en las respuestas FE; no acreditan propagación ni trazabilidad upstream de APIM/G6.
 
+## Retest manual de transporte y recuperación · 08/12/2026, 19:16–19:17 Lima
+
+Giuliano ejecutó esta prueba en el Preview vigente de `develop`, commit `408a93b310736171c69be9b7cbb3daeb5812b9b3`, URL `https://g1-marketplace-frontend-4i6vt7tw6-andres-projects-3859b690.vercel.app/catalogo`. La PR #242 está basada en ese `develop`; su HEAD `30a2de5` contiene documentación y no tenía un deployment Preview propio al consultar Vercel.
+
+1. Con la búsqueda `adidas`, Chrome DevTools bloqueó `GET /api/catalog/products?q=adidas` con estado `(blocked:devtools)` y 0 B. La UI mostró «El catálogo no está disponible» y conservó el texto de búsqueda.
+2. Después de desactivar la regla y pulsar «Reintentar», la misma consulta terminó en HTTP `200`; la página conservó `adidas` y mostró 18 productos.
+3. La respuesta exitosa mostró `X-Catalog-Source: REAL` y `X-Request-Id: 7e03437b-e059-4a48-a614-8fcf9d991959`.
+
+Capturas aportadas por Giuliano:
+
+- [Error de catálogo y solicitud bloqueada](./fe30-search-retry-chrome/01-search-blocked.png)
+- [Recuperación HTTP 200 y 18 productos](./fe30-search-retry-chrome/02-retry-200.png)
+- [Headers de la respuesta REAL](./fe30-search-retry-chrome/03-response-headers.png)
+
+Esta prueba confirma el manejo de un fallo de transporte simulado en el navegador y la recuperación de la UI. No representa un `503`/timeout HTTP del BFF ni una falla de G6/APIM, y no acredita trazabilidad upstream.
+
 ## Staging BFF en la ventana coordinada
 
 El agente de Backend #49 consultó el servicio Render staging en la misma ventana. Sus IDs son distintos de los recibidos por FE y no se obtuvo correlación de proveedor/G6 por petición; por ello se informan como evidencia paralela, no como correlación 1:1:
@@ -60,4 +76,4 @@ Validación local: Playwright inicia FE en `127.0.0.1:3100` y Backend local `28a
 
 ## Pendientes de #30
 
-No se provocó 503 ni timeout REAL contra G6 ni se obtuvo correlación de traza upstream. El error/reintento real queda como gate externo de G6/OPS y ventana compartida con G7; el mock no lo acredita. Este retest no cierra ni marca aceptada la issue.
+El retest manual de bloqueo y recuperación en Chrome ya está documentado. Sigue pendiente provocar un `503`/timeout REAL contra G6 y obtener la correlación de traza upstream; es un gate externo de G6/OPS y de una ventana compartida con G7. El mock y el bloqueo de DevTools no lo acreditan. Este retest no cierra ni marca aceptada la issue.
