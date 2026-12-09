@@ -5,6 +5,7 @@ import type {
   OrderSummary,
   OrderDetail,
   OrderLine,
+  OrderHistoryEntry,
 } from "./types";
 import type { OrderFilters } from "./filters";
 
@@ -112,14 +113,19 @@ function withSafeOrderLineImage(line: LineWithUncheckedImage): OrderLine {
   return { ...rest, product: { ...identity, image: { url: image.url, alt: image.alt } } };
 }
 
+function decodeOrderLines(value: unknown): OrderLine[] | undefined {
+  return Array.isArray(value) && value.every(isOrderLine) ? value.map(withSafeOrderLineImage) : undefined;
+}
+
 export async function readOrderLines(orderId: string, signal: AbortSignal): Promise<OrderLine[]> {
   const response = await fetch("/api/orders/" + encodeURIComponent(orderId) + "/lines", { cache: "no-store", signal });
   if (!response.ok) throw new OrdersRequestError("ORDER_LINES_UNAVAILABLE", "No pudimos cargar los productos de este pedido.");
   const payload: unknown = await response.json();
-  if (!isRecord(payload) || !Array.isArray(payload.data) || !payload.data.every(isOrderLine)) {
+  const lines = isRecord(payload) ? decodeOrderLines(payload.data) : undefined;
+  if (lines === undefined) {
     throw new OrdersRequestError("INVALID_RESPONSE", "No pudimos interpretar los productos de este pedido.");
   }
-  return payload.data.map(withSafeOrderLineImage);
+  return lines;
 }
 
 export type ReorderAdjustmentReason =
@@ -251,15 +257,19 @@ export async function readOrders(
   signal: AbortSignal,
   filters: OrderFilters = {},
 ): Promise<{ data: OrdersHistoryResponse; source: OrdersSource }> {
-  const params = new URLSearchParams({ page: String(page), pageSize: "10" });
+  const params = new URLSearchParams({ page: String(page), pageSize: "10", includeLines: "true" });
   if (filters.state) params.set("state", filters.state);
   if (filters.from) params.set("from", filters.from);
   if (filters.to) params.set("to", filters.to);
-  const response = await fetch(`/api/orders/me?${params.toString()}`, {
-    signal,
-    cache: "no-store",
-  });
-  const payload: unknown = await response.json();
+  const request = () => fetch(`/api/orders/me?${params.toString()}`, { signal, cache: "no-store" });
+  let response = await request();
+  let payload: unknown = await response.json();
+  // An older backend rejects the option before contacting Ventas.
+  if (response.status === 400 && isRecord(payload) && payload.code === "PARAMETRO_INVALIDO") {
+    params.delete("includeLines");
+    response = await request();
+    payload = await response.json();
+  }
   if (!response.ok) {
     const code =
       isRecord(payload) && typeof payload.code === "string"
@@ -287,5 +297,9 @@ export async function readOrders(
     responseSource === "MOCK" || responseSource === "REAL"
       ? responseSource
       : "UNCONFIGURED";
-  return { data: payload, source };
+  const data = payload.data.map(({ lines, ...order }): OrderHistoryEntry => {
+    const decoded = decodeOrderLines(lines);
+    return decoded === undefined ? order : { ...order, lines: decoded };
+  });
+  return { data: { data, page: payload.page }, source };
 }
