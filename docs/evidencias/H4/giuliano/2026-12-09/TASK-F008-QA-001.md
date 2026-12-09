@@ -13,7 +13,7 @@ Issue: [Frontend #32](https://github.com/Taller-SW-Web/G1-Marketplace-Frontend/i
 
 | Criterio | Evidencia y capa | Resultado |
 | --- | --- | --- |
-| Rango invertido no consulta productos | `tests/catalog/criteria-h4.test.ts`, `tests/components/catalog-controls-h4.test.tsx` y E2E `H4 invalid ranges never call products`: mínimo 20, máximo 10, alerta visible, sin solicitudes a `/api/catalog/products`. | PASS **SIMULADA; NO-G6**. La validación bloquea antes de hablar con el proveedor. |
+| Rango invertido no consulta productos | `tests/catalog/criteria-h4.test.ts`, `tests/components/catalog-controls-h4.test.tsx` y E2E `H4 invalid ranges never call products`: mínimo 20, máximo 10, alerta visible, sin solicitudes a `/api/catalog/products`. | PASS **SIMULADA; NO-G6**. La validación bloquea antes de hablar con el proveedor. Observación REAL manual muestra alerta y Aplicar deshabilitado, pero Network aún requiere filtro para confirmar cero solicitudes de productos. |
 | Aplicar conserva búsqueda y orden | `criteria-h4.test.ts`, `catalog-controls-h4.test.tsx` y E2E `H4 filters apply combined criteria through Next and BFF`: conserva `q=running` y `sort=NAME_DESC`, aplica categoría/marca/precio y limpia la página anterior. | PASS **SIMULADA; NO-G6**. El retest REAL del Preview también conservó la búsqueda y el orden. |
 | Cancelar en móvil descarta el borrador | E2E `H4 mobile can apply price without either master and restores applied draft after cancel`: cambia el borrador, pulsa Escape, comprueba URL sin cambios y recupera el último valor aplicado al reabrir. | PASS **SIMULADA; NO-G6**. No se afirma un retest REAL móvil. |
 | Escape y restauración de foco | E2E anterior y `H4 mobile modal traps focus, cancels its draft and applies only explicitly`: título recibe foco inicial, Tab queda dentro, Escape cierra y devuelve foco a Filtros; Apply cierra y devuelve foco a resultados. | PASS **SIMULADA; NO-G6**. |
@@ -49,9 +49,13 @@ El responsable informó un recorrido manual de lectura en el Preview de `develop
 - Respuesta reportada: `page.number=0`, `size=4`, `totalElements=1`, `totalPages=1`, `X-Catalog-Source: REAL`.
 - El resumen recibido no incluye `X-Request-Id` ni código HTTP; este informe no los infiere.
 
+### REAL — observación manual parcial de rango invertido
+
+Giuliano informó otra comprobación en el mismo Preview con `min=60` y `max=40`: se mostró la alerta `El precio mínimo no puede superar al máximo` y el botón **Aplicar filtros** quedó deshabilitado. En el panel Network sin filtro aparecía `session/current` con 200 y no se veía una solicitud `products`. La lista no estaba filtrada por `api/catalog/products`; queda pendiente confirmar ese panel con el filtro aplicado. Por eso este reporte no acredita todavía la ausencia REAL de una solicitud de productos. No hay status ni request ID de productos porque no se observó una respuesta de esa ruta.
+
 La comprobación independiente de solo lectura en el mismo Preview, 2026-12-09 06:06–06:07 UTC, confirmó que Filtros, Categoría, Marca, Precio mínimo/máximo, Aplicar, Limpiar y Ordenar por se renderizaron. La solicitud inicial sin filtros a `/api/catalog/products` respondió 200, `X-Catalog-Source: REAL`, `X-Request-Id: 4b05233e-9d42-4078-b869-0dcfe1916bf0` y `totalElements=50`. Ese sondeo sólo verifica UI y listado sin filtros; el resultado filtrado anterior se atribuye al retest manual de Giuliano.
 
-El caso REAL actual cubre el rango de precio, categoría/marca y conservación de búsqueda/orden para el conjunto QA observado. No mide disponibilidad continua de G6 ni sustituye aceptación independiente.
+El caso REAL filtrado cubre precio S/40–S/50, categoría/marca y conservación de búsqueda/orden para el conjunto QA observado. No mide disponibilidad continua de G6 ni sustituye aceptación independiente; el caso REAL de rango invertido sigue pendiente de confirmar en Network filtrado.
 
 ## Validaciones ejecutadas
 
