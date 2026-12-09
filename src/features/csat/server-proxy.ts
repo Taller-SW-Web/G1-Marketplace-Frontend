@@ -54,7 +54,7 @@ export async function proxyOrderCsatRequest(
       `/api/v1/orders/${encodeURIComponent(orderId)}/csat${subPath}`,
       method,
       body,
-      { timeoutMs: 8000 },
+      { timeoutMs: method === "POST" && subPath === "" ? 18000 : 8000 },
     );
 
     if (method === "GET" && upstream.status === 200) {
