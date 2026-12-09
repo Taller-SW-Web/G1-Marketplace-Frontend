@@ -10,6 +10,7 @@ import { OrderProgress, orderStateCode, orderStateTone } from "./OrderProgress";
 import "./orders-ux.css";
 import "./order-detail.css";
 import { OrderReorderControl } from "./ReorderAction";
+import { OrderDeliveryFeedback } from "@/features/csat/OrderDeliveryFeedback";
 
 
 function money(amount: number, currency: string) {
@@ -90,6 +91,7 @@ export function OrderDetailContainer({ orderId, reorderEnabled = false, selectiv
           <OrderProgress state={detail.state} history={detail.history} />
         </section>
       </div>
+      <OrderDeliveryFeedback orderId={detail.orderId} orderState={detail.state} />
     </>}
   </main>;
 }
