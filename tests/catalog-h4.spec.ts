@@ -24,7 +24,7 @@ test('H4 timeout is a recoverable error with distinct safe copy and preserved cr
   await expect(page.locator('body')).not.toContainText('private provider diagnostic');
   expect(new URL(page.url()).searchParams.get('q')).toBe('running');
   timedOut = false;
-  await page.getByRole('button', { name: 'Reintentar', exact: true }).click();
+  await page.getByRole('region', { name: 'Productos del catálogo' }).getByRole('button', { name: 'Reintentar', exact: true }).click();
   await expect(page.locator('.product-card')).toHaveCount(4);
   expect(new URL(page.url()).searchParams.get('sort')).toBe('NAME_ASC');
 });
@@ -149,12 +149,15 @@ test('H4 mobile modal traps focus, cancels its draft and applies only explicitly
   await page.screenshot({ path: 'test-results/h4-catalog-mobile.png', fullPage: true });
 });
 
-test('H4 invalid ranges never call products, while failed masters allow sorting and retry', async ({ page }) => {
+test('H4 invalid ranges never call products', async ({ page }) => {
   let products = 0;
   page.on('request', request => { if (request.url().includes('/api/catalog/products')) products++; });
   await page.goto('/catalogo?minPrice=20&maxPrice=10');
   await expect(page.locator('p[role="alert"]')).toContainText('mínimo');
   expect(products).toBe(0);
+});
+
+test('H4 failed masters allow sorting and retry', async ({ page }) => {
   let failed = true;
   await page.route('**/api/catalog/filters', route => failed ? route.fulfill({ status: 503, json: { code: 'CATALOG_UNAVAILABLE' } }) : route.continue());
   await page.goto('/catalogo');
