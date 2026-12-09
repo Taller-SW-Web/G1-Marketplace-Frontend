@@ -135,7 +135,7 @@ describe("order detail and shipment presentation", () => {
     await act(async () => {
       resolveTracking(Response.json({ data: { state: "EN_RUTA", milestones: [] } }));
     });
-    expect(await screen.findByRole("heading", { name: "EN RUTA" })).toBeDefined();
+    expect(await screen.findByLabelText("Estado actual: En tránsito")).toBeDefined();
   });
 
   it("presents tracking 202 as informational and allows a manual refresh", async () => {
@@ -169,8 +169,8 @@ describe("order detail and shipment presentation", () => {
     rerender(<ShipmentTrackingContainer orderId={orderId} />);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     resolveRefresh(Response.json({ data: { state: "EN_RUTA", milestones: [] } }));
-    expect(await screen.findByRole("heading", { name: "EN RUTA" })).toBeDefined();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await screen.findByLabelText("Estado actual: En tránsito")).toBeDefined();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/tracking"))).toHaveLength(2);
   });
 
   it("offers a safe sign-in return after session expiry without showing the order id", async () => {
@@ -195,8 +195,8 @@ describe("order detail and shipment presentation", () => {
 
     expect(await screen.findByRole("heading", { name: "No pudimos consultar el seguimiento" })).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
-    expect(await screen.findByRole("heading", { name: "DESPACHADO" })).toBeDefined();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await screen.findByLabelText("Estado actual: Despachado")).toBeDefined();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/tracking"))).toHaveLength(2);
   });
 
   it("does not show tracking details or a retry action for an unavailable order", async () => {
@@ -209,7 +209,7 @@ describe("order detail and shipment presentation", () => {
     expect(screen.getByText("No encontramos un pedido disponible para tu cuenta.")).toBeDefined();
     expect(screen.queryByText(orderId)).toBeNull();
     expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "DESPACHADO" })).toBeNull();
+    expect(screen.queryByLabelText("Estado actual: Despachado")).toBeNull();
   });
 
   it("aborts the previous order request and ignores its stale result", async () => {
@@ -225,12 +225,57 @@ describe("order detail and shipment presentation", () => {
     const { rerender } = render(<ShipmentTrackingContainer orderId="PED-OLD" />);
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     rerender(<ShipmentTrackingContainer orderId="PED-NEW" />);
-    await screen.findByRole("heading", { name: "ENTREGADO" });
+    await screen.findByRole("heading", { name: "Entregado" });
     expect(oldSignal?.aborted).toBe(true);
     resolveOldRequest(Response.json({ data: { state: "OBSOLETO", milestones: [] } }));
     expect(screen.queryByRole("heading", { name: "OBSOLETO" })).toBeNull();
   });
-  it("shows the shipment timeline and public estimated date", () => {
+  it("keeps the dispatch time on refresh, shows masked buyer contact and highlights delivery", async () => {
+    const dispatchedAt = "2026-12-08T13:10:00Z";
+    const deliveredAt = "2026-12-09T16:20:00Z";
+    const shipment = {
+      state: "DESPACHADO", estimatedDelivery: "2026-12-10",
+      milestones: [{ state: "DESPACHADO", at: dispatchedAt }],
+      delivery: { address: "Av. de prueba 123", district: "Chorrillos", province: "Lima" },
+      maskedContact: { email: "c***@correo.com", phone: "*** *** 888" },
+    };
+    const refreshResponses = [
+      Response.json({ data: shipment }),
+      Response.json({ error: { code: "TRACKING_UNAVAILABLE" } }, { status: 503 }),
+      Response.json({ data: { ...shipment, state: "ENTREGADO", milestones: [
+        ...shipment.milestones, { state: "ENTREGADO", at: deliveredAt },
+      ] } }),
+      new Response(null, { status: 401 }),
+    ];
+    const fetchMock = vi.fn(async (url: string) => url.endsWith("/tracking") ? refreshResponses.shift()
+      : Response.json({ data: [{ sku: "POLO", quantity: 2, description: "Polo azul" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ShipmentTrackingContainer orderId={orderId} />);
+
+    expect(await screen.findByText("Polo azul")).toBeDefined();
+    expect(screen.getByText("c***@correo.com · *** *** 888")).toBeDefined();
+    expect(screen.getByText("Av. de prueba 123, Chorrillos, Lima")).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Entrega estimada" })).toBeDefined();
+    const consulted = screen.getByText("Última consulta").querySelector("time")?.dateTime;
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar seguimiento" }));
+    expect(await screen.findByRole("alert")).toBeDefined();
+    expect(screen.getByText("Última consulta").querySelector("time")?.dateTime).toBe(consulted);
+
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar seguimiento" }));
+    expect(await screen.findByRole("heading", { name: "Entregado" })).toBeDefined();
+    expect(screen.getByText("Despachado", { selector: "strong" }).closest("li")?.getAttribute("aria-current")).toBeNull();
+    expect(screen.getByText("Entregado", { selector: "strong" }).closest("li")?.getAttribute("aria-current")).toBe("step");
+    expect(document.querySelector('time[datetime="2026-12-08T13:10:00Z"]')).not.toBeNull();
+    expect(document.querySelector('.tracking-eta time[datetime="2026-12-09T16:20:00Z"]')).not.toBeNull();
+    expect(screen.queryByText(/Horario de referencia/)).toBeNull();
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith("/lines"))).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar seguimiento" }));
+    expect(await screen.findByRole("heading", { name: "Sesión vencida" })).toBeDefined();
+    expect(screen.queryByText(/Av\. de prueba|c\*\*\*@correo\.com|Polo azul/)).toBeNull();
+  });
+
+  it("shows the shipment timeline without exposing private source fields", () => {
     const fixtureWithExtraFields = {
       state: "DESPACHADO",
       estimatedDelivery: "2026-10-12",
@@ -242,9 +287,8 @@ describe("order detail and shipment presentation", () => {
       mapUrl: "https://example.invalid/map",
     };
     const { container } = render(<ShipmentTimeline {...fixtureWithExtraFields} />);
-    expect(screen.getByRole("heading", { name: "DESPACHADO" })).toBeDefined();
-    expect(screen.getByText("Entrega estimada:")).toBeDefined();
-    expect(screen.getAllByText("DESPACHADO")).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: "Historial de despacho" })).toBeDefined();
+    expect(screen.getByText("Despachado").closest("li")?.getAttribute("aria-current")).toBe("step");
     expect(document.querySelector('time[datetime="2026-10-10T10:00:00Z"]')).not.toBeNull();
     expect(container.textContent).not.toMatch(/Synthetic Driver|5550000|-12\.04|-77\.03|map/i);
     expect(container.querySelector("iframe, [data-map], [data-driver-location]")).toBeNull();

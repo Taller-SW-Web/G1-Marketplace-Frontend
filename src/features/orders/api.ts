@@ -230,6 +230,9 @@ export async function reorderOrder(orderId: string, idempotencyKey: string, item
 export async function readOrderTracking(orderId: string, signal: AbortSignal): Promise<OrderTracking | null> {
   const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/tracking`, { signal, cache: "no-store" });
   if (response.status === 202) return null;
+  if (response.status === 401) {
+    throw new OrdersRequestError("UNAUTHENTICATED", "Tu sesión venció. Inicia sesión para volver a consultar tus pedidos.");
+  }
   if (response.status === 403 || response.status === 404) {
     throw new OrdersRequestError("ORDER_NOT_AVAILABLE", "No encontramos un pedido disponible para tu cuenta.");
   }
@@ -249,7 +252,23 @@ export async function readOrderTracking(orderId: string, signal: AbortSignal): P
     || (data.estimatedDelivery !== undefined && (typeof data.estimatedDelivery !== "string" || Number.isNaN(Date.parse(data.estimatedDelivery))))) {
     throw new OrdersRequestError("INVALID_RESPONSE", "Recibimos un seguimiento que no pudimos interpretar.");
   }
-  return data as unknown as OrderTracking;
+  const delivery = isRecord(data.delivery) ? data.delivery : {};
+  const contact = isRecord(data.maskedContact) ? data.maskedContact : {};
+  const deliveryText = (value: unknown) => typeof value === "string" ? value.trim() || undefined : undefined;
+  return {
+    state: data.state,
+    estimatedDelivery: typeof data.estimatedDelivery === "string" ? data.estimatedDelivery : undefined,
+    milestones: data.milestones,
+    orderMilestones: Array.isArray(data.orderMilestones) ? data.orderMilestones.filter(isMilestone) : undefined,
+    delivery: {
+      address: deliveryText(delivery.address), district: deliveryText(delivery.district),
+      province: deliveryText(delivery.province), department: deliveryText(delivery.department),
+    },
+    maskedContact: {
+      email: typeof contact.email === "string" && /^[a-z0-9]\*{3}@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(contact.email) ? contact.email : undefined,
+      phone: typeof contact.phone === "string" && /^\*{3} \*{3} \d{3}$/.test(contact.phone) ? contact.phone : undefined,
+    },
+  };
 }
 
 export async function readOrders(
