@@ -1,4 +1,5 @@
 import { marketplaceApiEndpoint, marketplaceApiFetch } from "@/shared/server/marketplace-url";
+import { allowedSorts } from "@/features/catalog/criteria";
 
 /**
  * Proxy server-only al BFF Marketplace (`/api/v1/catalog/...`).
@@ -131,6 +132,23 @@ export async function catalogProxyGet(
       requestId,
       traceparent,
     });
+
+  const query = new URL(request.url).searchParams;
+  const sortValues = query.getAll("sort");
+  if (sortValues.length > 0 && (
+    path.length !== 1 || path[0] !== "products" ||
+    sortValues.length !== 1 ||
+    !allowedSorts.some((sort) => sort === sortValues[0])
+  )) {
+    return problemResponse({
+      status: 400,
+      code: "INVALID_SORT",
+      title: "El ordenamiento solicitado no está permitido.",
+      instance,
+      requestId,
+      traceparent,
+    });
+  }
 
   let timeoutSignal: AbortSignal | undefined;
   try {

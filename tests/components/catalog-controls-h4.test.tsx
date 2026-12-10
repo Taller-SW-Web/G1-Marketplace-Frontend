@@ -84,12 +84,16 @@ it('removes one chip and clears filters without clearing query or order', () => 
   expect(change).toHaveBeenLastCalledWith('/catalogo?q=polo&sort=NAME_ASC');
 });
 
-it('offers only supported sort modes', () => {
+it.each([
+  ['NAME_ASC', 'Nombre: A a Z'],
+  ['NAME_DESC', 'Nombre: Z a A'],
+])('offers and emits supported sort mode %s', (sort, label) => {
   const change = vi.fn();
   render(<CatalogSortSelect value="" onChange={change} />);
   expect(screen.getAllByRole('option').map(option => option.getAttribute('value'))).toEqual(['', 'NAME_ASC', 'NAME_DESC']);
-  fireEvent.change(screen.getByLabelText('Ordenar por'), { target: { value: 'NAME_DESC' } });
-  expect(change).toHaveBeenCalledWith('NAME_DESC');
+  expect(screen.getByRole('option', { name: label })).toBeDefined();
+  fireEvent.change(screen.getByLabelText('Ordenar por'), { target: { value: sort } });
+  expect(change).toHaveBeenCalledWith(sort);
 });
 
 it('limits page navigation and blocks duplicate loading actions', () => {
