@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { marketplaceApiUrl } from "@/shared/server/marketplace-url";
+import { marketplaceApiEndpoint, marketplaceApiFetch } from "@/shared/server/marketplace-url";
 import { ProductDetailContainer } from "@/features/catalog/components/ProductDetailContainer";
+import { isValidMedia } from "@/features/catalog/services/product-detail.service";
+import type { ProductDetailResponseDTO, ProductDetailStatus } from "@/features/catalog/types/product-detail.types";
 
 /** Patrón canónico del contrato F-011 (espejo del BFF y del proxy). */
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -13,61 +15,15 @@ interface Props {
 }
 
 /**
- * Verificación server-only del estado real contra el BFF (modo MOCK o real).
+ * Lectura server-only del detalle desde el BFF, reutilizada por la vista.
  * - slug fuera de contrato o producto inexistente → HTTP 404 (not-found).
  * - 503/504/502 o BFF inaccesible → renderiza el contenedor, que muestra el
  *   estado de error acordado con reintento.
- *
- * El nombre del producto también se publica en el HTML inicial (#155): el
- * `<h1>` de la ficha y la portada del inicio son los elementos de texto que
- * compiten por el LCP móvil, y sin este dato el `<h1>` sólo aparecía cuando el
- * cliente terminaba de hidratar y consultaba el BFF.
  */
-interface ProductName {
-  name: string | null;
-}
-
-interface InitialMedia {
-  /** URL de la primera imagen válida del producto, para preload y LCP. */
-  url: string | null;
-  alt: string | null;
-}
-
-function productName(payload: unknown): string | null {
-  if (typeof payload !== "object" || payload === null) return null;
-  const data = (payload as { data?: unknown }).data;
-  if (typeof data !== "object" || data === null) return null;
-  const name = (data as { name?: unknown }).name;
-  return typeof name === "string" && name.trim().length > 0 ? name.trim() : null;
-}
-
-function firstMedia(payload: unknown): InitialMedia {
-  if (typeof payload !== "object" || payload === null) return { url: null, alt: null };
-  const data = (payload as { data?: unknown }).data;
-  if (typeof data !== "object" || data === null) return { url: null, alt: null };
-  const media = (data as { media?: unknown }).media;
-  if (!Array.isArray(media) || media.length === 0) return { url: null, alt: null };
-  const first = media[0];
-  if (typeof first !== "object" || first === null) return { url: null, alt: null };
-  const url = (first as { url?: unknown }).url;
-  const alt = (first as { alt?: unknown }).alt;
-  return {
-    url: typeof url === "string" && /^https:\/\/\S+$/u.test(url) ? url : null,
-    alt: typeof alt === "string" && alt.trim().length > 0 ? alt.trim() : null,
-  };
-}
-
-async function resolveProduct(slug: string): Promise<{ status: number | null } & ProductName & InitialMedia> {
-  let base: URL;
+async function loadInitialStatus(slug: string): Promise<{ status: number | null; initial?: ProductDetailStatus }> {
   try {
-    base = marketplaceApiUrl();
-  } catch {
-    return { status: null, name: null, url: null, alt: null };
-  }
-
-  try {
-    const response = await fetch(
-      new URL(`/api/v1/catalog/products/${encodeURIComponent(slug)}`, base),
+    const response = await marketplaceApiFetch(
+      marketplaceApiEndpoint(`/catalog/products/${encodeURIComponent(slug)}`),
       {
         cache: "no-store",
         redirect: "error",
@@ -75,21 +31,25 @@ async function resolveProduct(slug: string): Promise<{ status: number | null } &
         signal: AbortSignal.timeout(8000),
       },
     );
-    const status = response.status;
-    if (status !== 200) {
-      await response.body?.cancel().catch(() => undefined);
-      return { status, name: null, url: null, alt: null };
+    if (response.status === 404) return { status: 404 };
+    if (!response.ok) {
+      const code = response.status === 504 ? "PRODUCT_CATALOG_TIMEOUT"
+        : response.status === 502 ? "PRODUCT_CATALOG_INVALID_RESPONSE"
+          : "PRODUCT_CATALOG_UNAVAILABLE";
+      return { status: response.status, initial: { kind: "error", code } };
     }
-    let json: unknown;
-    try {
-      json = await response.json();
-    } catch {
-      return { status, name: null, url: null, alt: null };
+    const json = await response.json() as ProductDetailResponseDTO;
+    const media = json.data?.media?.filter(isValidMedia) ?? [];
+    if (!json.data?.productId || !json.data?.name || !media.length) {
+      return { status: response.status, initial: { kind: "error", code: "PRODUCT_CATALOG_INVALID_RESPONSE" } };
     }
-    return { status, name: productName(json), ...firstMedia(json) };
+    return {
+      status: response.status,
+      initial: { kind: "ready", data: { ...json.data, media }, source: json.meta?.source },
+    };
   } catch {
-    // BFF inaccesible: el contenedor gestiona el estado de error.
-    return { status: null, name: null, url: null, alt: null };
+    // BFF inaccesible: el contenedor conserva la consulta cliente como fallback.
+    return { status: null };
   }
 }
 
@@ -102,29 +62,16 @@ export default async function ProductPage({ params, searchParams }: Props) {
     notFound();
   }
 
-  const product = await resolveProduct(slug);
-  if (product.status === 404) notFound();
+  const { status, initial } = await loadInitialStatus(slug);
+  if (status === 404) notFound();
 
   return (
-    <>
-      {product.url && (
-        <link
-          rel="preload"
-          href={product.url}
-          as="image"
-          fetchPriority="high"
-          imageSizes="600"
-        />
-      )}
-      <ProductDetailContainer
-        slug={slug}
-        returnTo={typeof returnTo === "string" ? returnTo : undefined}
-        showAddToCart={true}
-        initialName={product.name}
-        initialImage={product.url}
-        initialImageAlt={product.alt}
-      />
-    </>
+    <ProductDetailContainer
+      slug={slug}
+      returnTo={typeof returnTo === "string" ? returnTo : undefined}
+      showAddToCart={true}
+      initialStatus={initial}
+    />
   );
 }
 

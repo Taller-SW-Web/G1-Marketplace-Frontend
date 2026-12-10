@@ -2,7 +2,8 @@ import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 
 export default defineConfig({
-  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)),
+    "server-only": fileURLToPath(new URL("./tests/server/server-only.ts", import.meta.url)) } },
   test: {
     environment: "happy-dom",
     include: [
@@ -11,5 +12,12 @@ export default defineConfig({
       "tests/routes/**/*.test.ts",
     ],
     setupFiles: ["./tests/components/setup.ts"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "json-summary", "lcov"],
+      reportsDirectory: "./coverage/components",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.d.ts", "src/app/**/layout.tsx"],
+    },
   },
 });

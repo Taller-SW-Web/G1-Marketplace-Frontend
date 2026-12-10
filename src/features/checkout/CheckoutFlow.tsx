@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { getCartApi } from "@/features/cart/api";
 import { Button } from "../../shared/ui/Button";
 import {
   AddressStepContainer,
   CheckoutOrderSummary,
   CheckoutQuoteContainer,
+  CheckoutTotalsSummary,
   CouponForm,
   SelectedBenefit,
   type DeliveryAddressField,
@@ -17,17 +19,22 @@ import {
   applyFixtureCoupon,
   checkoutFixtureAddresses,
   checkoutFixtureCart,
+  createIntegrationFixtureQuote,
   createFixtureQuote,
+  type CheckoutIntegrationScenario,
   removeFixtureCoupon,
   type CheckoutAddress,
   type CheckoutQuote,
+  formatCheckoutMoney,
 } from "./fixtures";
-import { backendMockEnabled, checkoutApi, checkoutErrorMessage, CheckoutApiError, isVerifiedPaidOperation, type CheckoutCartSnapshot, type CheckoutOperation, type Contact } from "./api";
-import { OrderConfirmationContainer, OrderCreationForm, OrderSubmissionStatus, PreparationOutcome, type ContactField, type ContactFieldErrors } from "./CheckoutComponents";
+import { backendMockEnabled, checkoutApi, checkoutErrorMessage, CheckoutApiError, isVerifiedPaidOperation, type CheckoutCartSnapshot, type CheckoutOperation, type Contact, type ShippingPriceChange } from "./api";
+import { checkoutOperationReducer, initialCheckoutOperationState } from "./checkout-operation-state";
+import { CheckoutProgress, CheckoutSummaryAside, OrderConfirmationContainer, OrderCreationForm, OrderSubmissionStatus, PreparationOutcome, type ContactField, type ContactFieldErrors } from "./CheckoutComponents";
+import { checkoutQaEnabled } from "./qa";
 import "./checkout.css";
+import "./checkout-h5.css";
 
 type Step = "address" | "summary" | "prepare" | "order" | "confirmed";
-const progress = ["Dirección", "Resumen", "Preparación", "Pedido"];
 const contextFailureCodes = new Set([
   "QUOTE_EXPIRED",
   "REVALIDATION_CHANGED",
@@ -36,6 +43,8 @@ const contextFailureCodes = new Set([
   "OPERATION_NOT_PREPARED",
   "PREPARATION_CONTEXT_UNAVAILABLE",
   "PREPARATION_FAILED",
+  "SHIPPING_ADDRESS_CHANGED",
+  "SHIPPING_QUOTE_CONTEXT_UNAVAILABLE",
 ]);
 const addressFormFields = new Set<DeliveryAddressField>([
   "label", "street", "district", "province", "department", "reference", "phone",
@@ -64,17 +73,22 @@ function mapContactFieldErrors(fields: string[] | undefined): ContactFieldErrors
   return errors;
 }
 
-export function CheckoutFlow() {
+/** Modo `bff`: el flujo usa la sesión de la cuenta y el BFF real (se resuelve en la compilación). */
+const checkoutBffEnabled = process.env.NEXT_PUBLIC_CHECKOUT_MODE === "bff";
+
+export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) {
+  const usesCurrentCart = backendMockEnabled || fromCart;
   const [step, setStep] = useState<Step>("address");
+  const [fixtureScenario, setFixtureScenario] = useState<"default" | CheckoutIntegrationScenario>("default");
   const [addresses, setAddresses] = useState<CheckoutAddress[]>(backendMockEnabled ? [] : checkoutFixtureAddresses);
   const [selectedId, setSelectedId] = useState(backendMockEnabled ? "" : checkoutFixtureAddresses[0]?.addressId ?? "");
   const [addressLoading, setAddressLoading] = useState(backendMockEnabled);
-  const [cartSnapshot, setCartSnapshot] = useState<CheckoutCartSnapshot | null>(backendMockEnabled ? null : {
+  const [cartSnapshot, setCartSnapshot] = useState<CheckoutCartSnapshot | null>(usesCurrentCart ? null : {
     cartId: null,
     version: checkoutFixtureCart.version,
     items: checkoutFixtureCart.lines,
   });
-  const [cartStatus, setCartStatus] = useState<"loading" | "ready" | "empty" | "error">(backendMockEnabled ? "loading" : "ready");
+  const [cartStatus, setCartStatus] = useState<"loading" | "ready" | "empty" | "error">(usesCurrentCart ? "loading" : "ready");
   const [cartError, setCartError] = useState("");
   const [cartReloadKey, setCartReloadKey] = useState(0);
   const [addressReloadKey, setAddressReloadKey] = useState(0);
@@ -94,11 +108,21 @@ export function CheckoutFlow() {
   const [couponMessage, setCouponMessage] = useState("");
   const [consented, setConsented] = useState(false);
   const [hasPreparationAttempt, setHasPreparationAttempt] = useState(false);
-  const [operationId, setOperationId] = useState("");
+  const [operationState, dispatchOperationState] = useReducer(checkoutOperationReducer, initialCheckoutOperationState);
+  const { operationId, recoveryOffered } = operationState;
+  const setOperationId = useCallback((nextOperationId: string) => {
+    dispatchOperationState({ type: "operation-changed", operationId: nextOperationId });
+  }, []);
+  const setRecoveryOffered = useCallback((offered: boolean) => {
+    dispatchOperationState(offered
+      ? { type: "recovery-offered", operationId }
+      : { type: "recovery-cleared" });
+  }, [operationId]);
   const [orderId, setOrderId] = useState("");
   const [verifiedOrder, setVerifiedOrder] = useState<CheckoutOperation | null>(null);
   const [copyMessage, setCopyMessage] = useState("");
-  const [orderSubmission, setOrderSubmission] = useState<"READY" | "UNCERTAIN" | "REJECTED">("READY");
+  const [orderSubmission, setOrderSubmission] = useState<"READY" | "UNCERTAIN" | "REJECTED" | "NOT_PREPARED">("READY");
+  const [shippingPriceChange, setShippingPriceChange] = useState<ShippingPriceChange | null>(null);
   const orderKey = useRef<string | null>(null);
   const preparationKey = useRef<{ quoteId: string; cartVersion: number; key: string } | null>(null);
   const benefitRequest = useRef(0);
@@ -112,10 +136,35 @@ export function CheckoutFlow() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [now, setNow] = useState(0);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(step);
+  const currentProgressStep = step === "address" ? 0 : step === "summary" ? 1 : step === "prepare" ? 2 : 3;
+  const readOnlyG6Quote = quote?.sources?.pricing === "G6_REAL" && quote.sources.shipping === "NOT_QUOTED";
+  const orderNotPrepared = step === "order" && orderSubmission === "NOT_PREPARED";
+  const pageHeading = step === "summary" && readOnlyG6Quote ? "Precio y disponibilidad"
+    : step === "summary" ? "Revisa tu pedido"
+    : step === "prepare" ? "Pago simulado"
+      : orderNotPrepared ? "No podemos crear tu pedido"
+      : step === "order" ? "Confirma y crea tu pedido"
+        : "Finaliza tu compra";
+  const pageDescription = step === "summary" && readOnlyG6Quote
+    ? "Consulta de precio y disponibilidad, sin cotización de envío ni compra."
+    : step === "summary" ? "Revisa tus productos, la dirección de entrega y el total estimado antes de continuar."
+    : step === "prepare" ? "Revisa el total y confirma para continuar."
+      : orderNotPrepared ? "Necesitas preparar de nuevo la operación antes de crear el pedido."
+      : step === "order" ? "Completa tus datos de contacto para registrar tu pedido."
+        : checkoutQaEnabled ? "Datos de prueba · no se realizan cobros reales"
+        : "Elige dónde entregaremos tu pedido.";
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (previousStep.current !== step) {
+      headingRef.current?.focus();
+      previousStep.current = step;
+    }
+  }, [step]);
   const invalidateQuote = useCallback(() => {
     quoteRequest.current += 1;
     benefitRequest.current += 1;
@@ -124,13 +173,14 @@ export function CheckoutFlow() {
     setCouponMessage("");
     setQuoteInvalid(false);
     setStockUnavailable(false);
+    setShippingPriceChange(null);
     setOperationId("");
     setConsented(false);
     preparationKey.current = null;
     setHasPreparationAttempt(false);
     orderKey.current = null;
     contactRef.current = null;
-  }, []);
+  }, [setOperationId]);
   const requireAddressAuthentication = useCallback((error: unknown) => {
     setAddresses([]);
     setSelectedId("");
@@ -166,10 +216,25 @@ export function CheckoutFlow() {
     }).finally(() => { if (active) setAddressLoading(false); });
     return () => { active = false; };
   }, [addressReloadKey, requireAddressAuthentication]);
+  const readShoppingCart = useCallback(async (): Promise<CheckoutCartSnapshot> => {
+    if (backendMockEnabled) return checkoutApi.getCurrentCart();
+    const snapshot = await getCartApi(false);
+    if (snapshot.items.some(item => !item.unitPrice || item.unitPrice.currency !== "PEN" ||
+      !Number.isFinite(item.unitPrice.amount) || item.unitPrice.amount < 0 || item.attention)) {
+      throw new CheckoutApiError(409, "CART_INCOMPLETE");
+    }
+    const subtotal = snapshot.subtotal?.amount ??
+      snapshot.items.reduce((sum, item) => sum + (item.unitPrice?.amount ?? 0) * item.quantity, 0);
+    return {
+      ...snapshot,
+      items: snapshot.items.map(item => ({ ...item, unitPrice: item.unitPrice?.amount })),
+      subtotal: Math.round(subtotal * 100) / 100,
+    };
+  }, []);
   useEffect(() => {
-    if (!backendMockEnabled) return;
+    if (!usesCurrentCart) return;
     let active = true;
-    checkoutApi.getCurrentCart().then((snapshot) => {
+    readShoppingCart().then((snapshot) => {
       if (!active) return;
       setCartSnapshot(snapshot);
       setCartStatus(snapshot.items.length > 0 ? "ready" : "empty");
@@ -179,7 +244,7 @@ export function CheckoutFlow() {
       setCartError(checkoutErrorMessage(error, "No pudimos consultar el carrito."));
     });
     return () => { active = false; };
-  }, [cartReloadKey]);
+  }, [cartReloadKey, readShoppingCart, usesCurrentCart]);
   const selectedAddress = addresses.find((address) => address.addressId === selectedId);
   const expired = quote !== null && now > 0 && quote.expiresAt <= now;
 
@@ -223,19 +288,35 @@ export function CheckoutFlow() {
   }
 
   async function quoteCurrentCart(addressId: string): Promise<CheckoutQuote> {
-    if (!backendMockEnabled) return createFixtureQuote(addressId);
-    const snapshot = await checkoutApi.getCurrentCart();
+    if (!usesCurrentCart) return fixtureScenario === "default"
+      ? createFixtureQuote(addressId)
+      : createIntegrationFixtureQuote(addressId, fixtureScenario);
+    const snapshot = await readShoppingCart();
     setCartSnapshot(snapshot);
     if (snapshot.items.length === 0) {
       setCartStatus("empty");
       throw new CheckoutApiError(409, "CART_EMPTY");
     }
     setCartStatus("ready");
+    if (!backendMockEnabled) {
+      return createFixtureQuote(addressId, Date.now(), { version: snapshot.version, lines: snapshot.items, subtotal: snapshot.subtotal ?? 0 });
+    }
     return checkoutApi.createQuote(addressId, snapshot.version);
   }
 
+  function selectFixtureScenario(scenario: "default" | CheckoutIntegrationScenario) {
+    if (backendMockEnabled || scenario === fixtureScenario) return;
+    setFixtureScenario(scenario);
+    const lines = scenario === "default" ? checkoutFixtureCart.lines : [{
+      sku: scenario === "nike-pitch" ? "NIK-PITCH-05" : "ADI-ENT22-AZU-M",
+      quantity: 1,
+    }];
+    setCartSnapshot({ cartId: null, version: scenario === "default" ? checkoutFixtureCart.version : checkoutFixtureCart.version + 1, items: lines });
+    invalidateQuote();
+  }
+
   async function continueToSummary() {
-    if (!selectedAddress || busy || (backendMockEnabled && cartStatus !== "ready")) return;
+    if (!selectedAddress || busy || cartStatus !== "ready") return;
     setBusy(true);
     setNotice("");
     const requestId = ++quoteRequest.current;
@@ -244,6 +325,7 @@ export function CheckoutFlow() {
       const nextQuote = await quoteCurrentCart(addressId);
       if (requestId !== quoteRequest.current || selectedId !== addressId) return;
       replaceQuote(nextQuote as CheckoutQuote);
+      setShippingPriceChange(null);
       setQuoteInvalid(false);
       setStockUnavailable(false);
       preparationKey.current = null;
@@ -271,6 +353,7 @@ export function CheckoutFlow() {
       const next = await quoteCurrentCart(addressId);
       if (requestId !== quoteRequest.current || selectedId !== addressId) return;
       replaceQuote(next);
+      setShippingPriceChange(null);
       setQuoteInvalid(false);
       setStockUnavailable(false);
       preparationKey.current = null;
@@ -356,11 +439,15 @@ export function CheckoutFlow() {
         setStockUnavailable(false);
         preparationKey.current = null;
         setHasPreparationAttempt(false);
-        setCouponMessage(applied.selectedBenefit
-          ? applied.selectedBenefit.type === "COUPON"
-            ? "Cupón aplicado."
-            : "Promoción aplicada."
-          : "Se evaluó la compra sin cupón.");
+        setCouponMessage(applied.couponValidation?.valid === false
+          ? applied.selectedBenefit?.type === "PROMOTION"
+            ? "El cupón no aplicó; se conservó la promoción automática disponible."
+            : "El cupón no aplicó y no hay otra promoción disponible para esta cesta."
+          : applied.selectedBenefit?.type === "PROMOTION"
+            ? "Cupón validado; se aplicó la promoción disponible para esta cesta."
+            : applied.selectedBenefit?.type === "COUPON"
+              ? "Cupón aplicado."
+              : "Se evaluó la compra sin cupón.");
       } else setCouponMessage("Ese cupón no se puede aplicar a esta compra.");
     }).catch((error: unknown) => {
       if (requestId === benefitRequest.current && quoteRef.current === sourceQuote) {
@@ -383,7 +470,9 @@ export function CheckoutFlow() {
         preparationKey.current = null;
         setHasPreparationAttempt(false);
         setCoupon("");
-        setCouponMessage("Se actualizó el resumen sin el beneficio.");
+        setCouponMessage(next.selectedBenefit?.type === "PROMOTION"
+          ? "Cupón quitado; se conservó la promoción automática disponible."
+          : "Se actualizó el resumen sin cupón.");
       }).catch((error: unknown) => {
         if (requestId === benefitRequest.current && quoteRef.current === sourceQuote) {
           setCouponMessage(checkoutErrorMessage(error, "No se pudo quitar el cupón."));
@@ -399,7 +488,7 @@ export function CheckoutFlow() {
   }
 
   function prepare() {
-    if (!quote || quoteInvalid || expired || !consented || busy || preparationSubmitting.current) return;
+    if (!quote || readOnlyG6Quote || quote.sources?.benefits === "NOT_QUOTED" || quoteInvalid || expired || !consented || busy || preparationSubmitting.current) return;
     preparationSubmitting.current = true;
     setBusy(true);
     setNotice("");
@@ -413,7 +502,10 @@ export function CheckoutFlow() {
     const attempt = ++preparationAttempt.current;
     const preparation = backendMockEnabled
       ? checkoutApi.prepare(quote.quoteId, quote.cartVersion, key)
-      : new Promise<CheckoutOperation>((resolve) => window.setTimeout(() => resolve({ checkoutOperationId: crypto.randomUUID(), state: "PREPARED" }), 200));
+      : new Promise<CheckoutOperation>((resolve) => window.setTimeout(() => resolve({
+        checkoutOperationId: crypto.randomUUID(), state: "PREPARED", revalidatedAt: new Date().toISOString(),
+        revalidationSource: "MOCK",
+      }), 200));
     preparation.then((operation) => {
       if (attempt !== preparationAttempt.current) return;
       if (operation.state !== "PREPARED") throw new Error("PREPARATION_NOT_CONFIRMED");
@@ -422,7 +514,17 @@ export function CheckoutFlow() {
       setOperationId(operation.checkoutOperationId);
       orderKey.current = null;
       setOrderSubmission("READY");
-      setNotice("");
+      const revalidationSource = operation.revalidationSource === "G6_REAL" ? "G6 (REAL)"
+        : operation.revalidationSource === "G5_FIXTURE" ? "fixture G5"
+          : operation.revalidationSource === "MOCK" ? "MOCK" : "no informada";
+      const revalidatedTime = operation.revalidatedAt
+        ? new Date(operation.revalidatedAt).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })
+        : null;
+      setNotice(checkoutQaEnabled
+        ? (revalidatedTime
+          ? `Disponibilidad revalidada (${revalidationSource}) a las ${revalidatedTime}`
+          : `Preparación completada; el backend no informó la fuente ni la hora de revalidación (${revalidationSource}).`)
+        : "");
       setContactFieldErrors({});
       setContactErrorFocusRequest(0);
       setStep("order");
@@ -456,6 +558,21 @@ export function CheckoutFlow() {
     setStep("summary");
   }
 
+  function returnToSummaryWithInvalidQuote(failureCode: string, message: string) {
+    preparationKey.current = null;
+    setHasPreparationAttempt(false);
+    setOperationId("");
+    setConsented(false);
+    orderKey.current = null;
+    contactRef.current = null;
+    setQuoteInvalid(true);
+    setStockUnavailable(failureCode === "STOCK_NOT_AVAILABLE");
+    setShippingPriceChange(null);
+    setStep("summary");
+    setOrderSubmission("READY");
+    setNotice(message);
+  }
+
   function finishVerifiedOrder(operation: CheckoutOperation) {
     if (isVerifiedPaidOperation(operation)) {
       setOrderId(operation.orderId);
@@ -466,17 +583,7 @@ export function CheckoutFlow() {
       return true;
     }
     if (operation.state === "FAILED" && operation.failureCode && contextFailureCodes.has(operation.failureCode)) {
-      preparationKey.current = null;
-      setHasPreparationAttempt(false);
-      setOperationId("");
-      setConsented(false);
-      orderKey.current = null;
-      contactRef.current = null;
-      setQuoteInvalid(true);
-      setStockUnavailable(operation.failureCode === "STOCK_NOT_AVAILABLE");
-      setStep("summary");
-      setOrderSubmission("READY");
-      setNotice("");
+      returnToSummaryWithInvalidQuote(operation.failureCode, "");
       return true;
     }
     if (operation.orderState === "ANULADO" || operation.failureCode === "PAGO_NO_COMPLETADO") {
@@ -490,15 +597,45 @@ export function CheckoutFlow() {
       return true;
     }
     setOrderSubmission("UNCERTAIN");
-    setNotice("El pedido aún no tiene un resultado final verificado. Consulta o reintenta la misma operación; no se creará otra.");
+    setNotice(`El pedido aún no tiene un resultado final verificado. ${operation.retryAfterSeconds ? `Vuelve a verificar en ${operation.retryAfterSeconds} s. ` : ""}Consulta o reintenta la misma operación; no se creará otra.`);
     return false;
   }
 
   function submitBackendOrder(): Promise<void> {
     if (!operationId || !contactRef.current || !orderKey.current) return Promise.resolve();
-    return checkoutApi.createOrder(operationId, contactRef.current, orderKey.current)
+    return checkoutApi.createOrder(operationId, contactRef.current, orderKey.current, shippingPriceChange?.shippingQuote.quotedAt)
       .then((operation) => { finishVerifiedOrder(operation); })
       .catch((error: unknown) => {
+        if (error instanceof CheckoutApiError && error.status === 409 && error.code === "OPERATION_NOT_PREPARED") {
+          setOrderSubmission("NOT_PREPARED");
+          return;
+        }
+        if (error instanceof CheckoutApiError && error.code === "SHIPPING_PRICE_CHANGED") {
+          setOrderSubmission("READY");
+          if (error.shippingPriceChange) {
+            setShippingPriceChange(error.shippingPriceChange);
+            const currentQuote = quoteRef.current;
+            if (currentQuote) replaceQuote({
+              ...currentQuote,
+              shipping: error.shippingPriceChange.shippingQuote.amount,
+              estimatedDays: error.shippingPriceChange.shippingQuote.estimatedDays,
+              total: error.shippingPriceChange.total.amount,
+            });
+            setNotice("");
+          } else {
+            setShippingPriceChange(null);
+            setQuoteInvalid(true);
+            setStep("summary");
+            setNotice("La tarifa cambió. Actualiza el resumen para revisar el nuevo total antes de continuar.");
+          }
+          return;
+        }
+        if (error instanceof CheckoutApiError &&
+            (error.code === "SHIPPING_ADDRESS_CHANGED" || error.code === "SHIPPING_QUOTE_CONTEXT_UNAVAILABLE")) {
+          returnToSummaryWithInvalidQuote(error.code,
+            checkoutErrorMessage(error, "La cotización dejó de ser válida. Actualiza el resumen antes de continuar."));
+          return;
+        }
         if (error instanceof CheckoutApiError && error.status === 400 && error.code === "CONTACT_VALIDATION_ERROR") {
           setOrderSubmission("READY");
           const fieldErrors = mapContactFieldErrors(error.fields);
@@ -512,7 +649,10 @@ export function CheckoutFlow() {
           return;
         }
         setOrderSubmission("UNCERTAIN");
-        setNotice(checkoutErrorMessage(error, "Resultado no confirmado. Verifica la operación original; no repitas con otra clave."));
+        const wait = error instanceof CheckoutApiError && error.retryAfterSeconds
+          ? ` Espera ${error.retryAfterSeconds} s antes de verificar.`
+          : "";
+        setNotice(`${checkoutErrorMessage(error, "Resultado no confirmado. Verifica la operación original; no repitas con otra clave.")}${wait}`);
       });
   }
 
@@ -547,12 +687,28 @@ export function CheckoutFlow() {
       submitting.current = false;
       setOrderId(`PED-MOCK-${String(Date.now()).slice(-5)}`);
       setVerifiedOrder(null);
+      setNotice("");
       setStep("confirmed");
     }, 350);
   }
 
+  /** Reenvío explícito (clic de la persona) con la misma operación, el mismo contacto y la misma Idempotency-Key. */
+  function recoverOriginalOperation() {
+    if (!operationId || !contactRef.current || !orderKey.current || busy || submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setRecoveryOffered(false);
+    setNotice("Reintentando con la misma operación…");
+    void submitBackendOrder().finally(() => {
+      submitting.current = false;
+      setBusy(false);
+    });
+  }
+
   function verifyOriginalOperation() {
     if (!operationId || orderSubmission !== "UNCERTAIN" || busy) return;
+    // La recuperación explícita solo se ofrece si la última lectura la indica: cualquier otra respuesta o error la retira.
+    setRecoveryOffered(false);
     setBusy(true);
     setNotice("Consultando la operación original…");
     if (backendMockEnabled) {
@@ -563,14 +719,28 @@ export function CheckoutFlow() {
           return;
         }
         if (!finishVerifiedOrder(operation) && operation.state === "SUBMITTED" && operation.recoveryRequired) {
+          // En modo BFF verificar es solo lectura: ningún POST implícito.
+          if (checkoutBffEnabled) {
+            setRecoveryOffered(true);
+            setNotice("El resultado del pedido no está confirmado y la operación necesita recuperación. Conservamos tu operación original. Si decides reintentar, se envía con la misma operación y la misma clave; si el pedido ya existía, Ventas debe reconocerlo y no duplicarlo.");
+            return undefined;
+          }
           return submitBackendOrder();
         }
         return undefined;
       }).catch((error: unknown) => {
         if (error instanceof CheckoutApiError && error.code === "ORDER_NOT_SUBMITTED") {
+          if (checkoutBffEnabled) {
+            // La operación original nunca se registró: el reenvío lo decide la persona, con la misma operación y clave.
+            setOrderSubmission("READY");
+            setNotice("La operación original no llegó a registrarse. Puedes crear el pedido de nuevo: se conserva la misma operación y la misma clave.");
+            return undefined;
+          }
           return submitBackendOrder();
         }
-        setNotice(checkoutErrorMessage(error, "No se pudo verificar. Conservamos la operación original."));
+        setNotice(checkoutErrorMessage(error, error instanceof CheckoutApiError && error.retryAfterSeconds
+          ? `No se pudo verificar todavía. Vuelve a intentarlo en ${error.retryAfterSeconds} s; conservamos la operación original.`
+          : "No se pudo verificar. Conservamos la operación original."));
         return undefined;
       }).finally(() => setBusy(false));
       return;
@@ -596,22 +766,28 @@ export function CheckoutFlow() {
 
   return (
     <main className="checkout-page container">
-      <header className="checkout-heading">
-        <p className="checkout-eyebrow">{backendMockEnabled ? "Backend MOCK · entorno local" : "Fixtures locales"}</p>
-        <h1>Finaliza tu compra</h1>
-        <p>Datos de prueba · no se realizan cobros reales</p>
-      </header>
-      {notice && step !== "order" && <p role="alert" className="checkout-error">{notice}</p>}
-      <nav className="checkout-progress" aria-label="Progreso de compra">
-        {progress.map((label, index) => {
-          const current = ["address", "summary", "prepare", "order", "confirmed"].indexOf(step);
-          return <span key={label} aria-current={current === index ? "step" : undefined} className={current >= index ? "is-active" : ""}>{index + 1}. {label}</span>;
-        })}
-      </nav>
+      <CheckoutProgress currentStep={currentProgressStep} completed={step === "confirmed"} />
+      {step !== "confirmed" && <header className="checkout-heading">
+        {checkoutQaEnabled && <p className="checkout-eyebrow">{quote?.sources?.pricing === "G6_REAL" && quote.sources.shipping === "NOT_QUOTED"
+          ? "Precio y disponibilidad G6 (REAL) · dirección de prueba (MOCK) · solo lectura"
+          : checkoutBffEnabled ? "Conectado al BFF · compra de homologación" : backendMockEnabled ? "Backend MOCK · entorno local" : "Fixtures locales"}</p>}
+        <h1 ref={headingRef} tabIndex={-1}>{pageHeading}</h1>
+        <p className="checkout-heading-description">{pageDescription}</p>
+      </header>}
+      {notice && step !== "order" && step !== "confirmed" && <p role="alert" className="checkout-error">{notice}</p>}
+      {checkoutQaEnabled && !usesCurrentCart && !checkoutBffEnabled && step === "address" && <fieldset className="checkout-scenario-picker">
+        <legend>Escenario local aislado</legend>
+        <p>Solo simula carrito, cotización y beneficios; no prepara ni crea pedidos.</p>
+        <label><input type="radio" name="checkout-scenario" checked={fixtureScenario === "default"}
+          onChange={() => selectFixtureScenario("default")} /> Checkout local completo</label>
+        <label><input type="radio" name="checkout-scenario" checked={fixtureScenario === "nike-pitch"}
+          onChange={() => selectFixtureScenario("nike-pitch")} /> Nike Pitch · NIK-PITCH-05</label>
+        <label><input type="radio" name="checkout-scenario" checked={fixtureScenario === "adidas-shorts"}
+          onChange={() => selectFixtureScenario("adidas-shorts")} /> adidas Shorts · ADI-ENT22-AZU-M</label>
+      </fieldset>}
       {step === "address" && <AddressStepContainer
-        backendMockEnabled={backendMockEnabled}
         cartStatus={cartStatus}
-        cartCount={cartSnapshot?.items.reduce((total, item) => total + item.quantity, 0) ?? 0}
+        cartItems={cartSnapshot?.items ?? []}
         cartError={cartError}
         addressLoading={addressLoading}
         addressLoadError={addressLoadError}
@@ -645,34 +821,65 @@ export function CheckoutFlow() {
         onSaveAddress={saveAddress}
         onContinue={continueToSummary}
       />}
-      {step === "summary" && quote && <CheckoutQuoteContainer quote={quote} backendMockEnabled={backendMockEnabled}
+      {step === "summary" && quote && <CheckoutQuoteContainer quote={quote} backendMockEnabled={backendMockEnabled} bff={checkoutBffEnabled}
         expired={expired} invalid={quoteInvalid} stockUnavailable={stockUnavailable}>
-        <CheckoutOrderSummary quote={quote} address={selectedAddress} />
-        {quote.selectedBenefit ? <SelectedBenefit benefit={quote.selectedBenefit} busy={busy} disabled={quoteInvalid}
-          message={couponMessage} onRemove={removeCoupon} /> : <CouponForm value={coupon} busy={busy}
-          disabled={quoteInvalid || expired} hint={backendMockEnabled ? "Ingresa tu código promocional" : "Prueba SAVE20 o DEPORTE20"}
-          message={couponMessage} onChange={setCoupon} onSubmit={applyCoupon} />}
-        <div className="checkout-actions">
-          {(expired || quoteInvalid) && <Button variant="secondary" onClick={refreshQuote} loading={busy}>Actualizar resumen</Button>}
-          {stockUnavailable && <Link className="button button--secondary button--md" href="/carrito">Revisar carrito</Link>}
-          <Button variant="tertiary" onClick={returnToAddress}>Volver a dirección</Button>
-          <Button onClick={() => { setConsented(false); setStep("prepare"); }} disabled={expired || quoteInvalid || busy}>Continuar al pago simulado</Button>
+        <div className="checkout-summary-layout">
+          <div className="checkout-summary-main">
+            <CheckoutOrderSummary quote={quote} address={selectedAddress} cartItems={cartSnapshot?.items ?? []} />
+            {quote.selectedBenefit && <SelectedBenefit benefit={quote.selectedBenefit} busy={busy} disabled={quoteInvalid}
+              message="" onRemove={removeCoupon} />}
+            {quote.sources?.benefits === "NOT_QUOTED"
+              ? <p className="checkout-muted" role="note">Promociones no consultadas en esta prueba.</p>
+              : <CouponForm value={coupon} busy={busy} disabled={quoteInvalid || expired}
+                hint={checkoutQaEnabled && !backendMockEnabled ? "Prueba SAVE20 o DEPORTE20" : "Ingresa tu código promocional"}
+                suggestedCodes={checkoutQaEnabled && !backendMockEnabled && !checkoutBffEnabled ? ["SAVE20", "DEPORTE20"] : undefined}
+                message={couponMessage} onChange={setCoupon} onSubmit={applyCoupon} />}
+            {!backendMockEnabled && fixtureScenario !== "default" &&
+              <p role="status" className="checkout-scenario-note">Escenario de integración local: no se preparará ni creará ningún pedido.</p>}
+          </div>
+          <CheckoutTotalsSummary quote={quote} />
+          <div className="checkout-actions checkout-summary-actions">
+            <div className="checkout-summary-secondary-actions">
+              {(expired || quoteInvalid) && <Button variant="secondary" onClick={refreshQuote} loading={busy}>Actualizar resumen</Button>}
+              {stockUnavailable && <Link className="button button--secondary button--md" href="/carrito">Revisar carrito</Link>}
+              <Button variant="tertiary" onClick={returnToAddress}>Volver a dirección</Button>
+            </div>
+            <Button onClick={() => { setConsented(false); setStep("prepare"); }}
+              disabled={readOnlyG6Quote || quote.sources?.benefits === "NOT_QUOTED" || expired || quoteInvalid || busy || (!backendMockEnabled && fixtureScenario !== "default")}>
+              {readOnlyG6Quote ? "Consulta solo lectura; compra deshabilitada" : quote.sources?.benefits === "NOT_QUOTED" ? "Compra deshabilitada en esta prueba" : "Continuar al pago simulado"}
+            </Button>
+          </div>
         </div>
       </CheckoutQuoteContainer>}
-        {step === "prepare" && quote && <PreparationOutcome quote={quote} consented={consented} busy={busy} expired={expired} quoteInvalid={quoteInvalid} hasPreparationAttempt={hasPreparationAttempt} onConsentChange={setConsented} onSubmit={prepare} onBack={returnToSummaryDuringPreparation} />}
-      {step === "order" && <section className="checkout-card" aria-labelledby="order-title">
-        <h2 id="order-title">Confirma y crea tu pedido</h2>
-        <p>La simulación de pago ocurrirá después de crear el pedido. No habrá cobro real.</p>
-        {orderSubmission === "UNCERTAIN" || orderSubmission === "REJECTED"
-          ? <OrderSubmissionStatus state={orderSubmission} message={notice} busy={busy} onVerify={verifyOriginalOperation} onContinue={() => window.location.assign("/catalogo")} />
-          : <>
-            {notice && <p role="status" className="checkout-notice">{notice}</p>}
-            <OrderCreationForm contact={contact} errors={contactFieldErrors} busy={busy}
-              focusErrorRequest={contactErrorFocusRequest} onContactChange={updateContact}
-              onSubmit={createOrder} onBack={() => setStep("summary")} />
-          </>}
-      </section>}
-      {step === "confirmed" && <OrderConfirmationContainer orderId={orderId} operationId={operationId} operation={verifiedOrder} quote={quote} backendMockEnabled={backendMockEnabled} copyMessage={copyMessage} onCopy={copyOrderCode} />}
+      {step === "prepare" && quote && <div className="checkout-step-layout">
+        <PreparationOutcome consented={consented} busy={busy} expired={expired} quoteInvalid={quoteInvalid} hasPreparationAttempt={hasPreparationAttempt} onConsentChange={setConsented} onSubmit={prepare} onBack={returnToSummaryDuringPreparation} />
+        <CheckoutSummaryAside quote={quote} address={selectedAddress} cartItems={cartSnapshot?.items ?? []} />
+      </div>}
+      {step === "order" && quote && <div className="checkout-step-layout">
+        <section className="checkout-card" aria-labelledby="order-title">
+          <h2 id="order-title">{orderNotPrepared ? "Operación no preparada" : "Datos de contacto"}</h2>
+          <p>La simulación de pago ocurrirá después de crear el pedido. No habrá cobro real.</p>
+          {shippingPriceChange && orderSubmission === "READY" && <p role="alert" className="checkout-error checkout-error-box">
+            El costo de envío cambió{shippingPriceChange.previousShippingAmount === undefined ? "" :
+              ` de ${formatCheckoutMoney(shippingPriceChange.previousShippingAmount)}`} a {formatCheckoutMoney(shippingPriceChange.shippingQuote.amount)}.
+            Nuevo total: {formatCheckoutMoney(shippingPriceChange.total.amount)}. No se envió el pedido a Ventas; confirma el nuevo total para continuar.
+          </p>}
+          {orderNotPrepared ? <>
+              <p role="alert" className="checkout-error">Esta operación ya no está preparada para crear el pedido. Revisa el resumen y vuelve a preparar el paso de pago simulado.</p>
+              <div className="checkout-actions"><Button onClick={() => returnToSummaryWithInvalidQuote("OPERATION_NOT_PREPARED", "")}>Revisar resumen</Button></div>
+            </> : orderSubmission === "UNCERTAIN" || orderSubmission === "REJECTED"
+             ? <OrderSubmissionStatus state={orderSubmission} message={notice} busy={busy} onVerify={verifyOriginalOperation} onContinue={() => window.location.assign("/catalogo")} onRecover={checkoutBffEnabled && recoveryOffered ? recoverOriginalOperation : undefined} />
+            : <>
+              {notice && <p role="status" className="checkout-notice">{notice}</p>}
+              <OrderCreationForm contact={contact} errors={contactFieldErrors} busy={busy}
+                focusErrorRequest={contactErrorFocusRequest} onContactChange={updateContact}
+                onSubmit={createOrder} onBack={() => { setShippingPriceChange(null); setStep("summary"); }}
+                submitLabel={shippingPriceChange ? "Confirmar nuevo total y crear pedido" : undefined} />
+            </>}
+        </section>
+        <CheckoutSummaryAside quote={quote} address={selectedAddress} cartItems={cartSnapshot?.items ?? []} />
+      </div>}
+      {step === "confirmed" && <OrderConfirmationContainer orderId={orderId} operationId={operationId} operation={verifiedOrder} quote={quote} cartItems={cartSnapshot?.items ?? []} backendMockEnabled={backendMockEnabled} bff={checkoutBffEnabled} copyMessage={copyMessage} onCopy={copyOrderCode} />}
     </main>
   );
 }

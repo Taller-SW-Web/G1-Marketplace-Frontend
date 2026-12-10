@@ -54,7 +54,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "npm --prefix ../G1-Marketplace-Backend run start:prod",
+      command: `"${process.execPath}" ../G1-Marketplace-Backend/dist/main.js`,
       url: "http://127.0.0.1:10100/live",
       env: {
         CATALOG_SOURCE: "mock",
@@ -73,9 +73,10 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: `npm run dev -- --port ${PORT} --hostname 127.0.0.1 --webpack`,
+      command: `"${process.execPath}" node_modules/next/dist/bin/next dev --port ${PORT} --hostname 127.0.0.1 --webpack`,
       url: `http://127.0.0.1:${PORT}`,
       env: {
+        ...(process.env.NEXT_DIST_DIR ? { NEXT_DIST_DIR: process.env.NEXT_DIST_DIR } : {}),
         MARKETPLACE_API_URL: "http://127.0.0.1:10100",
         MARKETPLACE_API_BASE_PATH: "/api/v1",
         // Las capturas sustituyen las imágenes remotas por un SVG local, pero

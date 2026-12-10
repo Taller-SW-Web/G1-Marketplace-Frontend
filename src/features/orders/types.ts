@@ -5,6 +5,34 @@ export type OrderSummary = {
   createdAt: string;
 };
 
+export type OrderDetail = OrderSummary & {
+  payment?: { subtotal?: number; discount?: number; shipping?: number };
+  delivery?: { address?: string; district?: string; province?: string; department?: string };
+  history?: Array<{ state: string; at: string }>;
+};
+
+export type OrderLine = {
+  sku: string;
+  quantity: number;
+  description?: string;
+  product?: { productId: string; slug: string; name: string; image?: { url: string; alt: string } };
+  purchaseUnitPrice?: OrderSummary["total"];
+};
+
+export type TrackingMilestone = { state: string; at: string; label?: string };
+
+export type OrderTracking = {
+  state: string;
+  stateLabel?: string;
+  estimatedDelivery?: string;
+  milestones: TrackingMilestone[];
+  orderMilestones?: TrackingMilestone[];
+  delivery?: OrderDetail["delivery"];
+  maskedContact?: { email?: string; phone?: string };
+};
+
+export type OrderTrackingResponse = OrderTracking | { orderState: "EN_PREPARACION" } | null;
+
 export type OrdersPageData = {
   number: number;
   size: number;
@@ -12,8 +40,10 @@ export type OrdersPageData = {
   totalPages: number;
 };
 
+export type OrderHistoryEntry = OrderSummary & { lines?: OrderLine[] };
+
 export type OrdersHistoryResponse = {
-  data: OrderSummary[];
+  data: OrderHistoryEntry[];
   page: OrdersPageData;
 };
 

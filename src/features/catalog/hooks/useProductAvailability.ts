@@ -14,9 +14,10 @@ export function useProductAvailability(
   slug: string,
   sku: string | undefined,
   requiresSku: boolean,
+  expectedProductId?: string,
 ) {
   const [attempt, setAttempt] = useState(0);
-  const key = `${slug}:${sku ?? ""}:${attempt}`;
+  const key = JSON.stringify([slug, sku, attempt, expectedProductId]);
   const waiting = requiresSku && !sku;
   const [result, setResult] = useState<{
     key: string;
@@ -30,6 +31,9 @@ export function useProductAvailability(
     fetchProductAvailability(slug, sku, controller.signal)
       .then((response) => {
         if (controller.signal.aborted) return;
+        if (expectedProductId !== undefined && response.data.productId !== expectedProductId) {
+          throw new ProductAvailabilityError("INVENTORY_INVALID_RESPONSE", 502);
+        }
         setResult({
           key,
           state: {
@@ -54,7 +58,7 @@ export function useProductAvailability(
       });
 
     return () => controller.abort();
-  }, [slug, sku, waiting, key]);
+  }, [slug, sku, waiting, key, expectedProductId]);
 
   const state: ProductAvailabilityState = !slug
     ? { kind: "error", code: "PRODUCT_NOT_AVAILABLE" }

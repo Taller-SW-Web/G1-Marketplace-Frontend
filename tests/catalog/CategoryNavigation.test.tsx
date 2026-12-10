@@ -16,9 +16,9 @@ describe("CategoryNavigation · FE #185", () => {
   it("oculta las dos categorías de QA de G6 en la barra", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => home([
       { categoryId: "running", name: "Running" },
-      { categoryId: "qa-categoria-1", name: "QA - Categoria 1" },
+      { categoryId: "127dea28-522a-444b-a52a-74538322f8fd", name: "QA - Categoria 1" },
       { categoryId: "entrenamiento", name: "Entrenamiento" },
-      { categoryId: "qa-categoria-2", name: "QA - Categoria 2" },
+      { categoryId: "18c2521c-2a13-4571-9b0c-e0575436db26", name: "QA - Categoria 2" },
     ])));
 
     render(<CategoryNavigation />);

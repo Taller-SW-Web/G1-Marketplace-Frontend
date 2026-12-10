@@ -1,4 +1,5 @@
 import type { AddToCartPayload, CartItemDTO, CartMutationCode, CartMutationResult, CartSnapshot, CartMergeResult, MergeAdjustment, MoveToWishlistResult } from './types';
+import { readCartPresentation } from './cart-presentation';
 
 // Almacén en memoria para simular persistencia MOCK en Hito 3 si el backend no está disponible
 let mockCart: CartSnapshot = {
@@ -22,6 +23,11 @@ interface BffSuccessResponse {
     version: number;
     items?: CartItemDTO[];
   };
+}
+
+function normalizeMutationCart(data: BffSuccessResponse['data']): CartSnapshot | undefined {
+  if (!data) return;
+  return { ...data, items: (data.items ?? []).map(item => ({ ...item, ...readCartPresentation(item) })) };
 }
 
 /**
@@ -132,7 +138,7 @@ export async function addCartItemApi(
       };
     }
 
-    const cartData = json.data as CartSnapshot | undefined;
+    const cartData = normalizeMutationCart(json.data);
     const items = cartData?.items ?? [];
     return {
       success: true,
@@ -189,7 +195,8 @@ export async function getCartApi(useMock: boolean = true): Promise<CartSnapshot>
     version: data?.version ?? 0,
     items: (data?.items ?? []).map((it: CartItemDTO) => ({
       sku: it.sku,
-      name: it.name || it.sku.replace('INKA-', '').replace(/-/g, ' '),
+      ...(it.productId ? { productId: it.productId } : {}),
+      ...readCartPresentation(it),
       quantity: it.quantity,
       unitPrice: it.unitPrice
         ? {
@@ -317,7 +324,7 @@ export async function updateCartItemQuantityApi(
       };
     }
 
-    const cartData = json.data as CartSnapshot | undefined;
+    const cartData = normalizeMutationCart(json.data);
     const items = cartData?.items ?? [];
     return {
       success: true,
@@ -487,11 +494,18 @@ export async function mergeAnonymousCartApi(useMock: boolean = true): Promise<Ca
 
   const res = await fetch('/api/cart/current/merge-anonymous', {
     method: 'POST',
+    headers: { Accept: 'application/json' },
     credentials: 'include',
   });
 
   if (!res.ok) {
-    throw new Error(`Error ${res.status}: no se pudo fusionar el carrito`);
+    const json = (await res.json().catch(() => ({}))) as BffErrorResponse;
+    const message =
+      json.message ??
+      (typeof json.error === 'object' ? json.error?.message : undefined) ??
+      (typeof json.error === 'string' ? json.error : undefined) ??
+      `Error ${res.status}: no se pudo fusionar el carrito`;
+    throw new Error(message);
   }
 
   const json = await res.json();
@@ -510,7 +524,8 @@ export async function mergeAnonymousCartApi(useMock: boolean = true): Promise<Ca
  */
 export async function moveCartItemToWishlistApi(
   sku: string,
-  useMock: boolean = true
+  useMock: boolean = true,
+  expectedVersion?: number
 ): Promise<MoveToWishlistResult> {
   if (useMock) {
     const itemIndex = mockCart.items.findIndex((it) => it.sku === sku);
@@ -527,13 +542,43 @@ export async function moveCartItemToWishlistApi(
     };
   }
 
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  if (expectedVersion !== undefined) {
+    headers['If-Match'] = String(expectedVersion);
+  }
+
   const res = await fetch(`/api/cart/current/items/${encodeURIComponent(sku)}/move-to-wishlist`, {
     method: 'POST',
+    headers,
     credentials: 'include',
   });
 
   if (!res.ok) {
-    throw new Error(`Error ${res.status}: no se pudo mover el producto a favoritos`);
+    const json = (await res.json().catch(() => ({}))) as BffErrorResponse;
+    const errCode =
+      json.code ??
+      (typeof json.error === 'object' ? json.error?.code : undefined) ??
+      (typeof json.error === 'string' ? json.error : undefined);
+    const errMessage =
+      json.message ??
+      (typeof json.error === 'object' ? json.error?.message : undefined) ??
+      (typeof json.error === 'string' ? json.error : undefined);
+
+    if (res.status === 401 || errCode === 'UNAUTHENTICATED') {
+      throw new Error('Inicia sesión para guardar productos en favoritos.');
+    }
+    if (errCode === 'PRODUCT_NOT_AVAILABLE') {
+      throw new Error(errMessage || 'Este producto ya no está disponible para guardarse en favoritos.');
+    }
+    if (res.status === 409 || errCode === 'CART_CONFLICT') {
+      throw new Error('Tu carrito se actualizó recientemente. Intenta guardar el producto nuevamente.');
+    }
+    if (res.status === 503 || errCode === 'CATALOG_UNAVAILABLE') {
+      throw new Error('No pudimos verificar el producto en el catálogo. Inténtalo nuevamente.');
+    }
+    throw new Error(errMessage || `Error ${res.status}: no se pudo mover el producto a favoritos`);
   }
 
   const json = await res.json();

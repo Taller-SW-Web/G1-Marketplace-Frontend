@@ -98,7 +98,7 @@ describe("Checkout address and benefit acceptance", () => {
     const totalBefore = screen.getByText(/Total estimado/).parentElement?.textContent;
 
     fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "NOPE" } });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
 
     await screen.findByText("Ese cupón no se puede aplicar a esta compra.");
     expect(screen.getByText(/Total estimado/).parentElement?.textContent).toBe(totalBefore);
@@ -210,7 +210,7 @@ describe("Checkout address and benefit acceptance", () => {
     expect(screen.getByRole("alert").textContent).toContain("La cotización venció");
   });
 
-  it("removes a selected benefit by requesting a fresh quote", async () => {
+  it("removes a coupon by reevaluating benefits without its code", async () => {
     const discountedQuote = {
       ...quote,
       quoteId: "Q-DISCOUNTED",
@@ -219,19 +219,25 @@ describe("Checkout address and benefit acceptance", () => {
       selectedBenefit: { type: "COUPON", id: "SAVE20", discount: 20 },
     };
     api.applyBenefit.mockResolvedValueOnce(discountedQuote);
-    api.removeBenefit.mockResolvedValueOnce(quote);
+    api.removeBenefit.mockResolvedValueOnce({
+      ...quote,
+      selectedBenefit: { type: "PROMOTION", id: "AUTO-1", discount: 5 },
+      discount: 5,
+      total: 350,
+    });
     render(<CheckoutFlow />);
     await screen.findByText(/Se encontraron 2 productos/);
     fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
     await screen.findByRole("heading", { name: "Resumen de envío" });
     fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "SAVE20" } });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
     await screen.findByText("Cupón aplicado: SAVE20");
-    fireEvent.click(screen.getByRole("button", { name: "Quitar beneficio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quitar cupón" }));
 
-    await screen.findByText("Se actualizó el resumen sin el beneficio.");
+    await screen.findByText("Cupón quitado; se conservó la promoción automática disponible.");
     expect(api.removeBenefit).toHaveBeenCalledWith(discountedQuote);
-    expect(screen.getByText(/Total estimado/).parentElement?.textContent).toContain("355");
+    expect(screen.getByText("Promoción aplicada: AUTO-1")).toBeDefined();
+    expect(screen.getByText(/Total estimado/).parentElement?.textContent).toContain("350");
     expect(screen.getByLabelText("Código promocional")).toBeDefined();
   });
 
@@ -252,7 +258,7 @@ describe("Checkout address and benefit acceptance", () => {
     await screen.findByRole("heading", { name: "Resumen de envío" });
 
     fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "entrena5" } });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
 
     await screen.findByText("Cupón aplicado: ENTRENA5");
     expect(screen.getByText(/Total estimado/).parentElement?.textContent).toContain("56.05");
@@ -280,12 +286,12 @@ describe("Checkout address and benefit acceptance", () => {
     await screen.findByRole("heading", { name: "Resumen de envío" });
 
     fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "EQUIPATE5" } });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
     await screen.findByText("Ese cupón no se puede aplicar a esta compra.");
     expect(screen.getByText(/Total estimado/).parentElement?.textContent).toContain("59");
 
     fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
 
     await screen.findByText("Se evaluó la compra sin cupón.");
     expect(screen.queryByText(/Cupón aplicado/)).toBeNull();
@@ -328,7 +334,7 @@ describe("Checkout address and benefit acceptance", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
     await screen.findByRole("heading", { name: "Resumen de envío" });
     fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "SAVE20" } });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
     fireEvent.click(screen.getByRole("button", { name: "Volver a dirección" }));
     fireEvent.click(screen.getByRole("radio", { name: /Trabajo/ }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));

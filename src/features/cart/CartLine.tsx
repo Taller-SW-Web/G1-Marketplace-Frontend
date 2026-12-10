@@ -4,13 +4,29 @@ import { useState } from 'react';
 import type { CartItemDTO } from './types';
 import { Button } from '@/shared/ui/Button';
 import { MoveCartToWishlistAction } from './MoveCartToWishlistAction';
+import { CartItemThumbnail, useCartItemPresentation } from './CartItemThumbnail';
 
 export interface CartLineProps {
   line: CartItemDTO;
   busy?: boolean;
+  authenticated?: boolean;
   onQuantityChange?: (sku: string, qty: number) => void;
   onRemove?: (sku: string) => void;
-  onMoveToWishlist?: (sku: string) => void;
+  onMoveToWishlist?: (sku: string) => Promise<void> | void;
+  onRequireAuth?: (returnPath: string) => void;
+}
+
+function formatAttentionMessage(attention: string): string {
+  switch (attention) {
+    case 'PRECIO_PENDIENTE':
+      return 'Precio pendiente de confirmación';
+    case 'SIN_STOCK':
+      return 'Producto sin stock disponible. Quítalo o guárdalo en favoritos para continuar.';
+    case 'DISPONIBILIDAD_PENDIENTE':
+      return 'No pudimos confirmar la disponibilidad en este momento.';
+    default:
+      return attention;
+  }
 }
 
 /**
@@ -22,24 +38,30 @@ export interface CartLineProps {
 export function CartLine({
   line,
   busy = false,
+  authenticated = true,
   onQuantityChange,
   onRemove,
   onMoveToWishlist,
+  onRequireAuth,
 }: CartLineProps) {
   const [prevQuantity, setPrevQuantity] = useState(line.quantity);
   const [draftQuantity, setDraftQuantity] = useState(String(line.quantity));
+  const { name, imageUrl, variantName } = useCartItemPresentation(line);
 
   if (line.quantity !== prevQuantity) {
     setPrevQuantity(line.quantity);
     setDraftQuantity(String(line.quantity));
   }
 
+  const money = (amount: number, currency = 'PEN') =>
+    (currency === 'PEN' ? 'S/ ' : currency + ' ') + amount.toFixed(2);
+
   const priceFormatted = line.unitPrice
-    ? "S/ " + line.unitPrice.amount.toFixed(2) + " " + line.unitPrice.currency
+    ? money(line.unitPrice.amount, line.unitPrice.currency)
     : 'Precio pendiente';
 
   const lineTotal = line.unitPrice
-    ? "S/ " + (line.unitPrice.amount * line.quantity).toFixed(2)
+    ? money(line.unitPrice.amount * line.quantity, line.unitPrice.currency)
     : 'Pendiente';
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -73,25 +95,35 @@ export function CartLine({
   };
 
   return (
-    <article className="cart-line-item" aria-label={"Producto " + (line.name || line.sku)}>
-      <div className="cart-line-details">
-        <div className="cart-line-header">
-          <h3 className="cart-line-title">{line.name || line.sku}</h3>
-          <span className="cart-line-sku">SKU: {line.sku}</span>
+    <article className="cart-line-item" aria-label={"Producto " + name}>
+      <div className="cart-line-main">
+        <div className="cart-line-thumb" aria-hidden="true">
+          <CartItemThumbnail imageUrl={imageUrl} />
         </div>
+        <div className="cart-line-details">
+          <div className="cart-line-header">
+            <h3 className="cart-line-title">{name}</h3>
+            <span className="cart-line-meta">
+              {variantName && <span className="cart-line-variant">Talla/variante: {variantName}</span>}
+              <span className="cart-line-sku">SKU: {line.sku}</span>
+            </span>
+          </div>
 
-        <div className="cart-line-pricing">
-          <span className="cart-line-unit-price">{priceFormatted}</span>
-          {line.quantity > 1 && (
-            <span className="cart-line-total">Total línea: {lineTotal}</span>
+          <div className="cart-line-pricing">
+            <span className={"cart-line-unit-price" + (line.unitPrice ? "" : " is-pending")}>{priceFormatted}</span>
+            {line.unitPrice && <span className="cart-line-unit-label">c/u</span>}
+            {line.quantity > 1 && (
+              <span key={line.quantity} className="cart-line-total cart-value-pop">Total línea: {lineTotal}</span>
+            )}
+          </div>
+
+          {line.attention && (
+            <div className="cart-line-attention" role="status">
+              <span className="cart-line-attention-icon" aria-hidden="true">i</span>
+              <span>{formatAttentionMessage(line.attention)}</span>
+            </div>
           )}
         </div>
-
-        {line.attention && (
-          <div className="cart-line-attention" role="status">
-            <span>{line.attention === 'PRECIO_PENDIENTE' ? 'Precio pendiente de confirmación' : line.attention}</span>
-          </div>
-        )}
       </div>
 
       <div className="cart-line-controls">
@@ -103,8 +135,9 @@ export function CartLine({
             disabled={busy || line.quantity <= 1}
             onClick={() => onQuantityChange?.(line.sku, line.quantity - 1)}
             aria-label="Disminuir cantidad"
+            className="cart-quantity-btn"
           >
-            -
+            <span aria-hidden="true">−</span>
           </Button>
           <input
             type="number"
@@ -116,17 +149,18 @@ export function CartLine({
             onKeyDown={handleKeyDown}
             disabled={busy}
             className="cart-quantity-input"
-            aria-label={"Cantidad de " + (line.name || line.sku)}
+            aria-label={"Cantidad de " + name}
           />
           <Button
             type="button"
             variant="secondary"
             size="sm"
-            disabled={busy || line.quantity >= 99}
+            disabled={busy || line.quantity >= 99 || line.availability === 'OUT_OF_STOCK'}
             onClick={() => onQuantityChange?.(line.sku, line.quantity + 1)}
             aria-label="Aumentar cantidad"
+            className="cart-quantity-btn"
           >
-            +
+            <span aria-hidden="true">+</span>
           </Button>
         </div>
 
@@ -134,8 +168,10 @@ export function CartLine({
           {onMoveToWishlist && (
             <MoveCartToWishlistAction
               sku={line.sku}
+              authenticated={authenticated}
               busy={busy}
               onMove={onMoveToWishlist}
+              onRequireAuth={onRequireAuth}
             />
           )}
           {onRemove && (
@@ -146,7 +182,7 @@ export function CartLine({
               disabled={busy}
               onClick={() => onRemove(line.sku)}
               className="cart-remove-btn"
-              aria-label={"Quitar " + (line.name || line.sku) + " del carrito"}
+              aria-label={"Quitar " + name + " del carrito"}
             >
               Eliminar
             </Button>

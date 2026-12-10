@@ -5,6 +5,7 @@ out/
 !.env.example
 playwright-report/
 test-results/
+coverage/
 *.tsbuildinfo
 npm-debug.log*
 
@@ -13,4 +14,5 @@ G1-Marketplace-paquete-cierre/
 
 # Local sanitized security reports and downloaded tools
 .local-security/
+.lighthouseci/
 __pycache__/

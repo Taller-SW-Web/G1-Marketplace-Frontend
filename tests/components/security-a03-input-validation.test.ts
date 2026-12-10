@@ -87,6 +87,7 @@ describe("A03 · formato del cupón", () => {
       data: {
         quoteId: "Q-A03-COUPON",
         expiresAt: new Date(Date.now() + 300_000).toISOString(),
+        discount: { amount: 2.95, currency: "PEN" },
         total: { amount: 56.05, currency: "PEN" },
         selectedBenefit: { type: "COUPON", id: "ENTRENA5", discount: { amount: 2.95 } },
       },

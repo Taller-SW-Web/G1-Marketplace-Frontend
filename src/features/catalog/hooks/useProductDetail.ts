@@ -9,16 +9,17 @@ import type { ProductDetailStatus } from "../types/product-detail.types";
  * El reintento relanza únicamente el detalle; no consulta precio, stock ni
  * variantes (F-012–F-015 quedan fuera de H3).
  */
-export function useProductDetail(slug: string) {
+export function useProductDetail(slug: string, initialStatus?: ProductDetailStatus) {
   const [attempt, setAttempt] = useState(0);
   const key = `${slug}:${attempt}`;
   const [result, setResult] = useState<{
     key: string;
     status: ProductDetailStatus;
-  }>({ key, status: { kind: "loading" } });
+  }>({ key, status: initialStatus ?? { kind: "loading" } });
 
   useEffect(() => {
     if (!slug) return;
+    if (attempt === 0 && initialStatus && initialStatus.kind !== "loading") return;
 
     const controller = new AbortController();
     getProductDetail(slug, controller.signal)
@@ -51,7 +52,7 @@ export function useProductDetail(slug: string) {
 
     // Cancelar petición en vuelo si el slug cambia o el componente desmonta.
     return () => controller.abort();
-  }, [slug, key]);
+  }, [slug, key, attempt, initialStatus]);
 
   const retry = () => setAttempt((value) => value + 1);
 

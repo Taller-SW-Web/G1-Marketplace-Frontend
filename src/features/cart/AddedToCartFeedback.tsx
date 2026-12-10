@@ -1,8 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useCallback } from 'react';
+import Link from 'next/link';
 import { Button } from '@/shared/ui/Button';
 import type { AddedToCartFeedbackProps } from './types';
+
+type FeedbackProps = Omit<AddedToCartFeedbackProps, 'onViewCart'> & (
+  | { cartHref: string; onViewCart?: never }
+  | { cartHref?: never; onViewCart: AddedToCartFeedbackProps['onViewCart'] }
+);
 
 /**
  * CMP-F016-002 · AddedToCartFeedback (Overlay O-005)
@@ -16,7 +22,8 @@ export function AddedToCartFeedback({
   onViewCart,
   onContinue,
   onClose,
-}: AddedToCartFeedbackProps) {
+  cartHref,
+}: FeedbackProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -68,17 +75,16 @@ export function AddedToCartFeedback({
   }
 
   const isAdjusted = result.code === 'STOCK_LIMIT_REACHED' || result.status === 409;
-  const isCreated = result.code === 'ITEM_CREATED' || result.status === 201;
 
   const titleText = isAdjusted
     ? 'Ajustamos la cantidad disponible en tu carrito'
     : 'Producto agregado al carrito';
 
+  // Al agregar solo se avisa y se ofrece ir al carrito; el detalle se ve en el carrito lateral.
+  // Únicamente cuando se ajusta la cantidad se explica el motivo.
   const descriptionText = isAdjusted
     ? (result.message || 'Se alcanzó el límite máximo de stock permitido para este producto.')
-    : isCreated
-      ? `Agregaste 1 unidad a tu carrito.`
-      : `Cantidad total confirmada en tu carrito: ${result.item?.quantity ?? 'actualizada'}.`;
+    : null;
 
   return (
     <div
@@ -103,10 +109,7 @@ export function AddedToCartFeedback({
 
         <div className="feedback-text-area">
           <h3 className="feedback-title">{titleText}</h3>
-          {result.item?.name && (
-            <p className="feedback-product-name">{result.item.name}</p>
-          )}
-          <p className="feedback-description">{descriptionText}</p>
+          {descriptionText && <p className="feedback-description">{descriptionText}</p>}
         </div>
 
         <button
@@ -120,24 +123,22 @@ export function AddedToCartFeedback({
       </div>
 
       <div className="feedback-actions">
-        <Button
-          type="button"
-          variant="primary"
-          size="sm"
-          onClick={onViewCart}
-          className="feedback-view-cart-btn"
-        >
-          Ver carrito
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={handleClose}
-          className="feedback-continue-btn"
-        >
-          Seguir comprando
-        </Button>
+        <Link href="/catalogo" onClick={handleClose} className="button button--secondary button--sm feedback-back-btn">
+          Volver al catálogo
+        </Link>
+        {cartHref ? (
+          <Link href={cartHref} className="button button--primary button--sm feedback-view-cart-btn">Ir al carrito</Link>
+        ) : (
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={onViewCart}
+            className="feedback-view-cart-btn"
+          >
+            Ir al carrito
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -20,25 +20,29 @@ export function PriceDisplay({ price, retrievedAt }: Props) {
 
   return (
     <div className="price-display">
-      <p className="price-current">
-        <span className="sr-only">Precio actual: </span>
-        <span>{formatMoney(currentAmount, price.currency)}</span>
-      </p>
+      <div className="price-headline">
+        <p className="price-current">
+          <span className="sr-only">Precio actual: </span>
+          <span>{formatMoney(currentAmount, price.currency)}</span>
+        </p>
+        {hasOffer && (
+          <p className="price-reference">
+            <span>Antes: </span>
+            <s>{formatMoney(price.regularAmount, price.currency)}</s>
+          </p>
+        )}
+      </div>
 
       {hasOffer && (
         <p className="price-offer">
-          <span className="price-badge">
-            Oferta
+          <span className="price-badge commerce-badge commerce-badge--offer">
+            ✦ Oferta vigente
             {price.discountPercent !== null && (
               <span className="price-discount">
                 {" "}
                 −{price.discountPercent} %
               </span>
             )}
-          </span>
-          <span className="price-reference">
-            <span>Precio regular: </span>
-            <s>{formatMoney(price.regularAmount, price.currency)}</s>
           </span>
         </p>
       )}

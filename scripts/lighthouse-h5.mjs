@@ -18,7 +18,7 @@
  */
 
 import { spawn, execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const BASE_URL = process.env.LH_BASE_URL || "http://127.0.0.1:3106";
@@ -26,19 +26,24 @@ const OUTPUT_DIR =
   process.env.LH_OUTPUT_DIR || "./docs/evidencias/H5/FE-155/lighthouse";
 const THRESHOLDS = { performance: 90, accessibility: 90, "best-practices": 90, seo: 90 };
 const ROUTES = [
-  { name: "inicio", path: "/", description: "Página de inicio (V-005)" },
-  { name: "catalogo", path: "/catalogo", description: "Catálogo de productos (V-006)" },
-  { name: "ficha", path: "/productos/producto-demostracion-4", description: "Ficha de producto (V-007)" },
+  { name: "inicio", path: "/", readySelector: ".hero-carousel" },
+  { name: "catalogo", path: "/catalogo", readySelector: ".product-card" },
+  { name: "ficha", path: "/productos/producto-demostracion-4", readySelector: ".product-gallery .gallery-main" },
 ];
 const MOBILE = { width: 390, height: 844, deviceScaleFactor: 3 };
+const PLACEHOLDER = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400"><rect width="600" height="400" fill="#e8e4dc"/><rect x="24" y="24" width="552" height="352" fill="#d7d2c8"/></svg>`;
 
 const LIGHTHOUSE_CLI = resolve("node_modules/lighthouse/cli/index.js");
 
-function commitSha() {
+function commitState() {
   try {
-    return execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    const sha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    const worktreeDirty = Boolean(
+      execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim(),
+    );
+    return { sha, worktreeDirty };
   } catch {
-    return "desconocido";
+    return { sha: "desconocido", worktreeDirty: true };
   }
 }
 
@@ -63,19 +68,85 @@ async function runLighthouse(url, outputName) {
     "--screenEmulation.mobile=true",
   ];
 
+  const jsonPath = join(OUTPUT_DIR, `${outputName}.report.json`);
+  const htmlPath = join(OUTPUT_DIR, `${outputName}.report.html`);
+  // Do not mistake a previous run's report for artifacts from this process.
+  rmSync(jsonPath, { force: true });
+  rmSync(htmlPath, { force: true });
+
   return new Promise((resolvePromise, reject) => {
-    const proc = spawn(process.execPath, args, { stdio: ["ignore", "pipe", "pipe"] });
-    let stderr = "";
-    proc.stdout.on("data", () => {});
-    proc.stderr.on("data", (data) => (stderr += data.toString()));
-    proc.on("close", (code) => {
-      if (code === 0) resolvePromise();
-      else reject(new Error(`Lighthouse terminó con código ${code}: ${stderr.slice(-800)}`));
+    const proc = spawn(process.execPath, args, {
+      stdio: ["ignore", "ignore", "pipe"],
+      windowsHide: true,
+      detached: process.platform !== "win32",
     });
+    let stderr = "";
+    let settled = false;
+    let readySince = null;
+    const stopTree = () => {
+      if (!proc.pid || proc.exitCode !== null || proc.signalCode !== null) return;
+      if (process.platform === "win32") {
+        try {
+          execFileSync("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { stdio: "ignore" });
+        } catch {
+          proc.kill();
+        }
+      } else {
+        try {
+          process.kill(-proc.pid, "SIGTERM");
+        } catch {
+          proc.kill("SIGTERM");
+        }
+      }
+    };
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      clearInterval(watch);
+      clearTimeout(deadline);
+      if (error) reject(error);
+      else resolvePromise();
+    };
+    const artifactsReady = () => {
+      try {
+        if (!existsSync(jsonPath) || statSync(htmlPath).size < 1_000) return false;
+        const report = JSON.parse(readFileSync(jsonPath, "utf8"));
+        return Boolean(report.finalUrl && report.categories?.performance?.score !== undefined);
+      } catch {
+        return false;
+      }
+    };
+
+    proc.stderr.on("data", (data) => {
+      stderr = `${stderr}${data.toString()}`.slice(-8_000);
+    });
+    proc.on("error", (error) => finish(error));
+    proc.on("close", (code) => {
+      if (code === 0) finish();
+      else if (!settled) finish(new Error(`Lighthouse terminó con código ${code}: ${stderr.slice(-800)}`));
+    });
+
+    const deadline = setTimeout(() => {
+      stopTree();
+      finish(new Error(`Lighthouse excedió 90 s en ${url}: ${stderr.slice(-800)}`));
+    }, 90_000);
+    const watch = setInterval(() => {
+      if (!artifactsReady()) {
+        readySince = null;
+        return;
+      }
+      readySince ??= Date.now();
+      // Lighthouse sometimes leaves Chrome descendants alive after flushing
+      // both reports. Give the files time to settle, then close the whole tree.
+      if (Date.now() - readySince >= 1_500) {
+        stopTree();
+        finish();
+      }
+    }, 300);
   });
 }
 
-async function takeScreenshot(url, outputPath) {
+async function takeScreenshot(url, outputPath, readySelector) {
   const { chromium } = await import("@playwright/test");
   const browser = await chromium.launch({ headless: true });
   try {
@@ -86,7 +157,14 @@ async function takeScreenshot(url, outputPath) {
       hasTouch: true,
     });
     const page = await context.newPage();
-    await page.goto(url, { waitUntil: "networkidle", timeout: 45_000 });
+    await page.route("https://placehold.co/**", (route) =>
+      route.fulfill({ status: 200, contentType: "image/svg+xml", body: PLACEHOLDER }),
+    );
+    // The app keeps commerce requests active in the background, so networkidle
+    // is not a reliable readiness signal for captures or Lighthouse runs.
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 });
+    await page.locator(readySelector).first().waitFor({ state: "visible", timeout: 15_000 });
+    await page.evaluate(() => document.fonts.ready.then(() => true));
     await page.screenshot({ path: outputPath, fullPage: true, animations: "disabled" });
   } finally {
     await browser.close();
@@ -123,12 +201,13 @@ function evaluateThresholds(scores) {
   return { pass: failures.length === 0, failures };
 }
 
-function summary(results, sha) {
+function summary(results, { sha, worktreeDirty }) {
   const lines = [
     "# Lighthouse H5 · FE #155",
     "",
     `- **Fecha:** ${new Date().toISOString()}`,
-    `- **Commit:** \`${sha}\``,
+    `- **Commit base:** \`${sha}\``,
+    `- **Worktree:** ${worktreeDirty ? "con cambios locales sin commit" : "limpio"}`,
     `- **Base URL:** ${BASE_URL}`,
     `- **Umbrales:** rendimiento ≥${THRESHOLDS.performance}, accesibilidad ≥${THRESHOLDS.accessibility}, buenas prácticas ≥${THRESHOLDS["best-practices"]}, SEO ≥${THRESHOLDS.seo}`,
     "- **Emulación:** móvil 390×844, DPR 3, throttling móvil de Lighthouse",
@@ -174,7 +253,7 @@ function summary(results, sha) {
 async function main() {
   console.log(`Lighthouse H5 · base ${BASE_URL}`);
   mkdirSync(join(OUTPUT_DIR, "capturas"), { recursive: true });
-  const sha = commitSha();
+  const commit = commitState();
   const results = [];
 
   for (const route of ROUTES) {
@@ -183,7 +262,7 @@ async function main() {
     const jsonPath = join(OUTPUT_DIR, `${outputName}.report.json`);
     console.log(`\n▶ ${route.name}: ${url}`);
     try {
-      await takeScreenshot(url, join(OUTPUT_DIR, "capturas", `${route.name}-movil.png`));
+      await takeScreenshot(url, join(OUTPUT_DIR, "capturas", `${route.name}-movil.png`), route.readySelector);
       await runLighthouse(url, outputName);
       const report = parseScores(jsonPath);
       const thresholds = evaluateThresholds(report.scores);
@@ -201,20 +280,26 @@ async function main() {
     }
   }
 
-  writeFileSync(join(OUTPUT_DIR, "SUMMARY.md"), summary(results, sha));
+  writeFileSync(join(OUTPUT_DIR, "SUMMARY.md"), summary(results, commit));
   writeFileSync(
     join(OUTPUT_DIR, "scores.json"),
     JSON.stringify(
-      { sha, baseUrl: BASE_URL, generatedAt: new Date().toISOString(), results },
+      {
+        commitBase: commit.sha,
+        worktreeDirty: commit.worktreeDirty,
+        baseUrl: BASE_URL,
+        generatedAt: new Date().toISOString(),
+        results,
+      },
       null,
       2,
     ),
   );
   console.log(`\nResumen: ${join(OUTPUT_DIR, "SUMMARY.md")}`);
-  process.exit(results.every((result) => result.thresholds.pass) ? 0 : 1);
+  process.exitCode = results.every((result) => result.thresholds.pass) ? 0 : 1;
 }
 
 main().catch((error) => {
   console.error("Error fatal:", error);
-  process.exit(1);
+  process.exitCode = 1;
 });
