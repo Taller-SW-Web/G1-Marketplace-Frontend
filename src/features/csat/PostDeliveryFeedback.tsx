@@ -125,10 +125,14 @@ function FeedbackSession({ orderId, eligible, catalog, submit, dismissible, onSh
           <fieldset disabled={busy} className={styles.fieldset}>
             <legend>Elige una respuesta</legend>
             <div className={styles.sentiments}>
-              {([['GOOD', 'Bien', '☺'], ['REGULAR', 'Regular', '○'], ['BAD', 'Mal', '☹']] as const).map(([value, label, icon]) => (
+              {([
+                ['GOOD', 'Bien', '😊'],
+                ['REGULAR', 'Regular', '😐'],
+                ['BAD', 'Mal', '😞']
+              ] as const).map(([value, label, icon]) => (
                 <label key={value} className={`${styles.choice} ${form.sentiment === value ? styles.selected : ''}`}>
                   <input type="radio" name="sentiment" value={value} checked={form.sentiment === value} onChange={() => form.changeSentiment(value)} />
-                  <span aria-hidden="true">{icon}</span>{label}
+                  <span aria-hidden="true" style={{fontSize: '32px', lineHeight: 1, fontFamily: '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'}}>{icon}</span>{label}
                 </label>
               ))}
             </div>
@@ -146,9 +150,11 @@ function FeedbackSession({ orderId, eligible, catalog, submit, dismissible, onSh
               </div>
             </fieldset>
           )}
-          <label className={styles.comment}>¿Quieres contarnos algo más? <span className={styles.optional}>Opcional</span></label>
-          <textarea disabled={busy} value={form.comment} maxLength={1000} rows={4} aria-describedby="feedback-count" onChange={event => form.setComment(event.target.value)} />
-          <p id="feedback-count" className={styles.counter}>{form.comment.length}/1000 caracteres</p>
+          <div className={styles.formBody}>
+            <label className={styles.comment}>¿Quieres contarnos algo más? <span className={styles.optional}>Opcional</span></label>
+            <textarea disabled={busy} value={form.comment} maxLength={1000} rows={4} aria-describedby="feedback-count" onChange={event => form.setComment(event.target.value)} />
+            <p id="feedback-count" className={styles.counter}>{form.comment.length}/1000 caracteres</p>
+          </div>
           {form.sentiment === 'BAD' && <p className={styles.muted}>Esta evaluación no crea un reclamo automáticamente.</p>}
           {!shownConfirmed && !shownError && <p role="status" className={styles.muted}>Confirmando disponibilidad para enviar…</p>}
           {shownError && (
