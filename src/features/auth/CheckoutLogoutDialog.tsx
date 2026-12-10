@@ -14,6 +14,9 @@ export function CheckoutLogoutDialog({ opened, busy, error, onConfirm, onCancel 
   const continueButton = useRef<HTMLButtonElement>(null);
   const portalReady = useSyncExternalStore(subscribeToBrowser, getBrowserSnapshot, getServerSnapshot);
   useEffect(() => {
+    if (opened) {
+      window.dispatchEvent(new CustomEvent("g1:logout-dialog-open"));
+    }
     const element = dialog.current;
     if (opened && element && !element.open) { element.showModal(); continueButton.current?.focus(); }
     else if (!opened && element?.open) element.close();
