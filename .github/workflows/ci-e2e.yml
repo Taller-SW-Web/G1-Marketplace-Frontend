@@ -5,6 +5,9 @@ on:
     paths: ['.github/workflows/ci-e2e.yml']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   e2e-cart-checkout:
     name: CI candidato · E2E Carrito y Checkout
@@ -27,11 +30,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: frontend
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Taller-SW-Web/G1-Marketplace-Backend
           ref: 28ab802cd9ac5f56a9621fbad83fd129f732a7d6
           path: backend
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
