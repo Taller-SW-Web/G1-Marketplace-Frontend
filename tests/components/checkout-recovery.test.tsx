@@ -53,7 +53,7 @@ async function reachOrderForm() {
   fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
   await screen.findByRole("heading", { name: "Pago simulado" });
   fireEvent.click(screen.getByRole("checkbox"));
-  fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+  fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
   await screen.findByRole("heading", { name: "Datos de contacto" });
 }
 
@@ -181,7 +181,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
 
     await screen.findByRole("heading", { name: "Resumen de envío" });
     expect(screen.getByRole("alert").textContent).toContain("cotización fue invalidada");
@@ -195,7 +195,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
     await screen.findByRole("heading", { name: "Datos de contacto" });
     expect(api.prepare.mock.calls[1]?.[0]).toBe("Q-2");
     expect(api.prepare.mock.calls[1]?.[2]).not.toBe(api.prepare.mock.calls[0]?.[2]);
@@ -211,7 +211,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
 
     await screen.findByRole("heading", { name: "Resumen de envío" });
     expect(screen.getByRole("alert").textContent).toContain("La disponibilidad cambió");
@@ -222,7 +222,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
     await screen.findByRole("heading", { name: "Datos de contacto" });
     expect(api.prepare.mock.calls[1]?.[0]).toBe("Q-2");
     expect(api.prepare.mock.calls[1]?.[2]).not.toBe(api.prepare.mock.calls[0]?.[2]);
@@ -238,7 +238,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
     await waitFor(() => expect(api.prepare).toHaveBeenCalledTimes(1));
     const firstKey = api.prepare.mock.calls[0]?.[2];
     await screen.findByText("No se pudo preparar la compra. Intenta actualizar el resumen.");
@@ -250,7 +250,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
     await screen.findByRole("heading", { name: "Datos de contacto" });
 
     expect(api.prepare.mock.calls[1]?.[0]).toBe("Q-2");
@@ -271,7 +271,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
     await screen.findByText("No se pudo preparar la compra. Intenta actualizar el resumen.");
     const firstKey = api.prepare.mock.calls[0]?.[2];
 
@@ -285,7 +285,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
     await screen.findByRole("heading", { name: "Datos de contacto" });
 
     expect(api.prepare.mock.calls[1]?.[0]).toBe("Q-3");
@@ -367,7 +367,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Registrar consentimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preparar compra simulada" }));
     await waitFor(() => expect(api.prepare).toHaveBeenCalledTimes(1));
     const originalKey = api.prepare.mock.calls[0]?.[2];
 
@@ -379,7 +379,7 @@ describe("CheckoutFlow recovery in Backend MOCK mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar al pago simulado" }));
     await screen.findByRole("heading", { name: "Pago simulado" });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Reintentar misma preparación" }));
+    fireEvent.click(screen.getByRole("button", { name: "Volver a intentar" }));
     await screen.findByRole("heading", { name: "Datos de contacto" });
     expect(api.prepare.mock.calls[1]?.[2]).toBe(originalKey);
   });

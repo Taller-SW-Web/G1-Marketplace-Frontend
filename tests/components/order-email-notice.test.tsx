@@ -17,14 +17,15 @@ describe("OrderEmailNotice (fixture)", () => {
     expect(screen.queryByRole("note")).toBeNull();
   });
 
-  it("labels the preview and makes no network call when remounted", () => {
+  it("makes no network call when remounted", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
 
     try {
       for (let i = 0; i < 2; i++) {
-        const { unmount } = render(<OrderEmailNotice orderConfirmed preview />);
-        expect(screen.getByRole("note").textContent).toContain("Vista previa: en una compra real, te enviaremos una confirmación al correo registrado.");
+        const { unmount } = render(<OrderEmailNotice orderConfirmed />);
+        expect(screen.getByRole("note").textContent).toContain("Te enviaremos una confirmación al correo registrado.");
+        expect(screen.getByRole("note").textContent).not.toContain("Vista previa");
         unmount();
       }
       expect(fetch).not.toHaveBeenCalled();

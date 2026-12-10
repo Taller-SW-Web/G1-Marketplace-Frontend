@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     const url = marketplaceApiEndpoint("/api/v1/orders/me");
     url.searchParams.set("page", String(page));
     url.searchParams.set("pageSize", String(pageSize));
-    for (const name of ["state", "from", "to"] as const) {
+    for (const name of ["state", "from", "to", "includeLines"] as const) {
       const value = request.nextUrl.searchParams.get(name);
       if (value !== null) url.searchParams.set(name, value);
     }

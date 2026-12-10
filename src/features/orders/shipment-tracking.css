@@ -1,0 +1,112 @@
+
+.tracking-page { --tracking-line: var(--border); }
+.tracking-page .tracking-navigation { align-items: center; }
+.tracking-navigation .tracking-navigation-back { display: inline-flex; align-items: center; gap: .4rem; margin-inline-start: auto; font-weight: 600; }
+.tracking-page .order-detail-section { margin: 0; padding: clamp(1rem, 2.2vw, 1.5rem); border-radius: var(--radius-md); box-shadow: none; min-width: 0; }
+.tracking-page .tracking-order-header {
+  margin: 1.25rem 0 1.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .5rem 1rem;
+  align-items: center;
+}
+.tracking-heading-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.tracking-heading-row h1, .tracking-order-code { font: 700 clamp(1.4rem, 3vw, 2rem)/1.15 Oswald, system-ui, sans-serif; }
+.tracking-heading-row h1 { margin: 0; }
+.tracking-order-code { overflow-wrap: anywhere; }
+.tracking-heading-row .button { min-height: 36px; }
+.tracking-state { justify-self: end; grid-column: 2; grid-row: 1; white-space: nowrap; }
+.tracking-consulted, .tracking-copy, .tracking-status-note { grid-column: 1 / -1; margin: 0; color: var(--text-secondary); font-size: .875rem; }
+.tracking-consulted { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem; }
+.tracking-icon { display: inline-block; flex: none; }
+.tracking-mobile-icon { display: none; }
+
+.tracking-layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(1rem, 2vw, 1.5rem); align-items: start; }
+.tracking-context { display: grid; gap: 1rem; align-content: start; }
+.tracking-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: start; }
+.tracking-timeline, .tracking-note { grid-column: 1 / -1; }
+.tracking-refresh { grid-column: 1; grid-row: 3; }
+.tracking-back { grid-column: 2; grid-row: 3; justify-content: center; }
+.tracking-note { grid-row: 2; display: flex; align-items: flex-start; gap: .65rem; padding: .85rem 1rem; border: 1px solid #b6dcf7; border-radius: var(--radius-sm); background: #e7f5ff; color: #155a9c; margin: 0; font-size: .875rem; }
+.tracking-update-error { color: var(--error-strong); margin: 0 0 .5rem; font-size: .875rem; }
+.tracking-page .tracking-eta { border-top: 3px solid #3341b3; }
+.tracking-eta h2 { display: flex; align-items: center; gap: .75rem; }
+.tracking-calendar { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--radius-sm); background: var(--action-soft); flex: none; }
+.tracking-eta-date { font: 700 1.65rem/1.2 Oswald, system-ui, sans-serif; text-transform: uppercase; margin: 0; }
+.tracking-eta-reference { border-top: 1px solid var(--tracking-line); margin: 1rem 0 0; padding-top: .75rem; color: var(--text-secondary); font-size: .875rem; }
+.tracking-delivery dl, .tracking-delivery dd { margin: 0; }
+.tracking-delivery dl > div + div { margin-top: .75rem; border-top: 1px solid var(--tracking-line); padding-top: .75rem; }
+.tracking-delivery dt { display: flex; gap: .5rem; align-items: center; font-weight: 600; }
+.tracking-delivery dd { margin-top: .25rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+.tracking-products ul { list-style: none; padding: 0; margin: 0; }
+.tracking-products li { display: flex; align-items: center; gap: .75rem; padding: .625rem 0; }
+.tracking-products li + li { border-top: 1px solid var(--tracking-line); }
+.tracking-products li > div { overflow-wrap: anywhere; }
+.tracking-products small { display: block; color: var(--text-secondary); }
+.tracking-product-image { display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid var(--tracking-line); background: var(--surface-subtle); border-radius: var(--radius-sm); flex: none; overflow: hidden; }
+.tracking-product-photo { width: 100%; height: 100%; object-fit: contain; }
+
+.tracking-events { list-style: none; margin: 0; padding: 0; }
+.tracking-events li { position: relative; display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: .75rem; padding-block: .65rem; }
+.tracking-events li:not(:last-child)::before { position: absolute; content: ""; width: 2px; left: 15px; top: 1.5rem; height: 100%; background: var(--tracking-line); }
+.tracking-events li.tracking-event--complete:not(:last-child)::before { background: var(--success-strong); }
+.tracking-event__marker { position: relative; display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid currentColor; border-radius: 50%; color: var(--success-strong); background: #eaf8ed; }
+.tracking-event__content { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .65rem; min-width: 0; }
+.tracking-event__content time, .tracking-event__content small { margin-inline-start: auto; color: var(--text-secondary); font-size: .8rem; }
+.tracking-event--active .tracking-event__content { padding: .75rem; border-radius: var(--radius-sm); color: #155a9c; background: #e7f5ff; }
+.tracking-event--transit .tracking-event__marker { color: #155a9c; background: #e7f5ff; }
+.tracking-event--delivered .tracking-event__content { color: var(--success-strong); background: #eaf8ed; }
+.tracking-event--cancelled .tracking-event__content { color: var(--error-strong); background: #fff1f1; }
+.tracking-event__label { border: 1px solid currentColor; border-radius: var(--radius-full); padding: .1rem .45rem; font-size: .7rem; font-weight: 700; text-transform: uppercase; }
+.tracking-event--pending .tracking-event__content { color: var(--text-secondary); }
+.tracking-event--pending .tracking-event__marker { color: var(--text-secondary); background: var(--surface-subtle); }
+
+.tracking-page .order-status--failed { color: var(--warning-strong); background: var(--warning-background); border-color: var(--warning); }
+.tracking-page .order-status--returned { color: var(--error-strong); background: var(--error-background); border-color: var(--error); }
+.tracking-page .tracking-incident--failed { background: var(--warning-background); border: 1px solid var(--warning); }
+.tracking-page .tracking-incident--returned { background: var(--error-background); border: 1px solid var(--error); }
+.tracking-incident p { margin: 0; }
+.tracking-incident p + p { margin-top: var(--spacing-xs); }
+.tracking-incident-note { font-size: .875rem; color: var(--text-secondary); }
+
+.tracking-events--logistics li {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-sm);
+}
+.tracking-events--logistics li:not(:last-child)::before { content: none; }
+.tracking-events--logistics .tracking-event__marker { display: inline-flex; width: auto; height: auto; border: 0; background: transparent; }
+.tracking-events--logistics .tracking-event__content { padding: 0; color: var(--text-primary); background: transparent; }
+.tracking-events--logistics .tracking-event--active { background: var(--info-background); }
+.tracking-events--logistics .tracking-event--failed { background: var(--warning-background); }
+.tracking-events--logistics .tracking-event--returned,
+.tracking-events--logistics .tracking-event--cancelled { background: var(--error-background); }
+.tracking-events--logistics .tracking-event--delivered { background: #eaf8ed; }
+.tracking-events--logistics .tracking-event__content time { white-space: nowrap; }
+
+
+@media (max-width: 48rem) {
+  .tracking-desktop-icon { display: none; }
+  .tracking-mobile-icon { display: inline-block; }
+  .tracking-navigation--available { justify-content: space-between; }
+  .tracking-navigation--available > :not(.tracking-navigation-back):not(.tracking-navigation-orders) { display: none; }
+  .tracking-navigation--available .tracking-navigation-back { order: -1; margin: 0; }
+  .tracking-page .tracking-order-header { grid-template-columns: minmax(0, 1fr); }
+  .tracking-state { grid-column: 1; grid-row: auto; justify-self: start; }
+  .tracking-layout { grid-template-columns: minmax(0, 1fr); }
+  .tracking-context, .tracking-main { display: contents; }
+  .tracking-eta { order: 1; }
+  .tracking-timeline { order: 2; }
+  .tracking-refresh { order: 3; }
+  .tracking-note { order: 4; }
+  .tracking-delivery { order: 5; }
+  .tracking-products { order: 6; }
+  .tracking-back { order: 7; }
+  .tracking-layout > *, .tracking-context > *, .tracking-main > * { grid-column: 1; grid-row: auto; }
+  .tracking-refresh .button { width: 100%; }
+  .tracking-event__content time, .tracking-event__content small { flex-basis: 100%; margin-inline-start: 0; }
+  .tracking-events--logistics .tracking-event__content time { flex-basis: auto; margin-inline-start: auto; }
+
+}

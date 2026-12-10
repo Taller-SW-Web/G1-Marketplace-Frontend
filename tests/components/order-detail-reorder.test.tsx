@@ -13,6 +13,13 @@ const order = {
   createdAt: "2026-09-27T18:30:00.000Z",
 };
 
+// Route product reads separately so these assertions track the detail and reorder calls.
+function mockDetailFetch(fetchMock: (url: string, init?: RequestInit) => unknown) {
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => url.endsWith("/lines")
+    ? Promise.resolve(Response.json({ data: [] }))
+    : fetchMock(url, init));
+}
+
 describe("F-031 order detail reorder", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -29,7 +36,7 @@ describe("F-031 order detail reorder", () => {
         added: [{ sku: "SKU-AVAILABLE", quantity: 2 }],
         adjustments: [{ sku: "SKU-RETIRED", reason: "NOT_AVAILABLE" }],
       } }), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
+    mockDetailFetch(fetchMock);
     render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
@@ -48,7 +55,7 @@ describe("F-031 order detail reorder", () => {
         cartId: "cart-fixture", version: 4,
         added: [], adjustments: [{ sku: "SKU-PENDING", reason: "COMMERCE_DATA_UNAVAILABLE" }],
       } }), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
+    mockDetailFetch(fetchMock);
     render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
@@ -65,7 +72,7 @@ describe("F-031 order detail reorder", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: {
         cartId: "cart-fixture", version: 5, added: [{ sku: "SKU-A", quantity: 1 }], adjustments: [],
       } }), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
+    mockDetailFetch(fetchMock);
     render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
@@ -86,7 +93,7 @@ describe("F-031 order detail reorder", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: {
         cartId: "cart-fixture", version: 8, added: [{ sku: "SKU-A", quantity: 1 }], adjustments: [],
       } }), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
+    mockDetailFetch(fetchMock);
     const setItem = vi.spyOn(window.sessionStorage, "setItem")
       .mockImplementationOnce(() => { throw new DOMException("storage disabled", "SecurityError"); });
     render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
@@ -107,7 +114,7 @@ describe("F-031 order detail reorder", () => {
   it("fails closed without POST when session storage contains an invalid attempt key", async () => {
     window.sessionStorage.setItem("marketplace:reorder-attempt:PED-MOCK-001", "not-a-uuid");
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(order), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
+    mockDetailFetch(fetchMock);
     render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
@@ -118,7 +125,7 @@ describe("F-031 order detail reorder", () => {
 
   it("fails closed without writing or POST when session storage cannot be read", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(order), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
+    mockDetailFetch(fetchMock);
     const getItem = vi.spyOn(window.sessionStorage, "getItem")
       .mockImplementationOnce(() => { throw new DOMException("storage unavailable", "SecurityError"); });
     const setItem = vi.spyOn(window.sessionStorage, "setItem");
@@ -141,7 +148,7 @@ describe("F-031 order detail reorder", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: {
         cartId: "cart-fixture", version: 7, added: [{ sku: "SKU-A", quantity: 1 }], adjustments: [],
       } }), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
+    mockDetailFetch(fetchMock);
 
     const detail = render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
     fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
@@ -149,13 +156,21 @@ describe("F-031 order detail reorder", () => {
     const firstKey = fetchMock.mock.calls[1][1].headers["Idempotency-Key"];
 
     detail.unmount();
+    fetchMock.mockImplementation((url: string) => url.includes("/lines")
+      ? Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }))
+      : url.includes("/api/catalog/")
+        ? Promise.resolve(new Response(JSON.stringify({ data: [], page: { number: 0, size: 6, totalElements: 0, totalPages: 0 } }), { status: 200 }))
+        : Promise.resolve(new Response(JSON.stringify({ data: {
+          cartId: "cart-fixture", version: 7, added: [{ sku: "SKU-A", quantity: 1 }], adjustments: [],
+        } }), { status: 200 })));
     render(<OrderList orders={[order]} reorderEnabled />);
     const listActions = screen.getAllByRole("button", { name: "Agregar productos del pedido PED-MOCK-001 al carrito" });
     fireEvent.click(listActions[0]);
 
     expect(await screen.findByRole("dialog", { name: "Productos agregados al carrito" })).toBeDefined();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(fetchMock.mock.calls[2][1].headers["Idempotency-Key"]).toBe(firstKey);
+    const reorderCalls = fetchMock.mock.calls.filter(call => String(call[0]).includes("/reorder"));
+    expect(reorderCalls).toHaveLength(2);
+    expect(reorderCalls[1][1].headers["Idempotency-Key"]).toBe(firstKey);
   });
 
   it("does not auto-retry an upstream 503 and keeps the key for an explicit retry", async () => {
@@ -166,7 +181,7 @@ describe("F-031 order detail reorder", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: {
         cartId: "cart-fixture", version: 6, added: [{ sku: "SKU-A", quantity: 1 }], adjustments: [],
       } }), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
+    mockDetailFetch(fetchMock);
     render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Agregar productos al carrito" }));
@@ -192,7 +207,7 @@ describe("F-031 order detail reorder", () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify(order), { status: 200 }))
       .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveRequest = resolve; }));
-    vi.stubGlobal("fetch", fetchMock);
+    mockDetailFetch(fetchMock);
     render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
 
     const action = await screen.findByRole("button", { name: "Agregar productos al carrito" });
@@ -216,7 +231,7 @@ describe("F-031 order detail reorder", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "UNAUTHENTICATED" } }), { status: 401 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "UNAUTHORIZED" } }), { status: 401 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "CART_CONFLICT" } }), { status: 409 }));
-    vi.stubGlobal("fetch", fetchMock);
+    mockDetailFetch(fetchMock);
     render(<OrderDetailContainer orderId="PED-MOCK-001" reorderEnabled />);
 
     const action = await screen.findByRole("button", { name: "Agregar productos al carrito" });

@@ -8,10 +8,18 @@ export type Notice = {
   productId?: string; action?: "remove" | "restore" | "catalog"; redirectUrl?: string;
 };
 export type Undo = { product: FavoriteProduct; remaining: number; paused: boolean; failed?: boolean; cannotRestore?: boolean };
+export type VariantSelection = {
+  productId: string;
+  slug: string;
+  name: string;
+  image?: { url: string; alt: string } | null;
+  redirectUrl?: string;
+};
 export type FavoritesState = {
   status: "loading" | "ready" | "error"; items: FavoriteProduct[]; pending: Record<string, ItemOperation>;
   notices: Notice[]; undos: Undo[]; queryError: string; expired: boolean;
   focus?: { productId: string | null; sequence: number };
+  variantSelection?: VariantSelection | null;
 };
 type Hooks = { confirmed?: (id: string, saved: boolean) => void; listed?: (items: FavoriteProduct[]) => void; expired?: () => void };
 
@@ -69,7 +77,7 @@ export class FavoritesController {
     this.query?.abort();
     for (const request of this.requests.values()) request.abort();
     this.requests.clear(); this.removed.clear();
-    this.patch({ items: [], undos: [], pending: Object.create(null), notices: [], queryError: "", expired: true, status: "ready" });
+    this.patch({ items: [], undos: [], pending: Object.create(null), notices: [], queryError: "", expired: true, status: "ready", variantSelection: null });
     this.hooks.expired?.();
     return true;
   }
@@ -113,11 +121,43 @@ export class FavoritesController {
       if (request.signal.aborted || this.disposed || this.handleExpired(error)) return;
       const uncertain = !(error instanceof WishlistError) || ["CART_RESULT_UNCERTAIN", "RESULT_UNCERTAIN"].includes(error.code);
       this.pending(id, uncertain ? "cart-uncertain" : undefined);
+      if (error instanceof WishlistError && error.code === "VARIANT_SELECTION_REQUIRED" && item?.slug) {
+        this.patch({
+          variantSelection: {
+            productId: item.productId,
+            slug: item.slug,
+            name: item.name,
+            image: item.image,
+            redirectUrl: error.redirectUrl,
+          },
+        });
+      }
       this.notice({ id: `cart:${id}`, kind: "error", title: uncertain ? "Adición sin confirmar" : "No pudimos agregar el producto",
         message: uncertain ? "Revisa el carrito antes de realizar otra adición. No repetiremos esta solicitud automáticamente."
           : error instanceof Error ? error.message : "No pudimos agregar el producto.",
         redirectUrl: error instanceof WishlistError ? error.redirectUrl : undefined });
     } finally { this.finish(id, request); }
+  }
+  closeVariantSelection(productId?: string) {
+    const targetId = productId ?? this.state.variantSelection?.productId;
+    this.patch({
+      variantSelection: null,
+      ...(targetId ? { notices: this.state.notices.filter(item => item.id !== `cart:${targetId}`) } : {}),
+    });
+  }
+  completeVariantSelection(productId: string) {
+    this.patch({
+      variantSelection: null,
+      notices: [
+        ...this.state.notices.filter(item => item.id !== `cart:${productId}`),
+        {
+          id: `cart:${productId}`,
+          kind: "success",
+          title: "Producto agregado",
+          message: "Agregamos una unidad. El producto continúa en tus favoritos.",
+        },
+      ],
+    });
   }
   async remove(id: string, retry = false) {
     const item = this.state.items.find(product => product.productId === id) ?? this.removed.get(id)?.product;

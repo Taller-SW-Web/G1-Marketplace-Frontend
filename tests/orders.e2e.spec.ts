@@ -46,7 +46,7 @@ test.describe("F-028–F-032 pedidos con fixtures de navegador", () => {
     await page.goto("/mis-pedidos");
     await expect(page.getByRole("heading", { name: "Mis pedidos" })).toBeVisible();
     await expect(page.getByText("Datos sintéticos de prueba (MOCK)")).toBeVisible();
-    await expect(page.getByRole("row", { name: new RegExp(orderSummary.orderId) })).toBeVisible();
+    await expect(page.getByText(orderSummary.orderId, { exact: true })).toBeVisible();
 
     await page.getByRole("combobox", { name: "Estado" }).selectOption("DESPACHADO");
     await page.getByLabel("Desde", { exact: true }).fill("2026-10-10");
@@ -60,17 +60,17 @@ test.describe("F-028–F-032 pedidos con fixtures de navegador", () => {
       && url.searchParams.get("page") === "0",
     )).toBe(true);
 
-    await page.getByRole("link", { name: `Ver detalle del pedido ${orderSummary.orderId}` }).click();
+    await page.getByRole("link", { name: "Ver detalle", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/mis-pedidos/${orderSummary.orderId}$`));
     await expect(page.getByRole("heading", { name: "Detalle del pedido" })).toBeVisible();
     await expect(page.getByText(orderSummary.orderId, { exact: true })).toBeVisible();
     await expect(page.getByText("DESPACHADO", { exact: true })).toBeVisible();
-    await expect(page.getByText("Total", { exact: true })).toBeVisible();
+    await expect(page.getByText("Total del pedido", { exact: true })).toBeVisible();
     await expect(page.getByText(/10 de octubre de 2026/i)).toBeVisible();
 
-    await page.getByRole("link", { name: "Ver seguimiento" }).click();
+    await page.getByRole("link", { name: "Seguir envío" }).click();
     await expect(page.getByRole("heading", { name: "Seguimiento del pedido" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "DESPACHADO", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Estado actual: Despachado", { exact: true })).toBeVisible();
     await expect(page.getByText(/Entrega estimada/)).toBeVisible();
   });
 
@@ -111,8 +111,8 @@ test.describe("F-028–F-032 pedidos con fixtures de navegador", () => {
 
     await page.goto(`/mis-pedidos/${orderId}/seguimiento`);
     await expect(page.getByRole("heading", { name: "Seguimiento del pedido" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "DESPACHADO", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Historial del envío" })).toBeVisible();
+    await expect(page.getByLabel("Estado actual: Despachado", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Historial de despacho" })).toBeVisible();
     await expect(page.getByText(/Entrega estimada/)).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
@@ -141,7 +141,7 @@ test.describe("F-028–F-032 pedidos con fixtures de navegador", () => {
     await page.goto("/mis-pedidos/PED-OTHER-CUSTOMER");
     await expect(page.getByRole("heading", { name: "Pedido no disponible" })).toBeVisible();
     await expect(page.getByText("No encontramos un pedido disponible para tu cuenta.")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Ver seguimiento" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Seguir envío" })).toHaveCount(0);
     await expect(page.getByText("PED-OTHER-CUSTOMER", { exact: true })).toHaveCount(0);
   });
 });

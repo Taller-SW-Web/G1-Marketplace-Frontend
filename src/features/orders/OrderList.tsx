@@ -1,6 +1,42 @@
 import Link from "next/link";
-import type { OrderSummary } from "./types";
+import type { OrderHistoryEntry, OrderLine, OrderSummary } from "./types";
+import { readOrderLines } from "./api";
 import { OrderReorderControl } from "./ReorderAction";
+import { useEffect, useState } from "react";
+import { isCatalogPage, readCatalog } from "@/features/catalog/api";
+import type { ProductCardDTO } from "@/features/catalog/types";
+import { loadListingPrice } from "@/features/catalog/hooks/useListingPrice";
+
+const placeholder = "/images/product-placeholder.svg";
+
+function MoreProduct({ product }: { product: ProductCardDTO }) {
+  const [price, setPrice] = useState<{ amount: number; currency: string }>();
+  useEffect(() => {
+    let active = true;
+    void loadListingPrice(product.slug, product.productId).then(result => {
+      if (active && result) setPrice({ amount: result.price.saleAmount ?? result.price.regularAmount, currency: result.price.currency });
+    });
+    return () => { active = false; };
+  }, [product.slug, product.productId]);
+  return <Link href={`/productos/${encodeURIComponent(product.slug)}`} className="orders-more__item">
+    <img src={product.image?.url ?? placeholder} alt="" loading="lazy" width="160" height="150" />
+    <span>{product.name}</span>{price !== undefined && <strong>{new Intl.NumberFormat("es-PE", { style: "currency", currency: price.currency }).format(price.amount)}</strong>}<small>Ver producto →</small>
+  </Link>;
+}
+
+function MoreToBuy() {
+  const [products, setProducts] = useState<ProductCardDTO[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    readCatalog("products?page=0&pageSize=6", isCatalogPage, controller.signal)
+      .then(({ data }) => setProducts(data.data)).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+  if (!products.length) return null;
+  return <section className="orders-more" aria-labelledby="orders-more-title"><h2 id="orders-more-title">Más para comprar</h2>
+    <div className="orders-more__grid">{products.map(product => <MoreProduct key={product.productId} product={product} />)}</div>
+  </section>;
+}
 
 const statusLabels: Record<string, string> = {
   PAGADO: "Pagado", CREADO: "Creado", EN_PREPARACION: "En preparación", DESPACHADO: "Despachado",
@@ -42,35 +78,48 @@ function StatusBadge({ state }: { state: string }) {
   </span>;
 }
 
-function OrderCard({ order, reorderEnabled }: { order: OrderSummary; reorderEnabled: boolean }) {
-  return <article className="order-card">
-    <div className="order-card__top"><h2 className="order-card__id">{order.orderId}</h2><StatusBadge state={order.state} /></div>
-    <div className="order-card__summary"><span>Fecha: {formatDate(order.createdAt)}</span><strong>{formatMoney(order)}</strong></div>
-    <div className="order-card__actions">
-      <Link className="button button--secondary button--sm" href={`/mis-pedidos/${encodeURIComponent(order.orderId)}`}>Ver detalle</Link>
-      {reorderEnabled && <OrderReorderControl orderId={order.orderId} compact />}
-    </div>
-  </article>;
-}
-
-function DesktopOrdersTable({ orders, reorderEnabled }: { orders: OrderSummary[]; reorderEnabled: boolean }) {
-  return <div className="orders-table-wrap"><table className="orders-table">
-    <caption className="sr-only">Historial de pedidos</caption>
-    <thead><tr><th scope="col">Código</th><th scope="col">Fecha</th><th scope="col">Total</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
-    <tbody>{orders.map((order) => <tr key={order.orderId}>
-      <th scope="row">{order.orderId}</th><td>{formatDate(order.createdAt)}</td><td>{formatMoney(order)}</td><td><StatusBadge state={order.state} /></td>
-      <td><div className="orders-table-actions">
-        <Link href={`/mis-pedidos/${encodeURIComponent(order.orderId)}`} aria-label={`Ver detalle del pedido ${order.orderId}`}>Ver detalle</Link>
-        {reorderEnabled && <OrderReorderControl orderId={order.orderId} compact />}
-      </div></td>
-    </tr>)}</tbody>
-  </table></div>;
-}
-
 /** Responsive presentation of the current page of the customer's orders. */
-export function OrderList({ orders, reorderEnabled = false }: { orders: OrderSummary[]; reorderEnabled?: boolean }) {
+export function OrderList({ orders, reorderEnabled = false, selectiveReorder = false }: { orders: OrderHistoryEntry[]; reorderEnabled?: boolean; selectiveReorder?: boolean }) {
+  const [lines, setLines] = useState<Record<string, OrderLine[] | null>>({});
+  useEffect(() => {
+    const missing = orders.filter((order) => order.lines === undefined);
+    if (!missing.length) return;
+    const controller = new AbortController();
+    queueMicrotask(() => { if (!controller.signal.aborted) setLines({}); });
+    let cursor = 0;
+    const worker = async () => {
+      while (!controller.signal.aborted && cursor < missing.length) {
+        const order = missing[cursor++];
+        const result = await readOrderLines(order.orderId, controller.signal).catch(() => null);
+        if (!controller.signal.aborted) setLines(current => ({ ...current, [order.orderId]: result }));
+      }
+    };
+    void Promise.all(Array.from({ length: Math.min(3, missing.length) }, worker));
+    return () => controller.abort();
+  }, [orders]);
   return <>
-    <DesktopOrdersTable orders={orders} reorderEnabled={reorderEnabled} />
-    <div className="orders-cards" aria-label="Tus pedidos">{orders.map((order) => <OrderCard order={order} reorderEnabled={reorderEnabled} key={order.orderId} />)}</div>
+    <div className="orders-redesign-list">{orders.map(order => {
+      const orderLines = order.lines ?? lines[order.orderId];
+      return <article className="orders-redesign" key={order.orderId}>
+        <header className="orders-redesign__header"><strong>{order.orderId}</strong><span>{formatDate(order.createdAt)}</span><StatusBadge state={order.state} /></header>
+        <div className="orders-redesign__body">
+          <div className="orders-redesign__products">{orderLines === undefined ? <p>Cargando productos…</p>
+            : orderLines === null ? <p>No pudimos cargar los productos de este pedido.</p>
+            : orderLines.length === 0 ? <p>Este pedido no tiene productos registrados.</p>
+            : orderLines.map((line, index) => <div className="orders-redesign__line" key={line.sku + ":" + index}>
+              <img src={line.product?.image?.url ?? placeholder} alt="" loading="lazy" width="96" height="96" onError={event => { event.currentTarget.src = placeholder; }} />
+              <div><strong>{line.product?.name ?? line.description ?? `Producto ${line.sku}`}</strong><small>SKU: {line.sku}</small><span>Cantidad: {line.quantity}</span>
+                {line.purchaseUnitPrice && Number.isFinite(line.purchaseUnitPrice.amount) && line.purchaseUnitPrice.amount >= 0 && /^[A-Z]{3}$/.test(line.purchaseUnitPrice.currency) && <span className="orders-purchase-price">Precio al que se compró: {new Intl.NumberFormat("es-PE", { style: "currency", currency: line.purchaseUnitPrice.currency }).format(line.purchaseUnitPrice.amount)} c/u</span>}
+              </div>
+            </div>)}
+          </div>
+          <div className="orders-redesign__aside"><span>Total pagado: <strong>{formatMoney(order)}</strong></span>
+            <Link className="button button--secondary button--sm" href={`/mis-pedidos/${encodeURIComponent(order.orderId)}`}>Ver detalle</Link>
+            {reorderEnabled && <OrderReorderControl selective={selectiveReorder} orderId={order.orderId} compact />}
+          </div>
+        </div>
+      </article>;
+    })}</div>
+    <MoreToBuy />
   </>;
 }
