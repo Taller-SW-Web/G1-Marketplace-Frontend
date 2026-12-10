@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { OrderHistoryEntry, OrderLine, OrderSummary } from "./types";
 import { readOrderLines } from "./api";
 import { OrderReorderControl } from "./ReorderAction";
+import { OrderDeliveryFeedback } from "@/features/csat/OrderDeliveryFeedback";
 import { useEffect, useState } from "react";
 import { isCatalogPage, readCatalog } from "@/features/catalog/api";
 import type { ProductCardDTO } from "@/features/catalog/types";
@@ -118,6 +119,7 @@ export function OrderList({ orders, reorderEnabled = false, selectiveReorder = f
             {reorderEnabled && <OrderReorderControl selective={selectiveReorder} orderId={order.orderId} compact />}
           </div>
         </div>
+        <OrderDeliveryFeedback orderId={order.orderId} orderState={order.state} />
       </article>;
     })}</div>
     <MoreToBuy />
