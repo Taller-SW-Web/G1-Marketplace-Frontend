@@ -1,12 +1,9 @@
-name: CI candidato · Calidad, Tests y Seguridad
-# Durante la transición se comprueba en la PR que modifica este workflow o la config de cobertura.
+name: CI · Calidad, Tests y Seguridad
 on:
+  push:
+    branches: [develop, main]
   pull_request:
     branches: [develop, main]
-    paths:
-      - '.github/workflows/ci-quality-tests.yml'
-      - 'vitest.config.mts'
-      - 'vitest.server.config.mts'
   workflow_dispatch:
 
 permissions:

@@ -1,8 +1,9 @@
-name: CI candidato · Performance Lighthouse
+name: CI · Performance Lighthouse
 on:
+  push:
+    branches: [develop, main]
   pull_request:
     branches: [develop, main]
-    paths: ['.github/workflows/ci-performance.yml']
   workflow_dispatch:
 
 permissions:
