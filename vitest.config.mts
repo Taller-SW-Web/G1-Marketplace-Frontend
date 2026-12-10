@@ -18,6 +18,12 @@ export default defineConfig({
       reportsDirectory: "./coverage/components",
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/**/*.d.ts", "src/app/**/layout.tsx"],
+      thresholds: {
+        statements: 62,
+        branches: 61,
+        functions: 64,
+        lines: 66,
+      },
     },
   },
 });
