@@ -1,0 +1,12 @@
+- main [ref=f18e25]:
+  - generic [ref=f18e83]:
+    - generic [ref=f18e84]:
+      - generic [ref=f18e85]:
+        - heading "Tus favoritos" [level=1] [ref=f18e86]
+        - status [ref=f18e87]: 0 productos
+      - paragraph [ref=f18e88]: Aquí aparecerán los productos que marques con el corazón.
+    - region "Aún no tienes favoritos" [ref=f18e89]:
+      - heading "Aún no tienes favoritos" [level=2] [ref=f18e91]
+      - paragraph [ref=f18e92]: Explora el catálogo y guarda zapatillas, ropa o accesorios para encontrarlos fácilmente después.
+      - link "Explorar productos" [ref=f18e94] [cursor=pointer]:
+        - /url: /catalogo
