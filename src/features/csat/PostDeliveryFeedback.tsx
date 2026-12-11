@@ -128,11 +128,20 @@ function FeedbackSession({ orderId, eligible, catalog, submit, dismissible, onSh
               {([
                 ['GOOD', 'Bien', '😊'],
                 ['REGULAR', 'Regular', '😐'],
-                ['BAD', 'Mal', '😞']
+                ['BAD', 'Mal', null]
               ] as const).map(([value, label, icon]) => (
                 <label key={value} className={`${styles.choice} ${form.sentiment === value ? styles.selected : ''}`}>
                   <input type="radio" name="sentiment" value={value} checked={form.sentiment === value} onChange={() => form.changeSentiment(value)} />
-                  <span aria-hidden="true" style={{fontSize: '32px', lineHeight: 1, fontFamily: '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'}}>{icon}</span>{label}
+                  <span aria-hidden="true" style={{fontSize: '32px', lineHeight: 1, fontFamily: '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'}}>
+                    {icon ?? (
+                      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style={{display: 'block'}}>
+                        <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2"/>
+                        <circle cx="9" cy="10" r="1.5" fill="currentColor"/>
+                        <circle cx="15" cy="10" r="1.5" fill="currentColor"/>
+                        <path d="M9 16.5c0 1.1.9 2 2 2s2-.9 2-2" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                      </svg>
+                    )}
+                  </span>{label}
                 </label>
               ))}
             </div>
