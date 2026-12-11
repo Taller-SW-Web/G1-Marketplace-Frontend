@@ -118,7 +118,24 @@ jobs:
             console.log(`OSV-Scanner FE: ${results.length} hallazgos totales, ${highOrCritical.length} HIGH/CRITICAL.`);
             if (highOrCritical.length > 0) process.exit(1);
           '
-      - name: Archivar reportes de seguridad
+      - name: Generar y validar SBOM CycloneDX del Frontend (Trivy)
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo" aquasec/trivy:latest \
+            fs /repo \
+            --skip-dirs /repo/node_modules \
+            --skip-dirs /repo/.next \
+            --format cyclonedx \
+            --output /repo/sbom-frontend-cyclonedx.json
+          node -e '
+            const fs = require("fs");
+            const sbom = JSON.parse(fs.readFileSync("sbom-frontend-cyclonedx.json", "utf8"));
+            if (sbom.bomFormat !== "CycloneDX" || !Array.isArray(sbom.components) || sbom.components.length === 0) {
+              console.error("SBOM CycloneDX del Frontend inválido o vacío");
+              process.exit(1);
+            }
+            console.log(`SBOM Frontend CycloneDX válido: specVersion=${sbom.specVersion}, components=${sbom.components.length}`);
+          '
+      - name: Archivar reportes de seguridad y SBOM CycloneDX
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -128,6 +145,15 @@ jobs:
             gitleaks.sarif
             osv-report.sarif
             licenses-report.json
+            sbom-frontend-cyclonedx.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Publicar artefacto SBOM CycloneDX del Frontend
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-sbom-cyclonedx
+          path: sbom-frontend-cyclonedx.json
           if-no-files-found: warn
           retention-days: 30
 
@@ -168,25 +194,45 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
       - uses: actions/checkout@v4
         with:
           ref: v${{ needs.release.outputs.version }}
       - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: |
+            ghcr.io/taller-sw-web/g1-marketplace-frontend:${{ needs.release.outputs.version }}
+            ghcr.io/taller-sw-web/g1-marketplace-frontend:latest
+      - name: Generar SBOM CycloneDX de la imagen Docker del release
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "${{ github.workspace }}:/workspace" aquasec/trivy:latest \
+            image "ghcr.io/taller-sw-web/g1-marketplace-frontend:${{ needs.release.outputs.version }}" \
+            --format cyclonedx \
+            --output "/workspace/sbom-frontend-v${{ needs.release.outputs.version }}.cdx.json"
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          tags: |
-            ghcr.io/taller-sw-web/g1-marketplace-frontend:${{ needs.release.outputs.version }}
-            ghcr.io/taller-sw-web/g1-marketplace-frontend:latest
+      - name: Publicar etiquetas del release en GHCR
+        run: |
+          docker push "ghcr.io/taller-sw-web/g1-marketplace-frontend:${{ needs.release.outputs.version }}"
+          docker push ghcr.io/taller-sw-web/g1-marketplace-frontend:latest
+      - name: Adjuntar SBOM CycloneDX al GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "v${{ needs.release.outputs.version }}" \
+            "sbom-frontend-v${{ needs.release.outputs.version }}.cdx.json" \
+            --clobber
 
   # Vía única de despliegue (acordada para H5):
   # - Vercel autodespliega de forma nativa tras pasar los checks de CI (sin hooks duplicados ni

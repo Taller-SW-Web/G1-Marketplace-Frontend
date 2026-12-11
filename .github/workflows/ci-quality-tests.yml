@@ -97,6 +97,31 @@ jobs:
             console.log(`OSV-Scanner FE: ${results.length} hallazgos totales, ${highOrCritical.length} HIGH/CRITICAL.`);
             if (highOrCritical.length > 0) process.exit(1);
           '
+      - name: Generar y validar SBOM CycloneDX del Frontend (Trivy)
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo" aquasec/trivy:latest \
+            fs /repo \
+            --skip-dirs /repo/node_modules \
+            --skip-dirs /repo/.next \
+            --format cyclonedx \
+            --output /repo/sbom-frontend-cyclonedx.json
+          node -e '
+            const fs = require("fs");
+            const sbom = JSON.parse(fs.readFileSync("sbom-frontend-cyclonedx.json", "utf8"));
+            if (sbom.bomFormat !== "CycloneDX" || !Array.isArray(sbom.components) || sbom.components.length === 0) {
+              console.error("SBOM CycloneDX del Frontend inválido o vacío");
+              process.exit(1);
+            }
+            console.log(`SBOM Frontend CycloneDX válido: specVersion=${sbom.specVersion}, components=${sbom.components.length}`);
+          '
+      - name: Publicar artefacto SBOM CycloneDX del Frontend
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-candidate-frontend-sbom-cyclonedx
+          path: sbom-frontend-cyclonedx.json
+          if-no-files-found: warn
+          retention-days: 30
 
   auth-web-contracts:
     name: CI candidato · Contratos Auth Web y CSP

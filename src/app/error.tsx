@@ -1,5 +1,6 @@
 "use client";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { reportClientError } from "@/shared/observability/client-error-reporter";
 import "./status-pages.css";
 
 function subscribe(onChange: () => void) {
@@ -11,9 +12,20 @@ function subscribe(onChange: () => void) {
   };
 }
 
-export default function ErrorPage({ reset }: { reset: () => void }) {
+export default function ErrorPage({
+  error,
+  reset,
+}: {
+  error?: Error & { digest?: string };
+  reset: () => void;
+}) {
   // Solo cambia el texto mostrado: sin conexión no es lo mismo que un fallo del servicio.
   const offline = useSyncExternalStore(subscribe, () => !navigator.onLine, () => false);
+  useEffect(() => {
+    if (error && !offline) {
+      reportClientError(error, "error-boundary", { digest: error.digest });
+    }
+  }, [error, offline]);
   return (
     <div className="container empty-state status-page">
       <span className="status-page__icon" aria-hidden="true">{offline ? "⌁" : "!"}</span>
