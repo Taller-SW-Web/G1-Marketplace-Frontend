@@ -53,16 +53,25 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: { code: "UNSUPPORTED_CONTENT_TYPE" } }, { status: 415, headers: NO_STORE });
   }
 
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declaredBytes = Number(contentLengthHeader);
+    if (Number.isFinite(declaredBytes) && declaredBytes > MAX_BODY_BYTES) {
+      return Response.json({ error: { code: "PAYLOAD_TOO_LARGE" } }, { status: 413, headers: NO_STORE });
+    }
+  }
+
   let raw: string;
   try {
     raw = await request.text();
   } catch {
     return Response.json({ error: { code: "INVALID_REQUEST" } }, { status: 400, headers: NO_STORE });
   }
-  if (raw.length === 0 || raw.length > MAX_BODY_BYTES) {
+  const bodyBytes = Buffer.byteLength(raw, "utf8");
+  if (bodyBytes === 0 || bodyBytes > MAX_BODY_BYTES) {
     return Response.json(
-      { error: { code: raw.length > MAX_BODY_BYTES ? "PAYLOAD_TOO_LARGE" : "INVALID_REQUEST" } },
-      { status: raw.length > MAX_BODY_BYTES ? 413 : 400, headers: NO_STORE },
+      { error: { code: bodyBytes > MAX_BODY_BYTES ? "PAYLOAD_TOO_LARGE" : "INVALID_REQUEST" } },
+      { status: bodyBytes > MAX_BODY_BYTES ? 413 : 400, headers: NO_STORE },
     );
   }
 

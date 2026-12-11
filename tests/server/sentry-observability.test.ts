@@ -105,6 +105,19 @@ describe("O5 — captura de errores en Frontend hacia Sentry (server-only)", () 
     );
     expect(oversized.status).toBe(413);
 
+    // Payload multibyte UTF-8: menos de 4096 caracteres JS, pero más de 4096 bytes UTF-8.
+    const multibyteBody = JSON.stringify({ message: "€".repeat(1400), source: "error-boundary" });
+    expect(multibyteBody.length).toBeLessThan(4096);
+    expect(Buffer.byteLength(multibyteBody, "utf8")).toBeGreaterThan(4096);
+    const oversizedMultibyte = await POST(
+      new NextRequest("http://127.0.0.1:3000/api/observability/client-errors", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: multibyteBody,
+      }),
+    );
+    expect(oversizedMultibyte.status).toBe(413);
+
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(new Response("{}", { status: 200 }));
