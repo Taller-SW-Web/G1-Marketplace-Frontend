@@ -25,6 +25,12 @@ export default defineConfig({
       // Declaraciones y fixtures no son código de producción. La UI fuera de este
       // alcance se mide por separado con vitest.config.mts.
       exclude: ["src/**/*.d.ts", "tests/**"],
+      thresholds: {
+        statements: 58,
+        branches: 53,
+        functions: 55,
+        lines: 61,
+      },
     },
   },
 });

@@ -30,6 +30,56 @@ describe("Catalog proxy runtime timeout budget", () => {
 });
 
 describe("Integrated collection/detail catalog proxy", () => {
+  it.each(["NAME_ASC", "NAME_DESC"])(
+    "forwards supported list sort %s to the BFF unchanged",
+    async (sort) => {
+      vi.stubEnv("MARKETPLACE_API_URL", "http://backend:10000");
+      vi.stubEnv("MARKETPLACE_INTERNAL_HTTP_HOST", "backend");
+      const upstream = vi.fn().mockResolvedValue(Response.json({
+        data: [], page: { number: 0, size: 24, totalElements: 0, totalPages: 0 }, sort,
+      }));
+      vi.stubGlobal("fetch", upstream);
+
+      const response = await GET(
+        new NextRequest(`http://localhost/api/catalog/products?sort=${sort}`),
+        { params: Promise.resolve({ path: ["products"] }) },
+      );
+
+      expect(response.status).toBe(200);
+      expect(String(upstream.mock.calls[0][0])).toBe(
+        `http://backend:10000/api/v1/catalog/products?sort=${sort}`,
+      );
+    },
+  );
+
+  it.each([
+    "?sort=PRICE_ASC",
+    "?sort=",
+    "?sort=name_asc",
+    "?sort=NAME_ASC&sort=PRICE_ASC",
+    "?sort=NAME_ASC&sort=NAME_DESC",
+  ])("rejects unsupported or ambiguous sort %s before fetching the BFF", async (query) => {
+    const upstream = vi.fn();
+    vi.stubGlobal("fetch", upstream);
+
+    const response = await GET(
+      new NextRequest(`http://localhost/api/catalog/products${query}`, {
+        headers: { "X-Request-Id": "fe-sort-invalid" },
+      }),
+      { params: Promise.resolve({ path: ["products"] }) },
+    );
+
+    expect(response.status).toBe(400);
+    expect(upstream).not.toHaveBeenCalled();
+    expect(response.headers.get("content-type")).toBe("application/problem+json");
+    expect(await response.json()).toMatchObject({
+      status: 400,
+      code: "INVALID_SORT",
+      instance: "/api/catalog/products",
+      requestId: "fe-sort-invalid",
+    });
+  });
+
   it.each([{ path: ["home"] }, { path: ["products"] }, { path: ["products", "producto-demostracion-5"] }])(
     "forwards the approved Docker BFF path $path without collapsing detail to listing",
     async ({ path }) => {

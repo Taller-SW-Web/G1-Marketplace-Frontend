@@ -16,6 +16,18 @@ import * as cartApi from '@/features/cart/api';
 import * as authProvider from '@/features/auth/AuthProvider';
 import type { CartSnapshot, MoveToWishlistResult } from '@/features/cart/types';
 
+function CartPageWithCurrentCart() {
+  const current = useCurrentCart(false);
+  return (
+    <CartPageContainer
+      cart={current.cart}
+      status={current.status}
+      errorMessage={current.errorMessage}
+      onRetry={current.retry}
+    />
+  );
+}
+
 describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-021)', () => {
   beforeEach(() => {
     clearAnonymousCartPending();
@@ -24,6 +36,57 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
 
   afterEach(() => {
     clearAnonymousCartPending();
+  });
+
+  describe('F-019: lectura del carrito y recuperación de transporte', () => {
+    it('muestra un error de transporte en español y permite recuperar el carrito al reintentar', async () => {
+      const cartResponse = new Response(
+        JSON.stringify({
+          status: 'OK',
+          data: {
+            cartId: 'CART-REAL',
+            version: 4,
+            items: [
+              {
+                sku: 'INKA-PRO-M',
+                name: 'Camiseta Deportiva Inka Pro',
+                imageUrl: '/images/product-placeholder.svg',
+                quantity: 1,
+                unitPrice: { amount: 89.9, currency: 'PEN', version: 1 },
+              },
+            ],
+            subtotal: { amount: 89.9, currency: 'PEN' },
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+      const fetchMock = vi.fn()
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockResolvedValueOnce(cartResponse);
+      vi.stubGlobal('fetch', fetchMock);
+
+      try {
+        render(<CartPageWithCurrentCart />);
+
+        await waitFor(() => {
+          expect(screen.getByRole('alert').textContent).toContain(
+            'No pudimos cargar la información de tu carrito. Inténtalo nuevamente.',
+          );
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar carga' }));
+
+        await waitFor(() => {
+          expect(screen.getByText('Camiseta Deportiva Inka Pro')).toBeDefined();
+          expect(screen.getByText('S/ 89.90 PEN')).toBeDefined();
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/cart/current', { credentials: 'include' });
+        expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/cart/current', { credentials: 'include' });
+        expect(screen.queryByRole('alert')).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
   });
 
   describe('F-020: CartMergeCoordinator en modo real por defecto y CartSessionMergeBridge', () => {
