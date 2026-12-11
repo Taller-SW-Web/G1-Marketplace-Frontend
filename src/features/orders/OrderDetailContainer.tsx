@@ -11,13 +11,14 @@ import "./orders-ux.css";
 import "./order-detail.css";
 import { OrderReorderControl } from "./ReorderAction";
 import { OrderDeliveryFeedback } from "@/features/csat/OrderDeliveryFeedback";
+import { OrderReturns } from "./OrderReturns";
 
 
 function money(amount: number, currency: string) {
   return new Intl.NumberFormat("es-PE", { style: "currency", currency }).format(amount);
 }
 
-export function OrderDetailContainer({ orderId, reorderEnabled = false, selectiveReorder = false }: { orderId: string; reorderEnabled?: boolean; selectiveReorder?: boolean }) {
+export function OrderDetailContainer({ orderId, reorderEnabled = false, selectiveReorder = false, returnsEnabled = false }: { orderId: string; reorderEnabled?: boolean; selectiveReorder?: boolean; returnsEnabled?: boolean }) {
   type Result = { key: string } & ({ detail: OrderDetail } | { error: { code: string; message: string } });
   const [result, setResult] = useState<Result | null>(null);
   const [retry, setRetry] = useState(0);
@@ -91,6 +92,7 @@ export function OrderDetailContainer({ orderId, reorderEnabled = false, selectiv
           <OrderProgress state={detail.state} history={detail.history} />
         </section>
       </div>
+      {returnsEnabled && detail.state === "ENTREGADO" && <OrderReturns orderId={detail.orderId} lines={lines?.key === key ? lines.data : undefined} />}
       <OrderDeliveryFeedback orderId={detail.orderId} orderState={detail.state} />
     </>}
   </main>;
