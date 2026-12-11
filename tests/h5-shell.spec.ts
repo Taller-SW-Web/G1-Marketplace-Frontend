@@ -4,6 +4,10 @@ const categories = [
   { categoryId: "calzado", name: "Calzado" },
   { categoryId: "ropa", name: "Ropa" },
   { categoryId: "equipamiento", name: "Equipamiento" },
+  { categoryId: "entrenamiento", name: "Entrenamiento" },
+  { categoryId: "futbol", name: "Fútbol" },
+  { categoryId: "medias", name: "Medias deportivas" },
+  { categoryId: "black-friday", name: "Calzado Black Friday" },
 ];
 const brands = [{ brandId: "nike", name: "Nike" }];
 const product = {
@@ -28,7 +32,7 @@ async function mockCatalog(page: Page, { suggestionsDown = false } = {}) {
   });
 }
 
-test("desktop header matches the shell: ink promotion, category navigation and inline search", async ({ page }) => {
+test("desktop header keeps categories in a keyboard-accessible dropdown", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await mockCatalog(page);
   await page.goto("/");
@@ -40,18 +44,38 @@ test("desktop header matches the shell: ink promotion, category navigation and i
   await expect(promotion.locator("..")).toHaveCSS("height", "34px");
   await expect(promotion.locator("..")).toHaveCSS("background-color", "rgb(27, 24, 18)");
   await expect(header.getByRole("searchbox", { name: "Buscar productos" })).toBeVisible();
-  const nav = header.getByRole("navigation", { name: "Navegación principal" });
-  await expect(nav.getByRole("link", { name: "Todo el catálogo" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Calzado" })).toHaveAttribute("href", "/catalogo?categoryIds=calzado");
-  const [brandBox, navBox, searchBox] = await Promise.all([
+  const categoryMenu = header.locator("details.marketplace-desktop-nav");
+  const trigger = categoryMenu.locator("summary");
+  const nav = categoryMenu.locator("nav");
+  await expect(trigger).toHaveText("Categorías");
+  await expect(nav).toBeHidden();
+  const [brandBox, triggerBox, searchBox] = await Promise.all([
     header.locator(".marketplace-brand").boundingBox(),
-    nav.boundingBox(),
+    trigger.boundingBox(),
     header.locator(".marketplace-search").boundingBox(),
   ]);
-  expect(brandBox && navBox && searchBox).toBeTruthy();
-  expect(Math.abs(brandBox!.y - navBox!.y)).toBeLessThan(20);
-  expect(Math.abs(navBox!.y - searchBox!.y)).toBeLessThan(20);
+  expect(brandBox && triggerBox && searchBox).toBeTruthy();
+  expect(Math.abs(brandBox!.y - triggerBox!.y)).toBeLessThan(20);
+  expect(Math.abs(triggerBox!.y - searchBox!.y)).toBeLessThan(20);
   expect(searchBox!.width).toBe(300);
+
+  await trigger.focus();
+  await trigger.press("ArrowUp");
+  await expect(nav.getByRole("link", { name: "Calzado Black Friday" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await trigger.press("ArrowDown");
+  await expect(nav.getByRole("link", { name: "Todo el catálogo" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  const category = nav.getByRole("link", { name: "Calzado", exact: true });
+  await expect(category).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(nav).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await category.click();
+  await expect(page).toHaveURL(/\/catalogo\?categoryIds=calzado$/);
+  await expect(nav).toBeHidden();
 });
 
 test("header hides while scrolling down through products and returns when scrolling up", async ({ page }) => {
@@ -102,7 +126,7 @@ test("mobile drawer is modal and accessible while suggestions are down", async (
   const close = menu.getByRole("button", { name: "Cerrar menú" });
   await expect(close).toBeFocused();
   await expect(menu.getByRole("link", { name: "Registrarse" })).toBeVisible();
-  await expect(menu.getByRole("link", { name: "Calzado" })).toHaveAttribute("href", "/catalogo?categoryIds=calzado");
+  await expect(menu.getByRole("link", { name: "Calzado", exact: true })).toHaveAttribute("href", "/catalogo?categoryIds=calzado");
   await page.locator("main").evaluate(main => main.focus());
   await expect(close).toBeFocused();
   await page.keyboard.press("Escape");
@@ -111,12 +135,15 @@ test("mobile drawer is modal and accessible while suggestions are down", async (
   const search = page.getByRole("searchbox", { name: "Buscar productos" });
   await expect(search).toBeVisible();
   await expect(header.getByRole("button", { name: "Abrir buscador" })).toHaveCount(0);
-  const [menuBox, searchBox] = await Promise.all([
+  const [menuBox, searchBox, inputBox, submitBox] = await Promise.all([
     trigger.boundingBox(),
     header.locator(".marketplace-search").boundingBox(),
+    search.boundingBox(),
+    header.getByRole("button", { name: "Buscar", exact: true }).boundingBox(),
   ]);
-  expect(menuBox && searchBox).toBeTruthy();
+  expect(menuBox && searchBox && inputBox && submitBox).toBeTruthy();
   expect(searchBox!.y).toBeGreaterThan(menuBox!.y + menuBox!.height);
+  expect(inputBox!.x + inputBox!.width).toBeLessThanOrEqual(submitBox!.x);
   await search.fill("nike");
   await expect(page.getByText("Las sugerencias no están disponibles. Puedes buscar igualmente.")).toBeVisible();
   await search.press("Escape");

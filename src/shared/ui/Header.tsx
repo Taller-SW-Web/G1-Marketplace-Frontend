@@ -76,9 +76,7 @@ function MarketplaceHeader({ reduced }: { reduced: boolean }) {
           <Link href="/" className="brand marketplace-brand" aria-label="Inka Athletics, inicio">
             <img src="/figma/logo-optimized.webp" alt="" width="150" height="61" />
           </Link>
-          {!reduced && <div className="marketplace-desktop-nav">
-            <CategoryNavigation />
-          </div>}
+          {!reduced && <DesktopCategoryMenu />}
           {!reduced && <div id="marketplace-search" ref={searchRegion} className="marketplace-search">
             <Suspense fallback={<div className="search-placeholder" />}>
               <SearchBox />
@@ -115,5 +113,48 @@ function MarketplaceHeader({ reduced }: { reduced: boolean }) {
         </dialog>
       </header>
     </>
+  );
+}
+
+function DesktopCategoryMenu() {
+  const menu = useRef<HTMLDetailsElement>(null);
+  const trigger = useRef<HTMLElement>(null);
+
+  function closeMenu() {
+    if (menu.current) menu.current.open = false;
+  }
+
+  return (
+    <details ref={menu} className="marketplace-desktop-nav"
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) closeMenu();
+      }}
+      onKeyDown={event => {
+        const details = event.currentTarget;
+        if (event.key === "Escape" && details.open) {
+          event.preventDefault();
+          closeMenu();
+          trigger.current?.focus();
+          return;
+        }
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        event.preventDefault();
+        details.open = true;
+        const links = Array.from(details.querySelectorAll<HTMLAnchorElement>("nav a"));
+        const index = links.findIndex(link => link === event.target);
+        const next = event.key === "ArrowDown"
+          ? links[index + 1] ?? links[0]
+          : links[index - 1] ?? links.at(-1);
+        next?.focus();
+      }}>
+      <summary ref={trigger} className="marketplace-category-trigger">
+        Categorías
+        <img src="/figma/favorite-chevron-12.svg" alt="" width="12" height="12" />
+      </summary>
+      <CategoryNavigation onNavigate={() => {
+        trigger.current?.focus();
+        closeMenu();
+      }} />
+    </details>
   );
 }
