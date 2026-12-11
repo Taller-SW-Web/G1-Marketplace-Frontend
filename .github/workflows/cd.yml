@@ -94,6 +94,17 @@ jobs:
           done
           exit 1
 
+      - name: Verificar que el sitio responde (/registro)
+        run: |
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" https://g1-marketplace-frontend.vercel.app/registro || true)
+            echo "intento $i: HTTP $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 15
+          done
+          echo "::error::el sitio no respondió 200"
+          exit 1
+
   release:
     name: Versionado (SemVer + GitHub Release)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
