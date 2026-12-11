@@ -1,8 +1,9 @@
-name: CI candidato · E2E Carrito y Checkout
+name: CI · E2E Carrito y Checkout
 on:
+  push:
+    branches: [develop, main]
   pull_request:
     branches: [develop, main]
-    paths: ['.github/workflows/ci-e2e.yml']
   workflow_dispatch:
 
 permissions:
