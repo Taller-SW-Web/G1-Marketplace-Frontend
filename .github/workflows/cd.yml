@@ -34,59 +34,56 @@ jobs:
             exit 1
           fi
 
-      - name: Solicitar el despliegue en Vercel
+      - name: Solicitar el despliegue en Vercel (API con SHA exacto)
         id: deploy
         env:
-          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
           REPO_ID: ${{ github.event.repository.id }}
         run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::error::Faltan VERCEL_TOKEN y VERCEL_PROJECT_ID para desplegar y verificar el SHA exacto aprobado (${GITHUB_SHA})."
+            exit 1
+          fi
           team=""
           if [ -n "$VERCEL_TEAM_ID" ]; then team="teamId=${VERCEL_TEAM_ID}"; fi
-          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
-            name=$(curl -fsS -H "Authorization: Bearer ${VERCEL_TOKEN}" "https://api.vercel.com/v9/projects/${VERCEL_PROJECT_ID}?${team}" | jq -r '.name')
-            body=$(jq -nc --arg sha "$GITHUB_SHA" --arg project "$VERCEL_PROJECT_ID" --arg name "$name" --argjson repo "$REPO_ID" \
-              '{name:$name, project:$project, target:"production", gitSource:{type:"github", repoId:$repo, ref:"main", sha:$sha}}')
-            response=$(curl -fsS -X POST -H "Authorization: Bearer ${VERCEL_TOKEN}" -H "Content-Type: application/json" \
-              "https://api.vercel.com/v13/deployments?forceNew=1&${team}" -d "$body")
-            deploy_id=$(echo "$response" | jq -r '.id // empty')
-            if [ -z "$deploy_id" ]; then exit 1; fi
-            echo "mode=api" >> "$GITHUB_OUTPUT"
-            echo "deploy_id=${deploy_id}" >> "$GITHUB_OUTPUT"
-          else
-            if [ -z "$VERCEL_DEPLOY_HOOK_URL" ]; then exit 1; fi
-            curl -fsS -X POST "$VERCEL_DEPLOY_HOOK_URL"
-            echo "mode=hook" >> "$GITHUB_OUTPUT"
+          name=$(curl -fsS -H "Authorization: Bearer ${VERCEL_TOKEN}" "https://api.vercel.com/v9/projects/${VERCEL_PROJECT_ID}?${team}" | jq -r '.name')
+          body=$(jq -nc --arg sha "$GITHUB_SHA" --arg project "$VERCEL_PROJECT_ID" --arg name "$name" --argjson repo "$REPO_ID" \
+            '{name:$name, project:$project, target:"production", gitSource:{type:"github", repoId:$repo, ref:"main", sha:$sha}}')
+          response=$(curl -fsS -X POST -H "Authorization: Bearer ${VERCEL_TOKEN}" -H "Content-Type: application/json" \
+            "https://api.vercel.com/v13/deployments?forceNew=1&${team}" -d "$body")
+          deploy_id=$(echo "$response" | jq -r '.id // empty')
+          if [ -z "$deploy_id" ]; then
+            echo "::error::Vercel no devolvió el ID del despliegue"
+            exit 1
           fi
+          echo "deploy_id=${deploy_id}" >> "$GITHUB_OUTPUT"
 
       - name: Esperar a que el despliegue quede listo y confirmar su commit
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
-          MODE: ${{ steps.deploy.outputs.mode }}
           DEPLOY_ID: ${{ steps.deploy.outputs.deploy_id }}
         run: |
-          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
-            exit 0
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_PROJECT_ID" ] || [ -z "$DEPLOY_ID" ]; then
+            echo "::error::Faltan VERCEL_TOKEN, VERCEL_PROJECT_ID o DEPLOY_ID para verificar el SHA desplegado."
+            exit 1
           fi
           team=""
           if [ -n "$VERCEL_TEAM_ID" ]; then team="&teamId=${VERCEL_TEAM_ID}"; fi
           for i in $(seq 1 60); do
-            if [ "$MODE" = "api" ]; then
-              deploy=$(curl -fsS -H "Authorization: Bearer ${VERCEL_TOKEN}" "https://api.vercel.com/v13/deployments/${DEPLOY_ID}?x=1${team}")
-            else
-              deploy=$(curl -fsS -H "Authorization: Bearer ${VERCEL_TOKEN}" \
-                "https://api.vercel.com/v6/deployments?projectId=${VERCEL_PROJECT_ID}&target=production&limit=10${team}" \
-                | jq -c --arg sha "$GITHUB_SHA" '.deployments | map(select(.meta.githubCommitSha == $sha)) | .[0] // empty')
-            fi
+            deploy=$(curl -fsS -H "Authorization: Bearer ${VERCEL_TOKEN}" "https://api.vercel.com/v13/deployments/${DEPLOY_ID}?x=1${team}")
             state=$(echo "$deploy" | jq -r '.readyState // .state // "no_encontrado"')
             commit=$(echo "$deploy" | jq -r '.meta.githubCommitSha // "-"')
+            echo "intento $i: despliegue ${DEPLOY_ID} estado=${state} commit=${commit}"
             case "$state" in
               READY)
-                if [ "$commit" != "${GITHUB_SHA}" ]; then exit 1; fi
+                if [ "$commit" != "${GITHUB_SHA}" ]; then
+                  echo "::error::El despliegue ${DEPLOY_ID} quedó listo con ${commit}, no con el SHA aprobado ${GITHUB_SHA}."
+                  exit 1
+                fi
                 exit 0 ;;
               ERROR|CANCELED) exit 1 ;;
             esac
@@ -139,22 +136,42 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
       - uses: actions/checkout@v4
         with:
           ref: v${{ needs.release.outputs.version }}
       - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: |
+            ghcr.io/taller-sw-web/g1-marketplace-frontend:${{ needs.release.outputs.version }}
+            ghcr.io/taller-sw-web/g1-marketplace-frontend:latest
+      - name: Generar SBOM CycloneDX de la imagen Docker del release
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "${{ github.workspace }}:/workspace" aquasec/trivy:latest \
+            image "ghcr.io/taller-sw-web/g1-marketplace-frontend:${{ needs.release.outputs.version }}" \
+            --format cyclonedx \
+            --output "/workspace/sbom-frontend-v${{ needs.release.outputs.version }}.cdx.json"
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          tags: |
-            ghcr.io/taller-sw-web/g1-marketplace-frontend:${{ needs.release.outputs.version }}
-            ghcr.io/taller-sw-web/g1-marketplace-frontend:latest
+      - name: Publicar etiquetas del release en GHCR
+        run: |
+          docker push "ghcr.io/taller-sw-web/g1-marketplace-frontend:${{ needs.release.outputs.version }}"
+          docker push ghcr.io/taller-sw-web/g1-marketplace-frontend:latest
+      - name: Adjuntar SBOM CycloneDX al GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "v${{ needs.release.outputs.version }}" \
+            "sbom-frontend-v${{ needs.release.outputs.version }}.cdx.json" \
+            --clobber
