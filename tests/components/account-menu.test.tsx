@@ -26,6 +26,31 @@ describe("authenticated account navigation", () => {
     expect(screen.getByText("Fernando Saire")).toBeTruthy();
   });
 
+  it("links to the G7 account security page (MFA) only when the G7 entry is configured", () => {
+    vi.mocked(useAuth).mockReturnValue({
+      enabled: true,
+      busy: false,
+      session: { authenticated: true, user: { nombreCompleto: "Fernando Saire" } },
+      sync: async () => {},
+    } as ReturnType<typeof useAuth>);
+
+    vi.stubEnv("NEXT_PUBLIC_G7_RECOVERY_URL", "https://g7.example.test/recuperar-contrasena");
+    const { unmount } = render(<AccountMenu />);
+    fireEvent.click(screen.getByText("Fernando"));
+    const link = screen.getByRole("link", { name: "Seguridad de la cuenta" });
+    expect(link.getAttribute("href")).toBe("https://g7.example.test/mi-cuenta/seguridad");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.getAttribute("referrerpolicy")).toBe("no-referrer");
+    unmount();
+
+    vi.stubEnv("NEXT_PUBLIC_G7_RECOVERY_URL", "");
+    render(<AccountMenu />);
+    fireEvent.click(screen.getByText("Fernando"));
+    expect(screen.queryByRole("link", { name: "Seguridad de la cuenta" })).toBeNull();
+    vi.unstubAllEnvs();
+  });
+
   it("does not show private order navigation while unauthenticated", () => {
     vi.mocked(useAuth).mockReturnValue({
       enabled: true, busy: false, session: { authenticated: false }, sync: async () => {},
