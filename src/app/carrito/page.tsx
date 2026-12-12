@@ -21,6 +21,7 @@ export default function CarritoPage() {
     cart,
     status,
     errorMessage,
+    undoNotice,
     isBusy,
     lastRemoved,
     undoBusy,
@@ -31,6 +32,7 @@ export default function CarritoPage() {
     handleRemove,
     handleUndoRemove,
     dismissUndo,
+    dismissUndoNotice,
   } = useCurrentCart(false);
 
   const {
@@ -78,8 +80,8 @@ export default function CarritoPage() {
 
   const activeError =
     errorMessage || (moveStatus === 'ERROR' ? moveMessage ?? undefined : undefined);
-  const activeStatus =
-    moveStatus === 'MOVED' || moveStatus === 'ALREADY_FAVORITE' ? moveMessage : null;
+  const activeStatus = undoNotice?.message
+    ?? (moveStatus === 'MOVED' || moveStatus === 'ALREADY_FAVORITE' ? moveMessage : null);
 
   const handleDismissError = useCallback(() => {
     clearError();
@@ -93,6 +95,8 @@ export default function CarritoPage() {
         status={status}
         errorMessage={activeError}
         statusMessage={activeStatus}
+        statusHref={undoNotice?.productHref}
+        onDismissStatus={undoNotice ? dismissUndoNotice : undefined}
         authenticated={isAuthenticated}
         onRetry={retry}
         onCheckout={handleCheckout}
@@ -107,7 +111,7 @@ export default function CarritoPage() {
                 sku: lastRemoved.sku,
                 label: lastRemoved.label,
                 quantity: lastRemoved.quantity,
-                partialRestore: lastRemoved.partialRestore,
+                productHref: lastRemoved.productHref,
                 restoreStage: lastRemoved.restoreStage,
               }
             : null

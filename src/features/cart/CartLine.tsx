@@ -11,7 +11,7 @@ export interface CartLineProps {
   busy?: boolean;
   authenticated?: boolean;
   onQuantityChange?: (sku: string, qty: number) => void;
-  onRemove?: (sku: string) => void;
+  onRemove?: (sku: string, productHref?: string) => void;
   onMoveToWishlist?: (sku: string) => Promise<void> | void;
   onRequireAuth?: (returnPath: string) => void;
 }
@@ -46,7 +46,7 @@ export function CartLine({
 }: CartLineProps) {
   const [prevQuantity, setPrevQuantity] = useState(line.quantity);
   const [draftQuantity, setDraftQuantity] = useState(String(line.quantity));
-  const { name, imageUrl, variantName } = useCartItemPresentation(line);
+  const { name, imageUrl, variantName, productHref } = useCartItemPresentation(line);
 
   if (line.quantity !== prevQuantity) {
     setPrevQuantity(line.quantity);
@@ -180,7 +180,7 @@ export function CartLine({
               variant="tertiary"
               size="sm"
               disabled={busy}
-              onClick={() => onRemove(line.sku)}
+              onClick={() => productHref ? onRemove(line.sku, productHref) : onRemove(line.sku)}
               className="cart-remove-btn"
               aria-label={"Quitar " + name + " del carrito"}
             >

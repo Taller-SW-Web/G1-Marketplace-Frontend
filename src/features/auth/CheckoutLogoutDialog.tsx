@@ -1,18 +1,28 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/shared/ui/Button";
+
+const subscribeToBrowser = () => () => {};
+const getBrowserSnapshot = () => true;
+const getServerSnapshot = () => false;
 
 export function CheckoutLogoutDialog({ opened, busy, error, onConfirm, onCancel }: {
   opened: boolean; busy: boolean; error?: string; onConfirm: () => void; onCancel: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const continueButton = useRef<HTMLButtonElement>(null);
+  const portalReady = useSyncExternalStore(subscribeToBrowser, getBrowserSnapshot, getServerSnapshot);
   useEffect(() => {
+    if (opened) {
+      window.dispatchEvent(new CustomEvent("g1:logout-dialog-open"));
+    }
     const element = dialog.current;
     if (opened && element && !element.open) { element.showModal(); continueButton.current?.focus(); }
     else if (!opened && element?.open) element.close();
-  }, [opened]);
-  return <dialog ref={dialog} className="checkout-logout-dialog" aria-labelledby="logout-dialog-title"
+  }, [opened, portalReady]);
+  if (!portalReady) return null;
+  return createPortal(<dialog ref={dialog} className="checkout-logout-dialog" aria-labelledby="logout-dialog-title"
     aria-describedby="logout-dialog-message" onCancel={event => { event.preventDefault(); if (!busy) onCancel(); }}>
     <div className="logout-dialog-top">
       <span className="logout-dialog-icon"><img src="/figma/auth/logout-lock.svg" width="24" height="24" alt="" /></span>
@@ -28,5 +38,5 @@ export function CheckoutLogoutDialog({ opened, busy, error, onConfirm, onCancel 
       <button className="auth-text-link logout-dialog-confirm" type="button" disabled={busy} onClick={onConfirm}>{busy ? "Cerrando sesión…" : "Cerrar sesión"}</button>
       {busy && <span role="status">Cerrando sesión…</span>}
     </div>
-  </dialog>;
+  </dialog>, document.body);
 }

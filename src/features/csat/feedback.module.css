@@ -31,6 +31,9 @@
 .comment textarea:focus-visible { outline:3px solid var(--accent-signal); outline-offset:1px; border-color:var(--surface-ink); }
 .optional,.counter,.footnote { color:var(--text-secondary); font-size:12px; font-weight:400; }
 .counter { text-align:right; margin:4px 0 20px; }
+.formBody { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; max-width:100%; }
+.formBody > * { grid-column:1 / -1; }
+.formBody .comment { grid-column:1 / -1; }
 .footnote { margin:16px 0 0; }
 .error { padding:12px 14px; color:#9b1c1c; background:#fff1f0; border-left:4px solid var(--error-strong); border-radius:8px; }
 .confirmation { background:#fff; border:1px solid var(--border); border-radius:20px; padding:36px; margin:24px 0; text-align:center; box-shadow:0 12px 32px rgb(27 24 18 / .08); }

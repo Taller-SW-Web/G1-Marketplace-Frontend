@@ -1,4 +1,4 @@
-import type { AddToCartPayload, CartItemDTO, CartMutationCode, CartMutationResult, CartSnapshot, CartMergeResult, MergeAdjustment, MoveToWishlistResult } from './types';
+import type { AddToCartPayload, CartItemDTO, CartMutationCode, CartMutationResult, CartSnapshot, CartMergeResult, MergeAdjustment, MergePriceChange, MoveToWishlistResult } from './types';
 import { readCartPresentation } from './cart-presentation';
 
 // Almacén en memoria para simular persistencia MOCK en Hito 3 si el backend no está disponible
@@ -30,6 +30,27 @@ function normalizeMutationCart(data: BffSuccessResponse['data']): CartSnapshot |
   return { ...data, items: (data.items ?? []).map(item => ({ ...item, ...readCartPresentation(item) })) };
 }
 
+function normalizeMergePriceChanges(value: unknown): MergePriceChange[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error('Respuesta inválida de cambios de precio.');
+  return value.map((entry: unknown) => {
+    if (typeof entry !== 'object' || entry === null) throw new Error('Respuesta inválida de cambios de precio.');
+    const change = entry as Record<string, unknown>;
+    if (typeof change.sku !== 'string' || change.sku.trim().length === 0
+      || typeof change.previousUnitPrice !== 'number' || !Number.isFinite(change.previousUnitPrice) || change.previousUnitPrice < 0
+      || typeof change.confirmedUnitPrice !== 'number' || !Number.isFinite(change.confirmedUnitPrice) || change.confirmedUnitPrice < 0
+      || typeof change.currency !== 'string' || !/^[A-Z]{3}$/u.test(change.currency)) {
+      throw new Error('Respuesta inválida de cambios de precio.');
+    }
+    return {
+      sku: change.sku,
+      previousUnitPrice: change.previousUnitPrice,
+      confirmedUnitPrice: change.confirmedUnitPrice,
+      currency: change.currency,
+    };
+  });
+}
+
 /**
  * Cliente de Cart API con soporte para modo MOCK (Hito 3 / Semana 8)
  * y llamada real al BFF cuando esté disponible.
@@ -38,6 +59,15 @@ export async function addCartItemApi(
   payload: AddToCartPayload,
   useMock: boolean = true
 ): Promise<CartMutationResult> {
+  if (!Number.isInteger(payload.quantity) || payload.quantity < 1 || payload.quantity > 99) {
+    return {
+      success: false,
+      status: 400,
+      code: 'INVALID_QUANTITY',
+      message: 'La cantidad debe ser un entero entre 1 y 99.',
+    };
+  }
+
   if (useMock) {
     // Simulación MOCK controlada para H3
     await new Promise((resolve) => setTimeout(resolve, 350));
@@ -55,12 +85,14 @@ export async function addCartItemApi(
 
     // Regla de simulación de límite de stock (409 STOCK_LIMIT_REACHED)
     const existingIndex = mockCart.items.findIndex((it) => it.sku === mockSku);
-    if (existingIndex >= 0 && mockCart.items[existingIndex].quantity >= 3) {
+    if (existingIndex >= 0 && mockCart.items[existingIndex].quantity + payload.quantity > 3) {
       return {
-        success: true, // El carrito existe y fue ajustado al máximo
+        success: payload.quantity === 1,
         status: 409,
         code: 'STOCK_LIMIT_REACHED',
-        message: 'Ajustamos la cantidad al máximo disponible (3 unidades).',
+        message: payload.quantity === 1
+          ? 'Ajustamos la cantidad al máximo disponible (3 unidades).'
+          : 'No pudimos restaurar la cantidad completa disponible.',
         item: { ...mockCart.items[existingIndex] },
         cart: { ...mockCart },
       };
@@ -69,7 +101,7 @@ export async function addCartItemApi(
     if (existingIndex >= 0) {
       // Línea incrementada (200)
       mockCart.version += 1;
-      mockCart.items[existingIndex].quantity += 1;
+      mockCart.items[existingIndex].quantity += payload.quantity;
       return {
         success: true,
         status: 200,
@@ -85,7 +117,7 @@ export async function addCartItemApi(
     const newItem: CartItemDTO = {
       sku: mockSku,
       name: 'Camiseta Deportiva Inka Pro',
-      quantity: 1,
+      quantity: payload.quantity,
       unitPrice: {
         amount: 89.9,
         currency: 'PEN',
@@ -145,7 +177,7 @@ export async function addCartItemApi(
       status: (res.status === 201 ? 201 : 200),
       code: res.status === 201 ? 'ITEM_CREATED' : 'ITEM_INCREMENTED',
       message: 'Operación confirmada por el servidor.',
-      item: items.find((i) => i.sku === payload.sku),
+      item: items.find((i) => i.sku === payload.sku || i.productId === payload.productId),
       cart: cartData,
     };
   } catch (err: unknown) {
@@ -494,6 +526,7 @@ export async function mergeAnonymousCartApi(useMock: boolean = true): Promise<Ca
       version: mockCart.version + 1,
       merged: hadItems,
       adjustments,
+      priceChanges: [],
     };
   }
 
@@ -520,6 +553,8 @@ export async function mergeAnonymousCartApi(useMock: boolean = true): Promise<Ca
     version: data?.version ?? 0,
     merged: Boolean(data?.merged),
     adjustments: data?.adjustments ?? [],
+    // Older deployed BFFs omit this field; the current contract always returns it.
+    priceChanges: normalizeMergePriceChanges(data?.priceChanges),
   };
 }
 

@@ -5,7 +5,7 @@ import { useAuth } from "./AuthProvider";
 import { announceSessionChange, authCall } from "./client";
 import { CheckoutLogoutDialog } from "./CheckoutLogoutDialog";
 
-export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
+export function AccountMenu({ onNavigate, onReturnFocus }: { onNavigate?: () => void; onReturnFocus?: () => void }) {
   const { enabled, session, busy } = useAuth();
   const [closing, setClosing] = useState(false);
   const [message, setMessage] = useState("");
@@ -42,6 +42,7 @@ export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
   }
 
   return (
+    <>
     <details ref={details} className="marketplace-account"
       onBlur={event => { if (!confirming && !event.currentTarget.contains(event.relatedTarget)) closeMenu(); }}
       onKeyDown={event => {
@@ -64,12 +65,23 @@ export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
         <Link href="/mis-pedidos" onClick={onNavigate}>Mis pedidos</Link>
         <Link href="/favoritos" onClick={onNavigate}>Favoritos</Link>
         <button ref={trigger} type="button" disabled={closing} onClick={() => {
-          if (window.location.pathname === "/checkout") setConfirming(true); else void logout();
+          if (window.location.pathname === "/checkout") {
+            closeMenu();
+            setConfirming(true);
+            onNavigate?.();
+          } else void logout();
         }}>{closing ? "Cerrando sesión…" : "Cerrar sesión"}</button>
         {message && !confirming && <p role="alert">{message}</p>}
       </div>
-      {confirming && <CheckoutLogoutDialog opened busy={closing} error={message} onConfirm={() => void logout()}
-        onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => trigger.current?.focus()); }} />}
     </details>
+    {confirming && <CheckoutLogoutDialog opened busy={closing} error={message} onConfirm={() => void logout()}
+      onCancel={() => {
+        setConfirming(false);
+        window.requestAnimationFrame(() => {
+          if (onReturnFocus) onReturnFocus();
+          else summary.current?.focus();
+        });
+      }} />}
+    </>
   );
 }

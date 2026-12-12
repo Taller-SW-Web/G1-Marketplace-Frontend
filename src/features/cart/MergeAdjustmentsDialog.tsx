@@ -1,72 +1,107 @@
 'use client';
 
-import React from 'react';
-import type { MergeAdjustmentsDialogProps } from './types';
+import { useEffect, useId, useRef } from 'react';
+import { Button } from '@/shared/ui/Button';
+import type { MergeAdjustmentsDialogProps, MergePriceChange } from './types';
+
+function formatPriceChange(change: MergePriceChange) {
+  const formatter = new Intl.NumberFormat('es-PE', { style: 'currency', currency: change.currency });
+  return `${formatter.format(change.previousUnitPrice)} → ${formatter.format(change.confirmedUnitPrice)}`;
+}
 
 /**
  * CMP-F020-003: MergeAdjustmentsDialog
- * Diálogo accesible (O-007) para informar ajustes de cantidades por límite de stock
- * o políticas comerciales tras la fusión de carritos (CA-F020-03).
+ * Diálogo accesible (O-007) para informar líneas eliminadas o cantidades reducidas
+ * por disponibilidad o límites tras la fusión de carritos (CA-F020-03).
  */
-export const MergeAdjustmentsDialog: React.FC<MergeAdjustmentsDialogProps> = ({
+export function MergeAdjustmentsDialog({
   adjustments,
+  priceChanges = [],
   opened,
   onViewCart,
   onClose,
-}) => {
-  if (!opened || adjustments.length === 0) return null;
+}: MergeAdjustmentsDialogProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const dismissButton = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+  const quantityAdjustments = adjustments.filter(
+    (adjustment) => adjustment.confirmedQuantity < adjustment.requestedQuantity,
+  );
+  const visible = opened && quantityAdjustments.length > 0;
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (!visible || !element) return;
+    element.showModal();
+    dismissButton.current?.focus();
+    return () => { if (element.open) element.close(); };
+  }, [visible]);
+
+  if (!visible) return null;
+
+  function dismiss() {
+    dialog.current?.close();
+    onClose();
+  }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="adjustments-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      className="cart-merge-dialog"
+      onCancel={event => {
+        event.preventDefault();
+        dismiss();
+      }}
     >
-      <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-        <h2 id="adjustments-dialog-title" className="text-lg font-bold text-gray-900">
-          Ajustes en tu carrito
-        </h2>
-        <p className="mt-2 text-sm text-gray-600">
-          Al combinar tus productos de invitado con tu cuenta, realizamos los siguientes ajustes por disponibilidad de stock:
-        </p>
+      <h2 id={titleId}>Ajustes en tu carrito</h2>
+      <p id={descriptionId}>
+        Al combinar tus productos de invitado con tu cuenta, estas líneas cambiaron por disponibilidad o límites de unidades:
+      </p>
 
-        <ul className="mt-4 divide-y divide-gray-100 rounded-lg border border-gray-100 bg-gray-50 p-3 text-sm">
-          {adjustments.map((adj) => (
-            <li key={adj.sku} className="py-2 flex justify-between items-center text-sm">
-              <div>
-                <span className="font-semibold text-gray-800">{adj.sku}</span>
-                <span className="block text-xs text-gray-500">
-                  Solicitaste {adj.requestedQuantity} · Ajustado a {adj.confirmedQuantity}
-                </span>
-              </div>
-              <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
-                Límite de stock
-              </span>
-            </li>
-          ))}
+      <ul className="cart-merge-adjustments">
+        {quantityAdjustments.map((adjustment) => (
+          <li key={adjustment.sku}>
+            <div>
+              <strong>{adjustment.sku}</strong>
+              <span>Solicitaste {adjustment.requestedQuantity} · Ajustado a {adjustment.confirmedQuantity}</span>
+            </div>
+            <span className="cart-merge-stock-label">
+              {adjustment.reason === 'OUT_OF_STOCK'
+                ? adjustment.confirmedQuantity === 0 ? 'Agotado · no se añadió'
+                  : 'Agotado · se conserva la cantidad previa'
+                : adjustment.reason === 'COMMERCE_POLICY' ? 'Límite por producto'
+                  : 'Límite de 99 unidades'}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      {priceChanges.length > 0 && <section aria-labelledby={`${titleId}-prices`}>
+        <h3 id={`${titleId}-prices`}>También cambiaron algunos precios</h3>
+        <ul aria-label="Precios confirmados tras la fusión">
+          {priceChanges.map((change) => <li key={change.sku}>
+            <strong>{change.sku}</strong>{' · '}{formatPriceChange(change)}
+          </li>)}
         </ul>
+      </section>}
 
-        <div className="mt-6 flex justify-end gap-3">
-          {onViewCart && (
-            <button
-              type="button"
-              onClick={onViewCart}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-            >
-              Ver carrito
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-          >
-            Entendido
-          </button>
-        </div>
+      <div className="cart-merge-actions">
+        {onViewCart && (
+          <Button variant="primary" onClick={() => {
+            dialog.current?.close();
+            onViewCart();
+          }}>
+            Ver carrito
+          </Button>
+        )}
+        <Button variant="secondary" ref={dismissButton} onClick={dismiss}>
+          Entendido
+        </Button>
       </div>
-    </div>
+    </dialog>
   );
-};
+}
 

@@ -20,11 +20,15 @@ export interface CartItemDTO {
   unitPrice?: CartUnitPrice;
   imageUrl?: string;
   variantName?: string;
+  /** URL interna resuelta desde el catálogo, solo para navegación de presentación. */
+  productHref?: string;
   availability?: CartItemAvailability;
   attention?: string | null;
 }
 
-export type CartItemPresentation = Pick<CartItemDTO, 'name' | 'imageUrl' | 'variantName'>;
+export type CartItemPresentation = Pick<CartItemDTO, 'name' | 'imageUrl' | 'variantName'> & {
+  productHref?: string;
+};
 export type CartItemPreview = CartItemPresentation & Pick<CartItemDTO, 'sku' | 'quantity'>;
 
 export interface CartSnapshot {
@@ -62,7 +66,8 @@ export interface AddToCartPayload {
   /** Legacy direct-SKU callers remain supported; product detail sends productId. */
   sku?: string;
   productId?: string;
-  quantity: 1;
+  /** Contract del carrito: una mutación puede agregar entre 1 y 99 unidades. */
+  quantity: number;
 }
 
 export interface AddToCartActionProps {
@@ -102,11 +107,20 @@ export interface UndoRemovalFeedbackProps {
   onDismiss: () => void;
 }
 
+export type MergeAdjustmentReason = 'OUT_OF_STOCK' | 'COMMERCE_POLICY' | 'STOCK_LIMIT';
+
 export interface MergeAdjustment {
   sku: string;
   requestedQuantity: number;
   confirmedQuantity: number;
-  reason: 'STOCK_LIMIT' | 'COMMERCE_POLICY' | string;
+  reason: MergeAdjustmentReason;
+}
+
+export interface MergePriceChange {
+  sku: string;
+  previousUnitPrice: number;
+  confirmedUnitPrice: number;
+  currency: string;
 }
 
 export interface CartMergeResult {
@@ -114,6 +128,7 @@ export interface CartMergeResult {
   version: number;
   merged: boolean;
   adjustments: MergeAdjustment[];
+  priceChanges: MergePriceChange[];
 }
 
 export type MergeStatus = 'IDLE' | 'MERGING' | 'MERGED' | 'NO_SOURCE' | 'FAILED' | 'DEFERRED';
@@ -135,6 +150,7 @@ export interface MergeFailureNoticeProps {
 
 export interface MergeAdjustmentsDialogProps {
   adjustments: MergeAdjustment[];
+  priceChanges?: MergePriceChange[];
   opened: boolean;
   onViewCart?: () => void;
   onClose: () => void;

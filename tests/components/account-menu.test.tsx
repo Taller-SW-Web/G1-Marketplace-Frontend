@@ -5,7 +5,9 @@ import { useAuth } from "../../src/features/auth/AuthProvider";
 
 vi.mock("../../src/features/auth/AuthProvider", () => ({ useAuth: vi.fn() }));
 vi.mock("../../src/features/auth/client", () => ({ announceSessionChange: vi.fn(), authCall: vi.fn() }));
-vi.mock("../../src/features/auth/CheckoutLogoutDialog", () => ({ CheckoutLogoutDialog: () => null }));
+vi.mock("../../src/features/auth/CheckoutLogoutDialog", () => ({
+  CheckoutLogoutDialog: ({ opened }: { opened: boolean }) => opened ? <div data-testid="checkout-logout-confirmation" /> : null,
+}));
 
 describe("authenticated account navigation", () => {
   beforeEach(() => vi.mocked(useAuth).mockReset());
@@ -36,5 +38,27 @@ describe("authenticated account navigation", () => {
     expect(screen.queryByRole("link", { name: "Mis pedidos" })).toBeNull();
     expect(screen.getByRole("link", { name: "Ingresar" }).getAttribute("href")).toBe("/login");
     expect(screen.getByRole("link", { name: "Registrarse" }).getAttribute("href")).toBe("/registro");
+  });
+
+  it("closes the account dropdown and keeps the confirmation outside details during checkout", () => {
+    window.history.pushState({}, "", "/checkout");
+    vi.mocked(useAuth).mockReturnValue({
+      enabled: true,
+      busy: false,
+      session: { authenticated: true, user: { nombreCompleto: "Fernando Saire" } },
+      sync: async () => {},
+    } as ReturnType<typeof useAuth>);
+    const onNavigate = vi.fn();
+    const { container } = render(<AccountMenu onNavigate={onNavigate} />);
+    const details = container.querySelector<HTMLDetailsElement>("details.marketplace-account")!;
+    fireEvent.click(screen.getByText("Fernando"));
+    expect(details.open).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+
+    const confirmation = screen.getByTestId("checkout-logout-confirmation");
+    expect(details.open).toBe(false);
+    expect(details.contains(confirmation)).toBe(false);
+    expect(onNavigate).toHaveBeenCalledOnce();
+    window.history.pushState({}, "", "/");
   });
 });

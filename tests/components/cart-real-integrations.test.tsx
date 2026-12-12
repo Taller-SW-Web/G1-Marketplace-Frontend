@@ -13,6 +13,7 @@ import {
   notifyCartChanged,
 } from '@/features/cart/cart-events';
 import * as cartApi from '@/features/cart/api';
+import * as cartPresentation from '@/features/cart/cart-presentation';
 import * as authProvider from '@/features/auth/AuthProvider';
 import type { CartSnapshot, MoveToWishlistResult } from '@/features/cart/types';
 
@@ -96,6 +97,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
         version: 4,
         merged: true,
         adjustments: [],
+        priceChanges: [],
       });
       const cartChangedSpy = vi.fn();
       window.addEventListener(CART_CHANGED_EVENT, cartChangedSpy);
@@ -123,6 +125,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
         version: 2,
         merged: true,
         adjustments: [],
+        priceChanges: [],
       });
 
       const { rerender } = render(<CartSessionMergeBridge />);
@@ -303,7 +306,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       vi.unstubAllGlobals();
     });
 
-    it('useCurrentCart captura productId en lastRemoved y lo preserva al deshacer (F-018 → F-021)', async () => {
+    it('O-006 restaura la cantidad completa en una sola mutación y conserva productId (F-018 → F-021)', async () => {
       const productUuid = '32a4172c-81b2-b643-1d0f-ae66f627f2ef';
       const initialCart: CartSnapshot = {
         cartId: 'CART-1',
@@ -319,36 +322,22 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
         ],
         subtotal: { amount: 160, currency: 'PEN' },
       };
-      vi.spyOn(cartApi, 'getCartApi').mockResolvedValue(initialCart);
-      vi.spyOn(cartApi, 'removeCartItemApi').mockResolvedValueOnce({
-        success: true,
-        status: 200,
-        code: 'ITEM_REMOVED',
-        message: 'Eliminado',
-        cart: { cartId: 'CART-1', version: 3, items: [] },
+      const restoredCart: CartSnapshot = {
+        cartId: 'CART-1', version: 4,
+        items: [{ sku: 'SKU-UNDO', productId: productUuid, quantity: 2, unitPrice: { amount: 95, currency: 'PEN' } }],
+        subtotal: { amount: 190, currency: 'PEN' },
+      };
+      let serverCart = initialCart;
+      vi.spyOn(cartApi, 'getCartApi').mockImplementation(async () => serverCart);
+      vi.spyOn(cartApi, 'removeCartItemApi').mockImplementationOnce(async () => {
+        serverCart = { cartId: 'CART-1', version: 3, items: [], subtotal: null };
+        return { success: true, status: 200, code: 'ITEM_REMOVED', message: 'Eliminado', cart: serverCart };
       });
-      const addSpy = vi.spyOn(cartApi, 'addCartItemApi').mockResolvedValueOnce({
-        success: true,
-        status: 201,
-        code: 'ITEM_CREATED',
-        message: 'Agregado',
-        cart: {
-          cartId: 'CART-1',
-          version: 4,
-          items: [{ sku: 'SKU-UNDO', productId: productUuid, quantity: 1 }],
-        },
+      const addSpy = vi.spyOn(cartApi, 'addCartItemApi').mockImplementationOnce(async () => {
+        serverCart = restoredCart;
+        return { success: true, status: 201, code: 'ITEM_CREATED', message: 'Agregado', cart: restoredCart };
       });
-      const patchSpy = vi.spyOn(cartApi, 'updateCartItemQuantityApi').mockResolvedValueOnce({
-        success: true,
-        status: 200,
-        code: 'QUANTITY_UPDATED',
-        message: 'Actualizado',
-        cart: {
-          cartId: 'CART-1',
-          version: 5,
-          items: [{ sku: 'SKU-UNDO', productId: productUuid, quantity: 2 }],
-        },
-      });
+      const patchSpy = vi.spyOn(cartApi, 'updateCartItemQuantityApi');
 
       const { result } = renderHook(() => useCurrentCart(false));
 
@@ -357,15 +346,16 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       });
 
       await act(async () => {
-        await result.current.handleRemove('SKU-UNDO');
+        await result.current.handleRemove('SKU-UNDO', '/productos/short-runner');
       });
 
       expect(result.current.lastRemoved).toEqual({
         sku: 'SKU-UNDO',
         productId: productUuid,
+        productHref: '/productos/short-runner',
         label: 'Short Runner',
         quantity: 2,
-        partialRestore: false,
+        previousUnitPrice: { amount: 80, currency: 'PEN' },
         restoreStage: 'initial',
       });
 
@@ -374,128 +364,212 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       });
 
       expect(addSpy).toHaveBeenCalledWith(
-        { sku: 'SKU-UNDO', productId: productUuid, quantity: 1 },
+        { sku: 'SKU-UNDO', productId: productUuid, quantity: 2 },
         false
       );
-      expect(patchSpy).toHaveBeenCalledWith('SKU-UNDO', 2, 4, false);
+      expect(patchSpy).not.toHaveBeenCalled();
       expect(result.current.lastRemoved).toBeNull();
+      expect(result.current.undoNotice).toEqual({ message: 'Se restauró con el precio actual' });
+      expect(result.current.cart?.items[0]?.unitPrice?.amount).toBe(95);
     });
 
-    it('handleUndoRemove maneja fallo parcial del PATCH conservando error y recuperación sin duplicar POST', async () => {
+    it('O-006 muestra el precio vigente si el snapshot eliminado no tenía un precio previo para comparar', async () => {
+      const initialCart: CartSnapshot = {
+        cartId: 'CART-UNKNOWN-PRICE', version: 1,
+        items: [{ sku: 'SKU-UNKNOWN-PRICE', name: 'Producto', quantity: 1 }],
+      };
+      const restoredCart: CartSnapshot = {
+        cartId: 'CART-UNKNOWN-PRICE', version: 3,
+        items: [{ sku: 'SKU-UNKNOWN-PRICE', name: 'Producto', quantity: 1, unitPrice: { amount: 95, currency: 'PEN' } }],
+      };
+      let serverCart = initialCart;
+      vi.spyOn(cartApi, 'getCartApi').mockImplementation(async () => serverCart);
+      vi.spyOn(cartApi, 'removeCartItemApi').mockImplementationOnce(async () => {
+        serverCart = { cartId: 'CART-UNKNOWN-PRICE', version: 2, items: [] };
+        return { success: true, status: 200, code: 'ITEM_REMOVED', message: 'Eliminado', cart: serverCart };
+      });
+      vi.spyOn(cartApi, 'addCartItemApi').mockImplementationOnce(async () => {
+        serverCart = restoredCart;
+        return { success: true, status: 201, code: 'ITEM_CREATED', message: 'Agregado', cart: restoredCart };
+      });
+
+      const { result } = renderHook(() => useCurrentCart(false));
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      await act(async () => { await result.current.handleRemove('SKU-UNKNOWN-PRICE', '/productos/producto'); });
+      await act(async () => { await result.current.handleUndoRemove(); });
+
+      expect(result.current.undoNotice).toEqual({ message: 'Se restauró con el precio actual' });
+    });
+
+    it('O-006 resuelve la ficha antes de guardar el contexto de Deshacer', async () => {
+      const initialCart: CartSnapshot = {
+        cartId: 'CART-LINK', version: 1,
+        items: [{ sku: 'SKU-LINK', productId: 'PRODUCT-1', name: 'Producto', quantity: 1 }],
+      };
+      vi.spyOn(cartApi, 'getCartApi').mockResolvedValue(initialCart);
+      vi.spyOn(cartApi, 'removeCartItemApi').mockResolvedValueOnce({
+        success: true, status: 200, code: 'ITEM_REMOVED', message: 'Eliminado',
+        cart: { cartId: 'CART-LINK', version: 2, items: [] },
+      });
+      const resolveSpy = vi.spyOn(cartPresentation, 'resolveCartPresentation').mockResolvedValueOnce({
+        productHref: '/productos/producto-encontrado',
+      });
+
+      const { result } = renderHook(() => useCurrentCart(false));
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      await act(async () => { await result.current.handleRemove('SKU-LINK'); });
+
+      expect(resolveSpy).toHaveBeenCalledWith({ sku: 'SKU-LINK', name: 'Producto', imageUrl: undefined });
+      expect(result.current.lastRemoved).toMatchObject({ productHref: '/productos/producto-encontrado' });
+    });
+
+    it('O-006 no quita la línea si Catálogo no puede resolver una ficha para el enlace de disponibilidad', async () => {
+      const initialCart: CartSnapshot = {
+        cartId: 'CART-LINK-UNAVAILABLE', version: 1,
+        items: [{ sku: 'SKU-LINK-UNAVAILABLE', name: 'Producto sin ficha', quantity: 1 }],
+      };
+      vi.spyOn(cartApi, 'getCartApi').mockResolvedValue(initialCart);
+      const removeSpy = vi.spyOn(cartApi, 'removeCartItemApi');
+      vi.spyOn(cartPresentation, 'resolveCartPresentation').mockResolvedValueOnce(undefined);
+
+      const { result } = renderHook(() => useCurrentCart(false));
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      await act(async () => { await result.current.handleRemove('SKU-LINK-UNAVAILABLE'); });
+
+      expect(removeSpy).not.toHaveBeenCalled();
+      expect(result.current.cart?.items).toHaveLength(1);
+      expect(result.current.lastRemoved).toBeNull();
+      expect(result.current.errorMessage).toContain('No encontramos la ficha del producto');
+    });
+
+    it('O-006 conserva Deshacer ante 503 de G6 y reintenta una restauración atómica completa', async () => {
       const productUuid = '32a4172c-81b2-b643-1d0f-ae66f627f2ef';
       const initialCart: CartSnapshot = {
-        cartId: 'CART-1',
-        version: 2,
-        items: [
-          {
-            sku: 'SKU-PARTIAL',
-            productId: productUuid,
-            name: 'Casaca Trail',
-            quantity: 3,
-            unitPrice: { amount: 150, currency: 'PEN' },
-          },
-        ],
+        cartId: 'CART-1', version: 2,
+        items: [{ sku: 'SKU-RETRY', productId: productUuid, name: 'Casaca Trail', quantity: 3, unitPrice: { amount: 150, currency: 'PEN' } }],
         subtotal: { amount: 450, currency: 'PEN' },
       };
-      const oneUnitCart: CartSnapshot = {
-        cartId: 'CART-1',
-        version: 4,
-        items: [
-          {
-            sku: 'SKU-PARTIAL',
-            productId: productUuid,
-            name: 'Casaca Trail',
-            quantity: 1,
-            unitPrice: { amount: 150, currency: 'PEN' },
-          },
-        ],
-        subtotal: { amount: 150, currency: 'PEN' },
-      };
-      const restoredThreeCart: CartSnapshot = {
-        ...initialCart,
-        version: 5,
+      const restoredCart: CartSnapshot = { ...initialCart, version: 4 };
+      let serverCart: CartSnapshot = initialCart;
+      vi.spyOn(cartApi, 'getCartApi').mockImplementation(async () => serverCart);
+      vi.spyOn(cartApi, 'removeCartItemApi').mockImplementationOnce(async () => {
+        serverCart = { cartId: 'CART-1', version: 3, items: [], subtotal: null };
+        return { success: true, status: 200, code: 'ITEM_REMOVED', message: 'Eliminado', cart: serverCart };
+      });
+      const addSpy = vi.spyOn(cartApi, 'addCartItemApi')
+        .mockResolvedValueOnce({ success: false, status: 503, code: 'COMMERCE_DATA_UNAVAILABLE', message: 'G6 no responde.' })
+        .mockImplementationOnce(async () => {
+          serverCart = restoredCart;
+          return { success: true, status: 201, code: 'ITEM_CREATED', message: 'Agregado', cart: restoredCart };
+        });
+      const patchSpy = vi.spyOn(cartApi, 'updateCartItemQuantityApi');
+      const { result } = renderHook(() => useCurrentCart(false));
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      await act(async () => { await result.current.handleRemove('SKU-RETRY', '/productos/producto'); });
+      await act(async () => { await result.current.handleUndoRemove(); });
+
+      expect(result.current.errorMessage).toContain('Deshacer sigue disponible');
+      expect(result.current.lastRemoved).toMatchObject({ restoreStage: 'needs_check', quantity: 3 });
+      expect(patchSpy).not.toHaveBeenCalled();
+
+      await act(async () => { await result.current.handleUndoRemove(); });
+      expect(addSpy).toHaveBeenNthCalledWith(2, { sku: 'SKU-RETRY', productId: productUuid, quantity: 3 }, false);
+      expect(patchSpy).not.toHaveBeenCalled();
+      expect(result.current.lastRemoved).toBeNull();
+      expect(result.current.cart?.items[0]?.quantity).toBe(3);
+    });
+
+    it('O-006 consulta el carrito antes de reintentar un POST incierto para no duplicar la cantidad', async () => {
+      const initialCart: CartSnapshot = {
+        cartId: 'CART-1', version: 2,
+        items: [{ sku: 'SKU-UNCERTAIN', name: 'Medias Running', quantity: 2, unitPrice: { amount: 45, currency: 'PEN' } }],
+        subtotal: { amount: 90, currency: 'PEN' },
       };
       let serverCart: CartSnapshot = initialCart;
       vi.spyOn(cartApi, 'getCartApi').mockImplementation(async () => serverCart);
       vi.spyOn(cartApi, 'removeCartItemApi').mockImplementationOnce(async () => {
         serverCart = { cartId: 'CART-1', version: 3, items: [], subtotal: null };
-        return {
-          success: true,
-          status: 200,
-          code: 'ITEM_REMOVED',
-          message: 'Eliminado',
-          cart: serverCart,
-        };
+        return { success: true, status: 200, code: 'ITEM_REMOVED', message: 'Eliminado', cart: serverCart };
       });
       const addSpy = vi.spyOn(cartApi, 'addCartItemApi').mockImplementationOnce(async () => {
-        serverCart = oneUnitCart;
-        return {
-          success: true,
-          status: 201,
-          code: 'ITEM_CREATED',
-          message: 'Agregado',
-          cart: oneUnitCart,
-        };
+        serverCart = { ...initialCart, version: 4 };
+        return { success: false, status: 503, code: 'COMMERCE_DATA_UNAVAILABLE', message: 'Respuesta perdida tras procesar el alta.' };
       });
-      const patchSpy = vi
-        .spyOn(cartApi, 'updateCartItemQuantityApi')
-        .mockResolvedValueOnce({
-          success: false,
-          status: 503,
-          code: 'COMMERCE_DATA_UNAVAILABLE',
-          message: 'Servicio temporalmente no disponible.',
-        })
-        .mockImplementationOnce(async () => {
-          serverCart = restoredThreeCart;
-          return {
-            success: true,
-            status: 200,
-            code: 'QUANTITY_UPDATED',
-            message: 'Cantidad restaurada.',
-            cart: restoredThreeCart,
-          };
-        });
-
       const { result } = renderHook(() => useCurrentCart(false));
-
-      await waitFor(() => {
-        expect(result.current.status).toBe('ready');
-      });
-
-      await act(async () => {
-        await result.current.handleRemove('SKU-PARTIAL');
-      });
-
-      await act(async () => {
-        await result.current.handleUndoRemove();
-      });
-
-      // Fallo parcial: NO borra lastRemoved ni el error, marca partialRestore=true y restoreStage=needs_patch
-      expect(result.current.errorMessage).toContain('Se restauró 1 unidad de Casaca Trail');
-      expect(result.current.errorMessage).toContain('cantidad original (3)');
-      expect(result.current.lastRemoved).toMatchObject({
-        sku: 'SKU-PARTIAL',
-        productId: productUuid,
-        quantity: 3,
-        partialRestore: true,
-        restoreStage: 'needs_patch',
-      });
-      expect(addSpy).toHaveBeenCalledTimes(1);
-      expect(patchSpy).toHaveBeenCalledTimes(1);
-
-      // Reintento: solo ejecuta PATCH (sin duplicar POST) y limpia error/lastRemoved al completar
-      await act(async () => {
-        await result.current.handleUndoRemove();
-      });
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      await act(async () => { await result.current.handleRemove('SKU-UNCERTAIN', '/productos/producto'); });
+      await act(async () => { await result.current.handleUndoRemove(); });
+      await act(async () => { await result.current.handleUndoRemove(); });
 
       expect(addSpy).toHaveBeenCalledTimes(1);
-      expect(patchSpy).toHaveBeenCalledTimes(2);
-      expect(patchSpy).toHaveBeenLastCalledWith('SKU-PARTIAL', 3, 4, false);
-      expect(result.current.errorMessage).toBeUndefined();
+      expect(result.current.cart?.items[0]?.quantity).toBe(2);
       expect(result.current.lastRemoved).toBeNull();
     });
 
-    it('handleUndoRemove es idempotente si POST de cantidad 1 tiene éxito y GET final falla (reintento no repite POST ni duplica unidad)', async () => {
+    it('O-006 restaura la cantidad completa además de un alta concurrente tras una respuesta incierta', async () => {
+      const originalCart: CartSnapshot = {
+        cartId: 'CART-CONCURRENT', version: 2,
+        items: [{ sku: 'SKU-CONCURRENT', name: 'Medias Running', quantity: 2, unitPrice: { amount: 45, currency: 'PEN' } }],
+        subtotal: { amount: 90, currency: 'PEN' },
+      };
+      let serverCart: CartSnapshot = originalCart;
+      vi.spyOn(cartApi, 'getCartApi').mockImplementation(async () => serverCart);
+      vi.spyOn(cartApi, 'removeCartItemApi').mockImplementationOnce(async () => {
+        serverCart = { cartId: 'CART-CONCURRENT', version: 3, items: [], subtotal: null };
+        return { success: true, status: 200, code: 'ITEM_REMOVED', message: 'Eliminado', cart: serverCart };
+      });
+      const addSpy = vi.spyOn(cartApi, 'addCartItemApi')
+        .mockImplementationOnce(async () => {
+          serverCart = {
+            cartId: 'CART-CONCURRENT', version: 4,
+            items: [{ sku: 'SKU-CONCURRENT', name: 'Medias Running', quantity: 1, unitPrice: { amount: 45, currency: 'PEN' } }],
+            subtotal: { amount: 45, currency: 'PEN' },
+          };
+          return { success: false, status: 503, code: 'COMMERCE_DATA_UNAVAILABLE', message: 'Respuesta perdida.' };
+        })
+        .mockImplementationOnce(async () => {
+          serverCart = {
+            cartId: 'CART-CONCURRENT', version: 5,
+            items: [{ sku: 'SKU-CONCURRENT', name: 'Medias Running', quantity: 3, unitPrice: { amount: 45, currency: 'PEN' } }],
+            subtotal: { amount: 135, currency: 'PEN' },
+          };
+          return { success: true, status: 200, code: 'ITEM_INCREMENTED', message: 'Agregado', cart: serverCart };
+        });
+
+      const { result } = renderHook(() => useCurrentCart(false));
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      await act(async () => { await result.current.handleRemove('SKU-CONCURRENT', '/productos/producto'); });
+      await act(async () => { await result.current.handleUndoRemove(); });
+      await act(async () => { await result.current.handleUndoRemove(); });
+
+      expect(addSpy).toHaveBeenNthCalledWith(2, { sku: 'SKU-CONCURRENT', quantity: 2 }, false);
+      expect(result.current.cart?.items[0]?.quantity).toBe(3);
+      expect(result.current.lastRemoved).toBeNull();
+    });
+
+    it('O-006 no restaura una línea agotada y conserva el enlace a su ficha', async () => {
+      const initialCart: CartSnapshot = {
+        cartId: 'CART-OUT', version: 1,
+        items: [{ sku: 'SKU-OUT', name: 'Producto agotado', quantity: 1, unitPrice: { amount: 30, currency: 'PEN' } }],
+      };
+      vi.spyOn(cartApi, 'getCartApi').mockResolvedValue(initialCart);
+      vi.spyOn(cartApi, 'removeCartItemApi').mockResolvedValueOnce({
+        success: true, status: 200, code: 'ITEM_REMOVED', message: 'Eliminado',
+        cart: { cartId: 'CART-OUT', version: 2, items: [] },
+      });
+      vi.spyOn(cartApi, 'addCartItemApi').mockResolvedValueOnce({
+        success: false, status: 404, code: 'SKU_NOT_AVAILABLE', message: 'SKU sin disponibilidad.',
+      });
+      const { result } = renderHook(() => useCurrentCart(false));
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      await act(async () => { await result.current.handleRemove('SKU-OUT', '/productos/producto-agotado'); });
+      await act(async () => { await result.current.handleUndoRemove(); });
+
+      expect(result.current.lastRemoved).toBeNull();
+      expect(result.current.undoNotice).toEqual({ message: 'Ya no está disponible.', productHref: '/productos/producto-agotado' });
+    });
+
+    it('O-006 no repite el POST si la restauración fue confirmada y solo falla la sincronización final', async () => {
       const productUuid = '32a4172c-81b2-b643-1d0f-ae66f627f2ef';
       let serverQty = 1;
       let serverVersion = 2;
@@ -537,7 +611,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
           cart: buildServerCart(),
         };
       });
-      // Simula comportamiento real del backend: cada POST incrementa en +1 la línea existente
+      // Simula comportamiento real del backend: el POST agrega la cantidad solicitada de forma atómica.
       const addSpy = vi.spyOn(cartApi, 'addCartItemApi').mockImplementation(async () => {
         serverQty += 1;
         serverVersion += 1;
@@ -558,7 +632,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       });
 
       await act(async () => {
-        await result.current.handleRemove('SKU-QTY1');
+        await result.current.handleRemove('SKU-QTY1', '/productos/producto');
       });
       expect(serverQty).toBe(0);
 
@@ -571,12 +645,11 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       expect(addSpy).toHaveBeenCalledTimes(1);
       expect(patchSpy).not.toHaveBeenCalled();
       expect(serverQty).toBe(1);
-      expect(result.current.errorMessage).toContain('Se restauró Medias Running');
+      expect(result.current.errorMessage).toContain('Se confirmó la restauración de Medias Running');
       expect(result.current.lastRemoved).toMatchObject({
         sku: 'SKU-QTY1',
         productId: productUuid,
         quantity: 1,
-        partialRestore: false,
         restoreStage: 'needs_refresh',
       });
 
@@ -594,6 +667,56 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       expect(result.current.cart?.items[0]?.quantity).toBe(1);
       expect(result.current.errorMessage).toBeUndefined();
       expect(result.current.lastRemoved).toBeNull();
+    });
+
+    it('O-006 no afirma que restauró la cantidad completa cuando GET devuelve una cantidad menor', async () => {
+      const initialCart: CartSnapshot = {
+        cartId: 'CART-MISMATCH', version: 1,
+        items: [{ sku: 'SKU-MISMATCH', name: 'Producto', quantity: 2, unitPrice: { amount: 45, currency: 'PEN' } }],
+      };
+      const shortCart: CartSnapshot = {
+        cartId: 'CART-MISMATCH', version: 3,
+        items: [{ sku: 'SKU-MISMATCH', name: 'Producto', quantity: 1, unitPrice: { amount: 45, currency: 'PEN' } }],
+      };
+      const restoredCart: CartSnapshot = {
+        cartId: 'CART-MISMATCH', version: 4,
+        items: [{ sku: 'SKU-MISMATCH', name: 'Producto', quantity: 2, unitPrice: { amount: 45, currency: 'PEN' } }],
+      };
+      let deleteConfirmed = false;
+      let postCompleted = false;
+      let getCountAfterPost = 0;
+      vi.spyOn(cartApi, 'getCartApi').mockImplementation(async () => {
+        if (!deleteConfirmed) return initialCart;
+        if (!postCompleted) return { cartId: 'CART-MISMATCH', version: 2, items: [] };
+        getCountAfterPost += 1;
+        return getCountAfterPost === 1 ? shortCart : restoredCart;
+      });
+      vi.spyOn(cartApi, 'removeCartItemApi').mockImplementationOnce(async () => {
+        deleteConfirmed = true;
+        return {
+          success: true, status: 200, code: 'ITEM_REMOVED', message: 'Eliminado',
+          cart: { cartId: 'CART-MISMATCH', version: 2, items: [] },
+        };
+      });
+      const addSpy = vi.spyOn(cartApi, 'addCartItemApi').mockImplementationOnce(async () => {
+        postCompleted = true;
+        return { success: true, status: 201, code: 'ITEM_CREATED', message: 'Agregado', cart: restoredCart };
+      });
+
+      const { result } = renderHook(() => useCurrentCart(false));
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      await act(async () => { await result.current.handleRemove('SKU-MISMATCH', '/productos/producto'); });
+      await act(async () => { await result.current.handleUndoRemove(); });
+
+      expect(result.current.errorMessage).toContain('El servidor no muestra la cantidad completa restaurada');
+      expect(result.current.errorMessage).not.toContain('Se confirmó la restauración');
+      expect(result.current.lastRemoved).toMatchObject({ restoreStage: 'needs_refresh', quantity: 2 });
+
+      await act(async () => { await result.current.handleUndoRemove(); });
+      expect(addSpy).toHaveBeenCalledTimes(1);
+      expect(result.current.errorMessage).toBeUndefined();
+      expect(result.current.lastRemoved).toBeNull();
+      expect(result.current.cart?.items[0]?.quantity).toBe(2);
     });
 
     it('CartPageContainer ofrece Reintentar sincronización cuando restoreStage es needs_refresh sin mostrar toast duplicado', () => {
@@ -620,7 +743,6 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
             sku: 'SKU-QTY1',
             label: 'Medias Running',
             quantity: 1,
-            partialRestore: false,
             restoreStage: 'needs_refresh',
           }}
           onUndoRemove={onUndoRemove}
@@ -632,6 +754,14 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       const syncRetryBtn = screen.getByRole('button', { name: 'Reintentar sincronización' });
       fireEvent.click(syncRetryBtn);
       expect(onUndoRemove).toHaveBeenCalledTimes(1);
+    });
+
+    it('CartPageContainer expone la ficha cuando Deshacer confirma que el producto ya no está disponible', () => {
+      render(<CartPageContainer cart={{ cartId: 'CART-OUT', version: 2, items: [] }} status="empty"
+        statusMessage="Ya no está disponible." statusHref="/productos/producto-agotado" />);
+      const link = screen.getByRole('link', { name: 'Ver producto' });
+      expect(link.getAttribute('href')).toBe('/productos/producto-agotado');
+      expect(screen.getByRole('status').textContent).toContain('Ya no está disponible.');
     });
 
     it('flujo real deshacer eliminación → mover a favoritos conserva productId de extremo a extremo', async () => {
@@ -723,7 +853,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
         expect(cartHook.result.current.cart?.items[0].productId).toBe(productUuid);
 
         await act(async () => {
-          await cartHook.result.current.handleRemove('ADI-IG7760-42');
+          await cartHook.result.current.handleRemove('ADI-IG7760-42', '/productos/adidas-ig7760');
         });
         await act(async () => {
           await cartHook.result.current.handleUndoRemove();
@@ -771,7 +901,7 @@ describe('Integraciones reales del Carrito en Frontend (F-018, F-019, F-020, F-0
       });
 
       await act(async () => {
-        await result.current.handleRemove('SKU-KEEP');
+        await result.current.handleRemove('SKU-KEEP', '/productos/polera');
       });
 
       expect(result.current.errorMessage).toBe('El carrito cambió en otra pestaña.');

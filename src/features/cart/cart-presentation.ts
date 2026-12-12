@@ -9,6 +9,12 @@ function stringValue(value: unknown) {
   return typeof value === 'string' && value.trim() ? value : undefined;
 }
 
+function internalProductHref(value: unknown) {
+  return typeof value === 'string' && /^\/productos\/[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(value)
+    ? value
+    : undefined;
+}
+
 export function readCartPresentation(value: unknown): CartItemPresentation {
   if (!value || typeof value !== 'object') return {};
   const item = value as Record<string, unknown>;
@@ -17,10 +23,12 @@ export function readCartPresentation(value: unknown): CartItemPresentation {
   const name = stringValue(product?.name) ?? stringValue(item.name);
   const imageUrl = stringValue(product?.imageUrl) ?? stringValue(item.imageUrl);
   const variantName = stringValue(item.variantName);
+  const productHref = internalProductHref(item.productHref);
   return {
     ...(name ? { name } : {}),
     ...(imageUrl ? { imageUrl } : {}),
     ...(variantName ? { variantName } : {}),
+    ...(productHref ? { productHref } : {}),
   };
 }
 
@@ -54,7 +62,12 @@ async function matchCatalogSku(sku: string): Promise<CartItemPresentation | unde
     const variantName = data.attributes.map(attribute =>
       attribute.values.find(value => value.id === variant.attributes[attribute.id])?.label
     ).filter(Boolean).join(' · ');
-    return readCartPresentation({ name: product.name, imageUrl: variant.image?.url ?? product.image?.url, variantName });
+    return readCartPresentation({
+      name: product.name,
+      imageUrl: variant.image?.url ?? product.image?.url,
+      variantName,
+      productHref: `/productos/${encodeURIComponent(product.slug)}`,
+    });
   }));
   const match = lookups.find(result => result.status === 'fulfilled' && result.value);
   return match?.status === 'fulfilled' ? match.value : undefined;
@@ -62,7 +75,7 @@ async function matchCatalogSku(sku: string): Promise<CartItemPresentation | unde
 
 export function resolveCartPresentation(line: Omit<CartItemPreview, 'quantity'>): Promise<CartItemPresentation | undefined> {
   const remembered = getRememberedPresentation(line.sku);
-  if ((line.imageUrl || remembered.imageUrl) && (line.name || remembered.name)) {
+  if (remembered.productHref) {
     return Promise.resolve(remembered);
   }
   const pending = requests.get(line.sku);

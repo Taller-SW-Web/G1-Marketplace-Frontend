@@ -67,6 +67,14 @@ function MarketplaceHeader({ reduced }: { reduced: boolean }) {
     return () => tablet.removeEventListener("change", closeOnTablet);
   }, []);
 
+  // Cierra el drawer móvil al abrir el diálogo de cierre de sesión (O-004)
+  // para que no quede el menú abierto detrás del diálogo.
+  useEffect(() => {
+    const onLogoutDialogOpen = () => drawer.current?.close();
+    window.addEventListener("g1:logout-dialog-open", onLogoutDialogOpen);
+    return () => window.removeEventListener("g1:logout-dialog-open", onLogoutDialogOpen);
+  }, []);
+
   useLayoutEffect(() => {
     if (searchOpen) searchRegion.current?.querySelector("input")?.focus();
   }, [searchOpen]);
@@ -132,10 +140,13 @@ function MarketplaceHeader({ reduced }: { reduced: boolean }) {
                 <img src="/figma/auth/close.svg" alt="" width="20" height="20" />
               </button>
             </div>
-            {drawerOpen && <>
-              <div className="marketplace-drawer-account"><AccountMenu onNavigate={() => drawer.current?.close()} /></div>
+            <>
+              <div className="marketplace-drawer-account"><AccountMenu
+                onNavigate={() => drawer.current?.close()}
+                onReturnFocus={() => menuTrigger.current?.focus()}
+              /></div>
               {!reduced && <CategoryNavigation onNavigate={() => drawer.current?.close()} />}
-            </>}
+            </>
           </div>
         </dialog>
       </header>
