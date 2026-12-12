@@ -51,6 +51,33 @@ describe("authenticated account navigation", () => {
     vi.unstubAllEnvs();
   });
 
+  it("shows the name under «Mi cuenta» and a «Mis datos» link to the G7 portal login", () => {
+    vi.mocked(useAuth).mockReturnValue({
+      enabled: true,
+      busy: false,
+      session: { authenticated: true, user: { nombreCompleto: "Fernando Saire" } },
+      sync: async () => {},
+    } as ReturnType<typeof useAuth>);
+
+    vi.stubEnv("NEXT_PUBLIC_G7_RECOVERY_URL", "https://g7.example.test/recuperar-contrasena");
+    const { unmount } = render(<AccountMenu />);
+    fireEvent.click(screen.getByText("Fernando"));
+    const profile = screen.getByText("Mi cuenta").closest("details");
+    expect(profile?.hasAttribute("open")).toBe(true);
+    expect(screen.getByText("Fernando Saire")).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Mis datos" });
+    expect(link.getAttribute("href")).toBe("https://g7.example.test/login");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    unmount();
+
+    vi.stubEnv("NEXT_PUBLIC_G7_RECOVERY_URL", "");
+    render(<AccountMenu />);
+    fireEvent.click(screen.getByText("Fernando"));
+    expect(screen.queryByRole("link", { name: "Mis datos" })).toBeNull();
+    vi.unstubAllEnvs();
+  });
+
   it("does not show private order navigation while unauthenticated", () => {
     vi.mocked(useAuth).mockReturnValue({
       enabled: true, busy: false, session: { authenticated: false }, sync: async () => {},

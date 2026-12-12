@@ -13,3 +13,14 @@ export function g7SecurityUrl(raw: string | undefined, environment: string | und
   url.pathname = "/mi-cuenta/seguridad";
   return url.href;
 }
+
+// «Mis datos»: entrada a G7 Seguridad (inicio de sesión de su portal), derivada de la misma variable validada.
+export function g7ProfileUrl(raw: string | undefined, environment: string | undefined): string | null {
+  const recovery = g7RecoveryUrl(raw, environment);
+  if (!recovery) return null;
+  const url = new URL(recovery);
+  url.search = "";
+  url.hash = "";
+  url.pathname = "/login";
+  return url.href;
+}
