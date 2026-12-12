@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useAuth } from "./AuthProvider";
 import { announceSessionChange, authCall } from "./client";
 import { CheckoutLogoutDialog } from "./CheckoutLogoutDialog";
-import { g7SecurityUrl } from "./g7-security-url";
+import { g7ProfileUrl, g7SecurityUrl } from "./g7-security-url";
 
 export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
   const { enabled, session, busy } = useAuth();
@@ -29,6 +29,7 @@ export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
   const firstName = name?.split(/\s+/u)[0] || "Mi cuenta";
   // El MFA lo administra G7: el enlace solo aparece si la entrada pública a G7 está configurada.
   const securityUrl = g7SecurityUrl(process.env.NEXT_PUBLIC_G7_RECOVERY_URL, process.env.NODE_ENV);
+  const profileUrl = g7ProfileUrl(process.env.NEXT_PUBLIC_G7_RECOVERY_URL, process.env.NODE_ENV);
 
   if (busy) return <span className="marketplace-account-loading" role="status">Comprobando sesión…</span>;
   if (!enabled || !session.authenticated) return (
@@ -60,9 +61,11 @@ export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
         <img className="marketplace-account-chevron" src="/figma/favorite-chevron-12.svg" alt="" width="12" height="12" />
       </summary>
       <div className="marketplace-account-panel">
-        <details className="marketplace-account-profile">
+        <details className="marketplace-account-profile" open>
           <summary>Mi cuenta</summary>
           <p>{name || "Sesión activa"}</p>
+          {profileUrl && <a href={profileUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+            onClick={onNavigate}>Mis datos</a>}
         </details>
         <Link href="/mis-pedidos" onClick={onNavigate}>Mis pedidos</Link>
         <Link href="/favoritos" onClick={onNavigate}>Favoritos</Link>
