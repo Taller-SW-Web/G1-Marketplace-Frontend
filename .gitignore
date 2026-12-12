@@ -9,6 +9,9 @@ coverage/
 *.tsbuildinfo
 npm-debug.log*
 
+# Paquete local de cierre (no publicar en GitHub)
+G1-Marketplace-paquete-cierre/
+
 # Local sanitized security reports and downloaded tools
 .local-security/
 .lighthouseci/

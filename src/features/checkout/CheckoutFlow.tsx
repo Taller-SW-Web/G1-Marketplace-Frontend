@@ -433,19 +433,21 @@ export function CheckoutFlow({ fromCart = false }: { fromCart?: boolean } = {}) 
     apply.then((next) => {
       if (requestId !== benefitRequest.current || quoteRef.current !== sourceQuote) return;
       if (next) {
-        replaceQuote(next as CheckoutQuote);
+        const applied = next as CheckoutQuote;
+        replaceQuote(applied);
         setQuoteInvalid(false);
         setStockUnavailable(false);
         preparationKey.current = null;
         setHasPreparationAttempt(false);
-        const result = next as CheckoutQuote;
-        setCouponMessage(result.couponValidation?.valid === false
-          ? result.selectedBenefit?.type === "PROMOTION"
+        setCouponMessage(applied.couponValidation?.valid === false
+          ? applied.selectedBenefit?.type === "PROMOTION"
             ? "El cupón no aplicó; se conservó la promoción automática disponible."
             : "El cupón no aplicó y no hay otra promoción disponible para esta cesta."
-          : result.selectedBenefit?.type === "PROMOTION"
+          : applied.selectedBenefit?.type === "PROMOTION"
             ? "Cupón validado; se aplicó la promoción disponible para esta cesta."
-            : "Cupón aplicado.");
+            : applied.selectedBenefit?.type === "COUPON"
+              ? "Cupón aplicado."
+              : "Se evaluó la compra sin cupón.");
       } else setCouponMessage("Ese cupón no se puede aplicar a esta compra.");
     }).catch((error: unknown) => {
       if (requestId === benefitRequest.current && quoteRef.current === sourceQuote) {

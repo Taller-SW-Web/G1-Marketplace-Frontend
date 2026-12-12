@@ -127,6 +127,16 @@ function parseOperation(value: unknown, operationId?: string): CheckoutOperation
   return operation;
 }
 
+/**
+ * Mismo formato que valida el BFF (`checkout.service.ts`): evita enviar a la API
+ * códigos con espacios, signos de SQL/HTML o longitudes fuera del contrato.
+ */
+export const COUPON_CODE_PATTERN = /^[A-Za-z0-9_-]{3,30}$/;
+
+export function isValidCouponCode(value: string): boolean {
+  return COUPON_CODE_PATTERN.test(value);
+}
+
 export class CheckoutApiError extends Error {
   constructor(
     readonly status: number,
@@ -356,7 +366,11 @@ function normalizeQuote(payload: unknown): CheckoutQuote {
   };
 }
 
-function normalizeBenefit(payload: unknown, currentQuote: CheckoutQuote): CheckoutQuote {
+function normalizeBenefit(
+  payload: unknown,
+  currentQuote: CheckoutQuote,
+  couponRequested: boolean,
+): CheckoutQuote {
   if (!isRecord(payload) || typeof payload.quoteId !== "string" || !payload.quoteId ||
       !isRecord(payload.total) || typeof payload.total.amount !== "number" || !Number.isFinite(payload.total.amount) ||
       !isRecord(payload.discount) || typeof payload.discount.amount !== "number" || !Number.isFinite(payload.discount.amount) ||
@@ -365,6 +379,13 @@ function normalizeBenefit(payload: unknown, currentQuote: CheckoutQuote): Checko
         typeof payload.selectedBenefit.discount.amount !== "number" || !Number.isFinite(payload.selectedBenefit.discount.amount))) ||
       (payload.couponValidation !== undefined && (!isRecord(payload.couponValidation) || typeof payload.couponValidation.valid !== "boolean" ||
         (payload.couponValidation.reason !== undefined && typeof payload.couponValidation.reason !== "string")))) {
+    throw new CheckoutApiError(502, "INVALID_BACKEND_RESPONSE");
+  }
+  // La evaluación sin cupón devuelve la cotización base sin `selectedBenefit`;
+  // si se pidió un cupón, su ausencia es una respuesta incompleta y no un éxito,
+  // salvo que el BFF confirme el rechazo comercial con `couponValidation`.
+  if (couponRequested && !isRecord(payload.selectedBenefit) &&
+      !(isRecord(payload.couponValidation) && payload.couponValidation.valid === false)) {
     throw new CheckoutApiError(502, "INVALID_BACKEND_RESPONSE");
   }
   const expiresAt = parseExpiry(payload.expiresAt);
@@ -402,12 +423,21 @@ export const checkoutApi = {
     return normalizeQuote(await request("quotes", "POST", { addressId, cartVersion }));
   },
   async applyBenefit(currentQuote: CheckoutQuote, couponCode: string) {
-    const payload = await request("benefits", "POST", { quoteId: currentQuote.quoteId, couponCode });
-    return normalizeBenefit(payload, currentQuote);
+    // Un código con formato inválido no llega al BFF: se rechaza con el mismo
+    // código público que usa el backend y la cotización actual se conserva.
+    if (couponCode && !isValidCouponCode(couponCode)) {
+      throw new CheckoutApiError(400, "INVALID_COUPON_FORMAT");
+    }
+    // Omitir el código pide la evaluación base sin cupón; así un rechazo previo
+    // no se confunde con una promoción automática devuelta por el BFF/G6.
+    const payload = await request("benefits", "POST", couponCode
+      ? { quoteId: currentQuote.quoteId, couponCode }
+      : { quoteId: currentQuote.quoteId });
+    return normalizeBenefit(payload, currentQuote, Boolean(couponCode));
   },
   async removeBenefit(currentQuote: CheckoutQuote) {
     // Re-evaluate the same basket without coupon_code so automatic promotions survive.
-    return normalizeBenefit(await request("benefits", "POST", { quoteId: currentQuote.quoteId }), currentQuote);
+    return normalizeBenefit(await request("benefits", "POST", { quoteId: currentQuote.quoteId }), currentQuote, false);
   },
   async prepare(quoteId: string, cartVersion: number, idempotencyKey: string) {
     return parseOperation(await request("preparations", "POST", { quoteId, cartVersion, simulationConfirmed: true }, idempotencyKey));

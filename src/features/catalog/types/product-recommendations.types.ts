@@ -30,13 +30,16 @@ export interface RecommendationsResponseDTO {
 
 export type RecommendationsErrorCode =
   | "INVALID_PRODUCT_SLUG"
-  | "RECOMMENDATIONS_INVALID_RESPONSE";
+  | "RECOMMENDATIONS_INVALID_RESPONSE"
+  | "RECOMMENDATIONS_UNAVAILABLE";
+
+export type RecommendationsResult =
+  | { kind: "ready"; data: RecommendationCardDTO[] }
+  | { kind: "empty" }
+  | { kind: "error"; code: RecommendationsErrorCode };
 
 /**
- * Región no crítica: `omitted` cubre tanto el arreglo vacío válido como el
- * fallo técnico degradado; en ambos casos se omite título y sección completos.
+ * El resultado comercial vacío y el fallo técnico se conservan como estados
+ * distintos aunque la región no crítica no bloquee ni interrumpa la ficha.
  */
-export type RelatedProductsState =
-  | { kind: "loading" }
-  | { kind: "ready"; data: RecommendationCardDTO[] }
-  | { kind: "omitted" };
+export type RelatedProductsState = { kind: "loading" } | RecommendationsResult;

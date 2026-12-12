@@ -15,7 +15,7 @@ interface Props {
  * navegación. El BFF ya ordena, filtra y enriquece; aquí no se reordena.
  */
 export function RelatedProducts({ state }: Props) {
-  if (state.kind === "omitted") return null;
+  if (state.kind === "empty" || state.kind === "error") return null;
 
   return (
     <section className="related-products" aria-labelledby="related-title">

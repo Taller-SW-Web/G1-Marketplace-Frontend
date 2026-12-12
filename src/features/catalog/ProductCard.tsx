@@ -14,18 +14,20 @@ import type { ProductCardDTO } from "./types";
 import "./product-card.css";
 
 export function ProductCard({
-  product, returnPath, listing,
+  product, returnPath, listing, priority = false,
 }: {
   product: ProductCardDTO;
   returnPath: string;
   listing?: { brand?: string; priority?: boolean };
+  /** Las primeras tarjetas se cargan de inmediato para no retrasar el LCP. */
+  priority?: boolean;
 }) {
   const href = `/productos/${encodeURIComponent(product.slug)}?returnTo=${encodeURIComponent(returnPath)}`;
   if (listing) return <ListingCard product={product} href={href} brand={listing.brand} priority={listing.priority} />;
 
   return (
     <article className="product-card">
-      <CardLink product={product} href={href} brand="Catálogo">
+      <CardLink product={product} href={href} brand="Catálogo" priority={priority}>
         <span className="product-detail-label">
           Ver producto <span aria-hidden="true">↗</span>
         </span>
@@ -95,7 +97,8 @@ function CardLink({ product, href, brand, children, previewPhotos, priority }: {
         <img
           src={product.image?.url ?? "/images/product-placeholder.svg"}
           alt={product.image?.alt ?? `Imagen no disponible para ${product.name}`}
-          loading="lazy"
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : undefined}
           width="280"
           height="187"
         />

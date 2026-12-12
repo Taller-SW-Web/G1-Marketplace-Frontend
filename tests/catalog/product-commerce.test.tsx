@@ -308,14 +308,23 @@ describe("F-014 · disponibilidad comercial", () => {
 
 describe("F-015 · productos relacionados", () => {
   it("conserva el orden del BFF y no convierte precio null en cero", async () => {
-    const cards = await fetchRelatedProducts("zapatillas-running-aero-x");
+    const result = await fetchRelatedProducts("zapatillas-running-aero-x");
+    expect(result.kind).toBe("ready");
+    if (result.kind !== "ready") throw new Error("El fixture de recomendaciones debía estar listo.");
+    const cards = result.data;
     expect(cards.map((card) => card.slug)).toEqual([
       "producto-demostracion-1",
       "producto-demostracion-2",
       "producto-demostracion-3",
       "producto-demostracion-4",
     ]);
+    expect(cards.map((card) => card.presentationOrder)).toEqual([1, 2, 3, 4]);
     expect(cards[2].price).toBeNull();
+    for (const related of cards) {
+      expect(related.image.url.startsWith(
+        "https://slzglmtiyrzygpkiuthf.supabase.co/storage/v1/object/public/catalog-products/",
+      )).toBe(true);
+    }
   });
 
   it("renderiza hasta 8 tarjetas enlazadas a la ficha", async () => {
@@ -326,8 +335,14 @@ describe("F-015 · productos relacionados", () => {
 
     const links = await screen.findAllByRole("link");
     expect(links).toHaveLength(4);
-    expect(links[0].getAttribute("href")).toBe(
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/productos/producto-demostracion-1",
+      "/productos/producto-demostracion-2",
+      "/productos/producto-demostracion-3",
+      "/productos/producto-demostracion-4",
+    ]);
+    expect(links[0].querySelector("img")?.getAttribute("src")).toContain(
+      "https://slzglmtiyrzygpkiuthf.supabase.co/storage/v1/object/public/catalog-products/",
     );
 
     const third = screen.getByText("Mochila deportiva 03").closest("a");
@@ -353,7 +368,7 @@ describe("F-015 · productos relacionados", () => {
     );
   });
 
-  it("el adaptador degrada fallos de transporte a arreglo vacío", async () => {
+  it("el adaptador conserva los fallos de transporte como error distinguible", async () => {
     restoreBffFetchStub();
     vi.stubGlobal(
       "fetch",
@@ -363,7 +378,7 @@ describe("F-015 · productos relacionados", () => {
     );
     await expect(
       fetchRelatedProducts("zapatillas-running-aero-x"),
-    ).resolves.toEqual([]);
+    ).resolves.toEqual({ kind: "error", code: "RECOMMENDATIONS_UNAVAILABLE" });
     expect(MAX_RECOMMENDATIONS).toBe(8);
   });
 });

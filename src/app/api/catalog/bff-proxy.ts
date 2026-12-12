@@ -104,14 +104,20 @@ function resolveTraceparent(request: Request): string {
   return `00-${traceId}-${spanId}-01`;
 }
 
-// Server-only runtime budget. Keep the normal 8s limit unless explicitly set.
-function catalogBffTimeoutMs(): number {
+// Related products fan out to G6, so their proxy budget matches the bounded
+// 15.5 s upstream budget plus 2.5 s for the BFF/Next hop. Other catalog reads
+// keep the normal 8 s limit unless explicitly set.
+function catalogBffTimeoutMs(path: string[]): number {
   const configured = process.env.CATALOG_BFF_TIMEOUT_MS ?? "";
-  if (!/^\d+$/.test(configured)) return 8000;
-  const timeout = Number(configured);
-  return Number.isSafeInteger(timeout) && timeout >= 1000 && timeout <= 30000
-    ? timeout
-    : 8000;
+  const recommendationPath =
+    path.length === 3 && path[0] === "products" && path[2] === "recommendations";
+  if (/^\d+$/.test(configured)) {
+    const timeout = Number(configured);
+    if (Number.isSafeInteger(timeout) && timeout >= 1000 && timeout <= 30000) {
+      return recommendationPath ? Math.max(timeout, 18000) : timeout;
+    }
+  }
+  return recommendationPath ? 18000 : 8000;
 }
 
 /** Reenvía la petición al BFF y normaliza la respuesta hacia el navegador. */
@@ -154,7 +160,7 @@ export async function catalogProxyGet(
   try {
     const url = marketplaceApiEndpoint(`/catalog/${path.join("/")}`);
     url.search = new URL(request.url).search;
-    timeoutSignal = AbortSignal.timeout(catalogBffTimeoutMs());
+    timeoutSignal = AbortSignal.timeout(catalogBffTimeoutMs(path));
     const response = await marketplaceApiFetch(url, {
       cache: "no-store",
       redirect: "error",
