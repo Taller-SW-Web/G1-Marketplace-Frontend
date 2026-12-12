@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useAuth } from "./AuthProvider";
 import { announceSessionChange, authCall } from "./client";
 import { CheckoutLogoutDialog } from "./CheckoutLogoutDialog";
+import { g7SecurityUrl } from "./g7-security-url";
 
 export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
   const { enabled, session, busy } = useAuth();
@@ -26,6 +27,8 @@ export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
   }
   const name = session.user?.nombreCompleto?.trim();
   const firstName = name?.split(/\s+/u)[0] || "Mi cuenta";
+  // El MFA lo administra G7: el enlace solo aparece si la entrada pública a G7 está configurada.
+  const securityUrl = g7SecurityUrl(process.env.NEXT_PUBLIC_G7_RECOVERY_URL, process.env.NODE_ENV);
 
   if (busy) return <span className="marketplace-account-loading" role="status">Comprobando sesión…</span>;
   if (!enabled || !session.authenticated) return (
@@ -63,6 +66,8 @@ export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
         </details>
         <Link href="/mis-pedidos" onClick={onNavigate}>Mis pedidos</Link>
         <Link href="/favoritos" onClick={onNavigate}>Favoritos</Link>
+        {securityUrl && <a href={securityUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+          onClick={onNavigate}>Seguridad de la cuenta</a>}
         <button ref={trigger} type="button" disabled={closing} onClick={() => {
           if (window.location.pathname === "/checkout") setConfirming(true); else void logout();
         }}>{closing ? "Cerrando sesión…" : "Cerrar sesión"}</button>
