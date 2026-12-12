@@ -382,6 +382,7 @@
   background: #fff;
 }
 .home-category__media img { width: 100%; height: 100%; object-fit: contain; padding: 10%; transition: transform 400ms cubic-bezier(.2, .8, .2, 1); }
+.home-category__media .category-artwork { position: absolute; inset: 0; align-items: center; height: 100%; }
 .home-category__media::after {
   content: "";
   position: absolute;

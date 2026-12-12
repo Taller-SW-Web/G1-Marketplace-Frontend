@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState, type CSSProperties } from "react";
 import { ProductCard } from "@/features/catalog/ProductCard";
+import { CategoryArtwork } from "@/features/catalog/CategoryArtwork";
 import type { ProductCardDTO } from "@/features/catalog/types";
 import { categoryHref, type CategoryTile } from "./selection";
 import { useReveal } from "./useReveal";
@@ -28,7 +29,12 @@ export function CategoryStrip({ tiles }: { tiles: CategoryTile[] }) {
           <li key={category.categoryId} style={{ "--i": index } as CSSProperties}>
             <Link className="home-category" href={categoryHref(category.categoryId)}>
               <span className="home-category__media">
-                {image ? <TileImage src={image.url} /> : <span className="home-tile__fallback" aria-hidden="true" />}
+                {image ? <TileImage src={image.url} /> : (
+                  <CategoryArtwork
+                    category={category}
+                    fallback={<span className="home-tile__fallback" aria-hidden="true" />}
+                  />
+                )}
               </span>
               <span className="home-category__name">{category.name}</span>
             </Link>
