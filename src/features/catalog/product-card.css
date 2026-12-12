@@ -40,7 +40,8 @@
   padding-inline: 6px;
   font-size: clamp(.75rem, 1.15vw, .875rem);
   line-height: 1.2;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   text-align: center;
   background: var(--surface-ink);
   color: var(--text-inverse);
