@@ -1,0 +1,153 @@
+{
+  "scenario": "adidas-shorts",
+  "label": "adidas Shorts · F-015 recomendaciones y F-024 beneficios",
+  "status": "MOCK / preparado para la ventana G6",
+  "realCallsMade": false,
+  "ordersPrepared": [],
+  "product": {
+    "name": "adidas Shorts (escenario aislado)",
+    "slug": "ent22-inka-athletics",
+    "productId": "32a4172c-81b2-b643-1d0f-ae66f627f2ef",
+    "sku": "ADI-ENT22-AZU-M",
+    "channel": "MARKETPLACE",
+    "quantity": 1,
+    "customerRef": "sub de un usuario de prueba de G7; nunca el sub del token de servicio"
+  },
+  "notes": [
+    "Escenario aislado: no repite las consultas de precio/inventario del escenario Nike Pitch.",
+    "No crea pedidos, no reserva stock y no consume cupones; validar no consume el cupón.",
+    "El importe final se toma exclusivamente de result_amount; no se recalcula con original_amount - discount_amount.",
+    "Un rechazo de cupón (HTTP 200, valid=false) es un resultado de negocio, no un fallo técnico ni una promoción automática.",
+    "Las respuestas son el resultado esperado confirmado por G6, no una llamada ejecutada desde este archivo."
+  ],
+  "requests": [
+    {
+      "feature": "F-015",
+      "method": "GET",
+      "path": "/api/v1/recomendaciones?productoId=32a4172c-81b2-b643-1d0f-ae66f627f2ef&canal=MARKETPLACE",
+      "expected": {
+        "http": 200,
+        "candidates": "Lista de la regla CROSS_SELL activa para este producto; confirmar nombres y orden en la ventana G6.",
+        "enrichment": {
+          "requiredFields": ["slug", "name", "image", "type", "price", "presentationOrder"],
+          "imageHost": "slzglmtiyrzygpkiuthf.supabase.co",
+          "imagePathPrefix": "/storage/v1/object/public/catalog-products/",
+          "imageUrlExample": "https://slzglmtiyrzygpkiuthf.supabase.co/storage/v1/object/public/catalog-products/nike-academy-hv4386-100.jpg"
+        },
+        "emptyResponse": "HTTP 200 con data [] es un resultado comercial válido; un fallo técnico se conserva como error.",
+        "note": "El orden entregado por G6 (prioridad de regla y presentationOrder) es autoritativo y el frontend no lo reordena."
+      }
+    },
+    {
+      "feature": "F-024",
+      "operation": "evaluar",
+      "method": "POST",
+      "path": "/api/v1/promociones/evaluar",
+      "body": {
+        "channel_id": "MARKETPLACE",
+        "coupon_code": "ENTRENA5",
+        "customer_ref": "<sub de usuario de prueba G7>",
+        "lines": [
+          {
+            "sku": "ADI-ENT22-AZU-M",
+            "quantity": 1
+          }
+        ]
+      },
+      "expected": {
+        "http": 200,
+        "original_amount": 59.0,
+        "discount_amount": 2.95,
+        "result_amount": 56.05,
+        "currency": "PEN"
+      }
+    },
+    {
+      "feature": "F-024",
+      "operation": "evaluar_sin_cupon",
+      "method": "POST",
+      "path": "/api/v1/promociones/evaluar",
+      "body": {
+        "channel_id": "MARKETPLACE",
+        "customer_ref": "<sub de usuario de prueba G7>",
+        "lines": [
+          {
+            "sku": "ADI-ENT22-AZU-M",
+            "quantity": 1
+          }
+        ]
+      },
+      "expected": {
+        "http": 200,
+        "original_amount": 59.0,
+        "discount_amount": 0,
+        "result_amount": 59.0,
+        "currency": "PEN",
+        "note": "Evaluación base sin cupón; el BFF no debe devolver selectedBenefit y no debe confundirse con el rechazo de EQUIPATE5."
+      }
+    },
+    {
+      "feature": "F-024",
+      "operation": "validar_aceptado",
+      "method": "POST",
+      "path": "/api/v1/cupones/validar",
+      "body": {
+        "channel_id": "MARKETPLACE",
+        "coupon_code": "ENTRENA5",
+        "customer_ref": "<sub de usuario de prueba G7>",
+        "lines": [
+          {
+            "sku": "ADI-ENT22-AZU-M",
+            "quantity": 1
+          }
+        ]
+      },
+      "expected": {
+        "http": 200,
+        "valid": true,
+        "discount_amount": 2.95,
+        "result_amount": 56.05,
+        "currency": "PEN",
+        "note": "La validación no consume el cupón."
+      }
+    },
+    {
+      "feature": "F-024",
+      "operation": "validar_rechazado",
+      "method": "POST",
+      "path": "/api/v1/cupones/validar",
+      "body": {
+        "channel_id": "MARKETPLACE",
+        "coupon_code": "EQUIPATE5",
+        "customer_ref": "<sub de usuario de prueba G7>",
+        "lines": [
+          {
+            "sku": "ADI-ENT22-AZU-M",
+            "quantity": 1
+          }
+        ]
+      },
+      "expected": {
+        "http": 200,
+        "valid": false,
+        "code": "MONTO_MINIMO_NO_ALCANZADO",
+        "discount_amount": 0,
+        "result_amount": 59.0,
+        "currency": "PEN",
+        "note": "Rechazo de negocio (no fallo técnico); el BFF lo normaliza a COUPON_NOT_APPLICABLE sin seleccionar un beneficio."
+      }
+    }
+  ],
+  "frontendContract": {
+    "validCoupon": "El BFF conserva el total autoritativo (result_amount) como total de la cotización.",
+    "businessRejection": "El BFF normaliza valid=false a 422 COUPON_NOT_APPLICABLE y conserva la cotización vigente.",
+    "automaticPromotion": "Una promoción automática (type=PROMOTION) no es un cupón rechazado y no se reemplaza por el rechazo.",
+    "withoutCouponEvaluation": "Omitir couponCode devuelve la cotización base; un cupón solicitado sin selectedBenefit se rechaza como respuesta incompleta."
+  },
+  "outOfScope": [
+    "Consultas de precio/inventario del escenario Nike Pitch",
+    "Pedidos, pagos o reservas de inventario",
+    "Consumo de cupones",
+    "Llamadas reales desde este archivo"
+  ]
+}
