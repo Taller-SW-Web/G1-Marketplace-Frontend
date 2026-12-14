@@ -14,7 +14,9 @@ vi.mock("../../src/features/checkout/api", () => ({
   checkoutErrorMessage: (error: unknown, fallback: string) =>
     error instanceof Error && "code" in error && error.code === "CART_CHANGED"
       ? "Tu carrito cambió. Vuelve al carrito y actualiza el resumen."
-      : fallback,
+      : error instanceof Error && "code" in error && error.code === "COUPON_NOT_APPLICABLE"
+        ? "Ese cupón no se puede aplicar a esta compra."
+        : fallback,
   CheckoutApiError: class CheckoutApiError extends Error {
     constructor(readonly status: number, readonly code: string, readonly fields?: string[]) { super(code); }
   },
@@ -98,7 +100,7 @@ describe("Checkout address and benefit acceptance", () => {
     fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "NOPE" } });
     fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
 
-    await screen.findByText("No se pudo validar el cupón.");
+    await screen.findByText("Ese cupón no se puede aplicar a esta compra.");
     expect(screen.getByText(/Total estimado/).parentElement?.textContent).toBe(totalBefore);
     expect(screen.getByRole("button", { name: "Continuar al pago simulado" })).toBeDefined();
   });
@@ -237,6 +239,87 @@ describe("Checkout address and benefit acceptance", () => {
     expect(screen.getByText("Promoción aplicada: AUTO-1")).toBeDefined();
     expect(screen.getByText(/Total estimado/).parentElement?.textContent).toContain("350");
     expect(screen.getByLabelText("Código promocional")).toBeDefined();
+  });
+
+  it("applies the confirmed ENTRENA5 coupon over the adidas SKU and shows the G6 result_amount", async () => {
+    const adidasBase = {
+      ...quote, quoteId: "Q-ADIDAS-BASE", subtotal: 59, discount: 0, shipping: 0,
+      total: 59, lines: [{ sku: "ADI-ENT22-AZU-M", quantity: 1 }],
+    };
+    const adidasWithCoupon = {
+      ...adidasBase, quoteId: "Q-ADIDAS-ENTRENA5", discount: 2.95, total: 56.05,
+      selectedBenefit: { type: "COUPON", id: "ENTRENA5", discount: 2.95 },
+    };
+    api.createQuote.mockResolvedValueOnce(adidasBase);
+    api.applyBenefit.mockResolvedValueOnce(adidasWithCoupon);
+    render(<CheckoutFlow />);
+    await screen.findByText(/Se encontraron 2 productos/);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
+    await screen.findByRole("heading", { name: "Resumen de envío" });
+
+    fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "entrena5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
+
+    await screen.findByText("Cupón aplicado: ENTRENA5");
+    expect(screen.getByText(/Total estimado/).parentElement?.textContent).toContain("56.05");
+    expect(api.applyBenefit).toHaveBeenCalledWith(
+      expect.objectContaining({ quoteId: "Q-ADIDAS-BASE" }),
+      "ENTRENA5",
+    );
+  });
+
+  it("re-evaluates the base quote without a coupon after a business rejection", async () => {
+    const adidasBase = {
+      ...quote, quoteId: "Q-ADIDAS-BASE", subtotal: 59, discount: 0, shipping: 0,
+      total: 59, lines: [{ sku: "ADI-ENT22-AZU-M", quantity: 1 }],
+    };
+    api.createQuote.mockResolvedValueOnce(adidasBase);
+    api.applyBenefit
+      // G6 responde 200 valid=false / MONTO_MINIMO_NO_ALCANZADO; el BFF lo
+      // normaliza como rechazo comercial sin invalidar la cotización.
+      .mockRejectedValueOnce(new CheckoutApiError(422, "COUPON_NOT_APPLICABLE"))
+      // Evaluación sin cupón: la misma cesta vuelve con el importe base.
+      .mockResolvedValueOnce({ ...adidasBase, quoteId: "Q-ADIDAS-BASE-2" });
+    render(<CheckoutFlow />);
+    await screen.findByText(/Se encontraron 2 productos/);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
+    await screen.findByRole("heading", { name: "Resumen de envío" });
+
+    fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "EQUIPATE5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
+    await screen.findByText("Ese cupón no se puede aplicar a esta compra.");
+    expect(screen.getByText(/Total estimado/).parentElement?.textContent).toContain("59");
+
+    fireEvent.change(screen.getByLabelText("Código promocional"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar código" }));
+
+    await screen.findByText("Se evaluó la compra sin cupón.");
+    expect(screen.queryByText(/Cupón aplicado/)).toBeNull();
+    expect(screen.getByText(/Total estimado/).parentElement?.textContent).toContain("59");
+    expect(api.applyBenefit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ quoteId: "Q-ADIDAS-BASE" }),
+      "",
+    );
+  });
+
+  it("keeps an automatically applied promotion distinct from a rejected coupon", async () => {
+    const promoted = {
+      ...quote, quoteId: "Q-ADIDAS-PROMO", subtotal: 59, discount: 2.95, shipping: 0,
+      total: 56.05, lines: [{ sku: "ADI-ENT22-AZU-M", quantity: 1 }],
+      selectedBenefit: { type: "PROMOTION", id: "CROSS_SELL-ENTRENA", discount: 2.95 },
+    };
+    api.createQuote.mockResolvedValueOnce(promoted);
+    render(<CheckoutFlow />);
+    await screen.findByText(/Se encontraron 2 productos/);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar al resumen" }));
+    await screen.findByRole("heading", { name: "Resumen de envío" });
+
+    // La promoción automática se presenta como beneficio, nunca como un cupón
+    // rechazado ni como un error técnico.
+    expect(await screen.findByText("Promoción aplicada: CROSS_SELL-ENTRENA")).toBeDefined();
+    expect(screen.queryByText(/Cupón aplicado/)).toBeNull();
+    expect(screen.queryByText("Ese cupón no se puede aplicar a esta compra.")).toBeNull();
+    expect(screen.getByText(/Total estimado/).parentElement?.textContent).toContain("56.05");
   });
 
   it("ignores a delayed benefit response after the quote context changes", async () => {

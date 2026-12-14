@@ -1,0 +1,64 @@
+{
+  "scenario": "nike-pitch",
+  "label": "Nike Pitch · F-012 precio y F-014 disponibilidad",
+  "status": "MOCK / preparado para la ventana G6",
+  "realCallsMade": false,
+  "ordersPrepared": [],
+  "product": {
+    "name": "Nike Pitch",
+    "slug": "nike-pitch",
+    "sku": "NIK-PITCH-05",
+    "channel": "MARKETPLACE",
+    "quantity": 1
+  },
+  "notes": [
+    "Escenario aislado: no incluye recomendaciones ni cupones.",
+    "Solo consultas de lectura: no crea pedidos, no reserva stock y no consume cupones.",
+    "Cada solicitud usa un X-Correlation-Id nuevo; no se guardan JWT ni secretos.",
+    "Las respuestas son el resultado esperado confirmado por G6, no una llamada ejecutada desde este archivo."
+  ],
+  "requests": [
+    {
+      "feature": "F-012",
+      "method": "GET",
+      "path": "/api/v1/precios/skus/NIK-PITCH-05?canal=MARKETPLACE",
+      "expected": {
+        "http": 200,
+        "sku": "NIK-PITCH-05",
+        "precio_regular": 89.9,
+        "currency": "PEN",
+        "offer": null,
+        "channel_id": null
+      }
+    },
+    {
+      "feature": "F-014",
+      "method": "POST",
+      "path": "/api/v1/inventario/disponibilidad/comercial/verificar",
+      "body": {
+        "channel_id": "MARKETPLACE",
+        "fulfillment": {
+          "mode": "ENVIO_DOMICILIO",
+          "fulfillment_ref": "FULFILLMENT_DEFAULT"
+        },
+        "lines": [
+          {
+            "sku": "NIK-PITCH-05",
+            "quantity": 1
+          }
+        ]
+      },
+      "expected": {
+        "http": 200,
+        "binding": false,
+        "resultado": "SUFICIENTE",
+        "reservesStock": false
+      }
+    }
+  ],
+  "outOfScope": [
+    "F-015 recomendaciones",
+    "F-024 promociones o cupones",
+    "Pedidos, pagos o reservas de inventario"
+  ]
+}

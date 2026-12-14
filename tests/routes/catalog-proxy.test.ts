@@ -27,6 +27,42 @@ describe("Catalog proxy runtime timeout budget", () => {
     expect(response.headers.get("x-catalog-source")).toBe("REAL");
     expect(timer).toHaveBeenCalledWith(expected);
   });
+
+  it("gives only F-015 the 18 s aggregation budget by default", async () => {
+    vi.stubEnv("MARKETPLACE_API_URL", "http://127.0.0.1:10400");
+    vi.stubEnv("CATALOG_BFF_TIMEOUT_MS", "");
+    const timer = vi.spyOn(AbortSignal, "timeout");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data: [] })));
+    const response = await GET(new NextRequest("http://localhost/api/catalog/products/polo/recommendations"), {
+      params: Promise.resolve({ path: ["products", "polo", "recommendations"] }),
+    });
+    expect(response.status).toBe(200);
+    expect(timer).toHaveBeenCalledWith(18000);
+  });
+
+  it("does not let a shorter global setting cut off the F-015 aggregation", async () => {
+    vi.stubEnv("MARKETPLACE_API_URL", "http://127.0.0.1:10400");
+    vi.stubEnv("CATALOG_BFF_TIMEOUT_MS", "8000");
+    const timer = vi.spyOn(AbortSignal, "timeout");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data: [] })));
+    const response = await GET(new NextRequest("http://localhost/api/catalog/products/polo/recommendations"), {
+      params: Promise.resolve({ path: ["products", "polo", "recommendations"] }),
+    });
+    expect(response.status).toBe(200);
+    expect(timer).toHaveBeenCalledWith(18000);
+  });
+
+  it("keeps the standard 8 s budget for other catalog reads by default", async () => {
+    vi.stubEnv("MARKETPLACE_API_URL", "http://127.0.0.1:10400");
+    vi.stubEnv("CATALOG_BFF_TIMEOUT_MS", "");
+    const timer = vi.spyOn(AbortSignal, "timeout");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data: [] })));
+    const response = await GET(new NextRequest("http://localhost/api/catalog/products"), {
+      params: Promise.resolve({ path: ["products"] }),
+    });
+    expect(response.status).toBe(200);
+    expect(timer).toHaveBeenCalledWith(8000);
+  });
 });
 
 describe("Integrated collection/detail catalog proxy", () => {
